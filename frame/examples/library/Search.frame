@@ -1,0 +1,27 @@
+import { api.search } from "./Catalog"
+import { PresetCard } from "./PresetCard"
+
+component Search() {
+    state query = ""
+    resource results = api.search(query.trim().lower())
+        .debounce(300ms).cacheFor(5min).staleAfter(30s).latest()
+
+    view {
+        Row {
+            Title("Trail library")
+            Button("Refresh", onPress: results.retry, quiet: true)
+        }
+        TextField("Search presets", bind query, placeholder: "Try ocean")
+        match results {
+            Loading => Spinner("Searching…")
+            Failed(message) => {
+                ErrorText(message)
+                Button("Retry", onPress: results.retry)
+            }
+            Ready(items) => {
+                if count(items) == 0 { Text("No matching presets") }
+                for item in items key item.id { PresetCard(item) }
+            }
+        }
+    }
+}

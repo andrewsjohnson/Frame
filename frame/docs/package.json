@@ -1,0 +1,13 @@
+{
+  "name": "frame-handbook",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node handbook.mjs",
+    "test": "node ../bin/frame.mjs test Save.test.frame && node verify.mjs && node verify-playground.mjs"
+  },
+  "devDependencies": {
+    "markdown-it": "14.1.1",
+    "playwright-core": "1.57.0"
+  }
+}

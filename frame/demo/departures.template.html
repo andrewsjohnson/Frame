@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ferry departures · Frame 0.23</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--blue:#143956;--ink:#162f42;--muted:#506677;--line:#d8e0e4;--good:#087358;--bad:#b1422e;--bg:#f5f7f7}
+body{display:grid;place-items:center;margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif;min-height:100svh}
+main{width:min(970px,92vw);padding:30px 0 34px}
+header,.row,.actions,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:27px}
+.brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:700;letter-spacing:-.03em}
+.brand i{display:block;background:var(--blue);width:25px;height:25px;clip-path:polygon(0 0,100% 0,100% 22%,24% 22%,24% 43%,78% 43%,78% 65%,24% 65%,24% 100%,0 100%)}
+code,pre,.caption,output,.reading,.frame-text{font:13px/1.4 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.caption{letter-spacing:.09em;font-size:11px;text-transform:uppercase;color:var(--muted)}
+h1,h2,p{margin:0;text-wrap:pretty}
+h1{font-size:clamp(36px,5.7vw,57px);letter-spacing:-.058em;line-height:1.08;font-weight:680}
+p{color:var(--muted);max-width:630px;margin:10px 0 22px}
+.panels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:16px}
+section,aside,details{background:white;border:1px solid var(--line);border-radius:17px;overflow:hidden}
+section{background:#123450;color:white;border-color:#123450;display:flex;flex-direction:column}
+svg{display:block;width:100%;height:auto}
+#app{padding:20px 24px 23px;flex:1;display:grid}
+.frame-component{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;gap:9px 6px}
+.frame-row,.frame-title,.frame-errortext{grid-column:1/-1}
+.frame-title{font-size:clamp(24px,3vw,32px);letter-spacing:-.045em;line-height:1.15;font-weight:600;margin-top:11px}
+button,summary{font:600 14px/1.3 system-ui,sans-serif;color:inherit;cursor:pointer;border:0}
+button{background:#eef2f3;border-radius:9px;padding:11px 14px;transition:background .13s}
+button:hover{background:#dee7ec}
+button:focus-visible,summary:focus-visible{outline:3px solid #ea973b;outline-offset:3px}
+.frame-row{display:flex;gap:9px}
+.frame-row button{flex:1;background:#fff;color:#173b54;font-size:15px}
+.frame-row button:hover{background:#d0f2ef}
+.frame-text{color:#b9e7e6;font-size:14px;white-space:nowrap}
+.frame-text:last-of-type{text-align:right}
+.frame-spinner,.frame-errortext{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:13px;color:#c1d6e5}
+.frame-spinner{grid-column:span 2}
+.frame-spinner i{border:2px solid #8ba0b0;border-top-color:#fff;height:15px;width:15px;border-radius:100%;animation:spin 900ms linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.frame-errortext{color:#ffc69e}
+.frame-component>.frame-button{justify-self:end;background:#ffffff18;color:white;font-size:13px;padding:8px 11px}
+.frame-component>.frame-button:hover{background:#ffffff35}
+aside{padding:23px 25px;display:flex;flex-direction:column}
+.row h2{font-weight:650;font-size:19px;letter-spacing:-.03em}
+.mode{display:flex;gap:2px;background:#edf1f3;padding:3px;border-radius:11px}
+.mode button{font-size:13px;color:var(--muted);padding:8px 13px;background:transparent}
+.mode button[aria-pressed=true]{color:#173950;background:white;box-shadow:0 1px 4px #173e5630}
+.clock{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:13px 0}
+#elapsed{font-size:31px;letter-spacing:-.06em}
+#activity{color:var(--muted);font-size:13px;text-align:right}
+#bars{display:grid;gap:15px;margin:1px 0 12px}
+.reading{display:flex;justify-content:space-between;gap:7px;margin-bottom:6px}
+.reading span{font-size:12px;color:var(--muted)}
+.track{height:9px;border-radius:3px;background:#eef1f2;position:relative;overflow:hidden}
+.track i{position:absolute;height:100%;border-radius:3px;background:#2480ba}
+[data-phase=Ready] i{background:#209679}
+[data-phase=Ready] span{color:var(--good)}
+[data-phase=Failed] i{background:#cd5a42}
+[data-phase=Failed] span{color:var(--bad)}
+[data-phase=Stopped] i{background:#a4b6c1}
+.scale{border-top:1px solid var(--line);display:flex;justify-content:space-between;padding:5px 0 15px;font-size:11px;color:var(--muted)}
+.actions{margin-top:auto;gap:9px}
+.actions button{flex:1}
+#again{background:var(--blue);color:white}
+#again:hover{background:#225376}
+details{border-radius:11px;margin-top:16px}
+summary{padding:15px 20px}
+pre{margin:0;border-top:1px solid var(--line);padding:17px;overflow:auto}
+footer{font-size:12px;color:var(--muted);margin-top:13px}
+@media(max-width:790px){
+ main{width:min(460px,93vw);padding:15px 0 25px}
+ header{margin-bottom:17px;padding-bottom:11px}
+ p{font-size:14px;margin:7px 0 15px}
+ .panels{grid-template-columns:1fr;gap:12px}
+ aside,#app{padding:14px 17px}
+ .clock{margin:5px 0 8px}#elapsed{font-size:25px}
+ #bars{gap:10px;margin-bottom:8px}.scale{padding:3px 0 9px}
+ .frame-title{margin-top:4px}.frame-text{font-size:13px}
+ .row h2{font-size:16px}.mode button{padding:7px 9px}
+ .frame-row button{font-size:14px}
+ button{padding:10px}.caption{font-size:10px}details{margin-top:12px}
+ pre{font-size:12px}footer{font-size:11px}svg{max-height:133px;object-fit:cover}
+}
+@media(max-width:360px){.row h2{font-size:14px}.mode button{font-size:12px}.frame-spinner{font-size:11px}.actions button{padding:11px 5px;font-size:13px}.frame-text{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.frame-spinner i{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><i></i>Frame</div><span class="caption">0.23 &nbsp;/&nbsp; Parallel reads</span></header>
+<h1>Ferry departures</h1>
+<p>Choose a route. The board updates when all three replies arrive. Switch to <b>In order</b> to run the same requests one at a time.</p>
+<div class="panels">
+<section aria-label="Ferry board">
+<svg viewBox="0 0 460 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#91cddd"/><stop offset="1" stop-color="#faded1"/></linearGradient>
+<linearGradient id="sea" x2="0" y2="1"><stop stop-color="#258498"/><stop offset="1" stop-color="#123450"/></linearGradient>
+<pattern id="portholes" width="14" height="10" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="10" height="8" rx="1.5" fill="#21445a"/></pattern>
+</defs>
+<path fill="url(#sky)" d="M0 0H460V120H0Z"/>
+<circle cx="338" cy="53" r="33" fill="#ffe4aa"/>
+<path fill="#7dabb6" d="M0 65L42 50 54 56 108 39 171 73 196 67 250 86 288 75 316 90 460 39V117H0Z"/>
+<path fill="#487b89" d="M0 46L74 78 109 74 150 88 200 95 266 103 332 85 381 68 407 70 460 46V122H0Z"/>
+<path fill="#265467" d="M0 87L65 97 104 115 320 112 402 87 460 79V126H0Z"/>
+<path fill="url(#sea)" d="M0 111H460V170H0Z"/>
+<path d="M16 120H101M58 134H123M371 118H444M353 126H388M273 146H383M106 155H215M0 128H29M402 139H470" stroke="#9cd0d0" opacity=".55" stroke-width="2"/>
+<path d="M87 49q6 -4 11 2q3 -7 10 -6m13 -10q6 -4 11 2q3 -7 10 -6m243 7q4 -3 9 2q4 -5 9 -4" fill="none" stroke="#30546a" stroke-width="1.8" stroke-linecap="round"/>
+<g stroke-linejoin="round">
+<path d="M211 70V29M202 41H220M186 65L211 36 247 61" stroke="#1a4357" fill="none" stroke-width="2"/>
+<path fill="#e56541" d="M212 30L232 35 212 40Z"/>
+<path d="M166 79L158 53H179L188 78" fill="#ed6541"/><path d="M158 53H179L181 59H160Z" fill="#15384d"/>
+<path fill="#fff8e1" d="M198 84L192 60H274L282 84Z"/>
+<path fill="#16394e" d="M188 58H279V62H188ZM202 65H219V74H203ZM223 65H240V74H223ZM244 65H260V74H244ZM264 65H271L275 74H264Z"/>
+<path fill="#fffae9" d="M132 111V84H155V79H292L304 96H325V110Z"/>
+<path d="M144 80H297" stroke="#15384d" stroke-width="4"/>
+<path fill="url(#portholes)" d="M140 90H294V100H140Z"/>
+<path d="M103 105L269 108 355 99 331 132H129Z" fill="#102e44"/>
+<path d="M120 123H338L332 131H128Z" fill="#f4774a"/>
+<path d="M73 132L126 130H323L371 133 288 136 95 135Z" fill="#d5eee6"/>
+<path d="M38 138H171M216 139H314M185 146H237" stroke="#a0d5d0" stroke-width="2" opacity=".62"/>
+</g>
+</svg>
+<div id="app" aria-live="polite"></div>
+</section>
+<aside aria-label="Live request timing">
+<div class="row"><h2>Requests</h2><div class="mode" role="group" aria-label="Request order"><button aria-pressed="true" id="parallel">Parallel</button><button aria-pressed="false" id="serial">In order</button></div></div>
+<div class="clock"><output id="elapsed" aria-label="Elapsed time">0.0 s</output><span id="activity">Ready</span></div>
+<div id="bars"></div>
+<div class="scale" aria-hidden="true"><span>0 s</span><span>1 s</span><span>2 s</span><span>3 s</span><span>4 s</span></div>
+<div class="actions"><button id="again">Run again</button><button id="failure">Fail pier lookup</button></div>
+</aside>
+</div>
+<details><summary>View the running Frame source</summary><pre id="listing"><!-- source --></pre></details>
+<footer><span>Simulated data · Works offline</span><span>Results update together</span></footer>
+</main>
+<!-- runtime -->
+/* comparison */
+const $=id=>document.getElementById(id)
+const original=$('listing').textContent
+const root=createRoot($('app'))
+const fields=['departure','pier','seats']
+const delays=[1800,650,1150]
+const routes={'North Bay':['10:45',4,28],'East Point':['11:20',7,16]}
+const rows=fields.map((name,i)=>{
+  const row=document.createElement('div')
+  const caption=document.createElement('div')
+  const label=document.createElement('b')
+  const phase=document.createElement('span')
+  caption.className='reading'
+  label.textContent=name[0].toUpperCase()+name.slice(1)
+  caption.append(label,phase)
+  const track=document.createElement('div')
+  track.className='track'
+  const bar=document.createElement('i')
+  track.append(bar)
+  row.append(caption,track)
+  $('bars').append(row)
+  return {row,phase,bar}
+})
+let instance,unsubscribe,active,queuedFailure=false,frameId,route='North Bay'
+function paintTiming(){
+  const elapsed=(active.end??performance.now())-active.start
+  $('elapsed').textContent=(elapsed/1000).toFixed(1)+' s'
+  const scale=Math.max(4000,elapsed)
+  rows.forEach(({row,phase,bar},i)=>{
+    const job=active.jobs[i]
+    row.dataset.phase=job.phase
+    phase.textContent=job.phase+(job.phase==='Ready'?' · '+delays[i]+' ms':'')
+    bar.style.left=100*(job.at??0)/scale+'%'
+    bar.style.width=job.at===undefined?'0%':100*Math.max(0,(job.end??elapsed)-job.at)/scale+'%'
+  })
+  if(active.end===undefined)frameId=requestAnimationFrame(paintTiming)
+}
+function begin(signal,name){
+  cancelAnimationFrame(frameId)
+  route=name
+  active={signal,start:performance.now(),jobs:fields.map(()=>({phase:'Queued'})),fail:queuedFailure}
+  queuedFailure=false
+  $('activity').textContent='Checking '+route
+  frameId=requestAnimationFrame(paintTiming)
+}
+function adapter(i){
+  return (input,{signal})=>new Promise((resolve,reject)=>{
+    if(active?.signal!==signal)begin(signal,input.route)
+    const run=active,job=run.jobs[i]
+    job.phase='Loading'
+    job.at=performance.now()-run.start
+    const abort=()=>{
+      clearTimeout(timer)
+      job.phase='Stopped'
+      job.end=performance.now()-run.start
+      reject(Error('Cancelled'))
+    }
+    const timer=setTimeout(()=>{
+      signal.removeEventListener('abort',abort)
+      job.end=performance.now()-run.start
+      if(i===1&&run.fail){
+        job.phase='Failed'
+        reject(Error('Pier unavailable. Try again.'))
+      }else{
+        job.phase='Ready'
+        resolve(routes[input.route][i])
+      }
+    },delays[i])
+    signal.addEventListener('abort',abort,{once:true})
+  })
+}
+const sources=Object.fromEntries(fields.map((f,i)=>['ferry.'+f,adapter(i)]))
+function statusChanged(){
+  const status=instance.getSnapshot().status.load
+  if(!active||status.pending||active.end!==undefined)return
+  // Explicit cancellation publishes idle before synchronously aborting
+  // providers. Let the abort listeners update the timeline first.
+  const ended=active
+  queueMicrotask(()=>{
+    if(active!==ended)return
+    ended.end=performance.now()
+    for(const job of ended.jobs)if(job.phase==='Queued')job.phase='Skipped'
+    $('activity').textContent=status.error?'Board unchanged':ended.signal.aborted?'Cancelled':route+' updated'
+    cancelAnimationFrame(frameId)
+    paintTiming()
+  })
+}
+function run(fail=false){
+  queuedFailure=fail
+  return instance.dispatch('load',route)
+}
+function switchMode(parallel){
+  const previous=instance?.getSnapshot()
+  unsubscribe?.()
+  instance?.dispose()
+  const ir=parallel?program:serial.program
+  $('listing').textContent=parallel?original:serial.source
+  $('parallel').setAttribute('aria-pressed',String(parallel))
+  $('serial').setAttribute('aria-pressed',String(!parallel))
+  instance=mount(ir,{sources,previous})
+  const {Render}=createReactHost(React,ir,{sources})
+  root.render(React.createElement(Render,{instance}))
+  unsubscribe=instance.subscribe(statusChanged)
+  return run()
+}
+$('parallel').onclick=()=>switchMode(true)
+$('serial').onclick=()=>switchMode(false)
+$('again').onclick=()=>run()
+$('failure').onclick=()=>run(true)
+switchMode(true)
+</script></body></html>

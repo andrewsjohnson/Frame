@@ -1,0 +1,23 @@
+fn score(sides: List<Int>, value: (Int) -> Int) -> Int =
+    reduce(sides, 0, (total, n) => total + value(n))
+
+fn draw(sides: Int) -> Int !{Random} =
+    perform random.int(1, sides)
+
+component Pool() {
+    let dice = [4, 6, 8]
+    let maximum = score(dice, n => n)
+    state total = 0
+
+    action roll() !{Random, State} {
+        let next = perform score(dice, draw)
+        edit { total = next }
+    }
+
+    view {
+        Title("Total {total}")
+        Text("d4 + d6 + d8")
+        Text("Maximum {maximum}")
+        Button("Roll dice", onPress: roll)
+    }
+}

@@ -1,0 +1,42 @@
+source ferry.departure(route: String) -> String
+source ferry.pier(route: String) -> Int
+source ferry.seats(route: String) -> Int
+
+component Departures() {
+    state destination = "Choose a route"
+    state time = "—"
+    state gate = 0
+    state open = 0
+
+    latest action load(route: String) !{Read, Async, Fail, State} {
+        parallel {
+            let next = try await ferry.departure(route)
+            let pier = try await ferry.pier(route)
+            let seats = try await ferry.seats(route)
+        }
+        edit {
+            destination = route
+            time = next
+            gate = pier
+            open = seats
+        }
+    }
+
+    view {
+        Row {
+            Button("North Bay", onPress: load("North Bay"))
+            Button("East Point", onPress: load("East Point"))
+        }
+        Title(destination)
+        if gate > 0 {
+            Text(time)
+            Text("Pier {gate}")
+            Text("{open} seats")
+        }
+        if load.pending {
+            Spinner("Checking sailings…")
+            Button("Cancel", onPress: load.cancel)
+        }
+        if let message = load.error { ErrorText(message) }
+    }
+}

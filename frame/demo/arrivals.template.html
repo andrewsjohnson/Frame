@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coastal Line · Frame 0.24</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#102d3c;--muted:#456170;--paper:#f6f5ef;--line:#ccdad6;--sea:#00695f;--sun:#ffac62}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1010px;padding:0 26px 35px;margin:auto}
+header,footer,.rail,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:35px;padding:22px 0;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:750;letter-spacing:-.5px}
+small,.mono,footer,summary{font:600 12px/1.5 ui-monospace,"SFMono-Regular",Consolas,monospace}
+small,.mono{text-transform:uppercase;letter-spacing:1.4px}
+.mono{color:var(--sea)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(37px,5vw,59px);font-weight:650;line-height:1.08;letter-spacing:-.05em;margin-bottom:13px}
+.intro{font-size:17px;color:var(--muted);max-width:640px}
+.layout{display:grid;grid-template-columns:1.05fr 1fr;gap:30px;margin:29px 0 24px}
+.panel{background:var(--ink);color:white;overflow:hidden;border-radius:21px;display:flex;flex-direction:column}
+.scenery{width:100%;height:auto;display:block}
+.rail{color:#b1dfd7;padding:20px 25px 0}
+.rail small:first-child{color:var(--sun)}
+#app{padding:17px 25px 24px;flex:1}
+.frame-component{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
+.frame-title{font-size:22px;font-weight:550;letter-spacing:-.5px}
+.frame-text{display:block;width:100%;min-height:56px;margin:0 0 5px;color:#fff;font:600 clamp(25px,3.2vw,35px)/1.15 ui-monospace,monospace;letter-spacing:-1.6px}
+button{cursor:pointer;font:inherit;color:inherit;border:0;min-height:46px}
+button:focus-visible,summary:focus-visible{outline:3px solid #2685dc;outline-offset:3px}
+.frame-button{padding:10px 20px;background:var(--sun);border-radius:80px;color:var(--ink);font-weight:650}
+.frame-button:hover{background:#ffc794}
+.frame-button~.frame-button{background:#254859;color:white}
+.frame-errortext,.frame-spinner{display:block;flex-basis:100%;order:3;font-size:15px;color:#b2dfd7}
+.frame-errortext{color:#ffceae}
+.frame-spinner i{display:inline-block;width:12px;height:12px;margin-right:9px;border:2px solid #b2dfd7;border-bottom-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.frame-spinner i{animation:none}}
+.trace{border-top:1px solid #3b5664;padding:17px 25px 22px;min-height:100px}
+.trace small{color:#afdcd7}.trace p{font-size:15px;margin-top:6px;overflow-wrap:anywhere}
+aside h2{font-size:22px;line-height:1.2;letter-spacing:-.5px}
+aside>p{color:var(--muted);font-size:15px;margin:6px 0 14px}
+.pick{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:13px 14px;margin:9px 0 0;border-radius:13px;background:#fff;border:1px solid var(--line)}
+.pick:before{content:'';flex-shrink:0;width:14px;height:14px;border:1px solid #859c9d;border-radius:100%}
+.pick:hover{border-color:var(--sea)}
+.pick[aria-pressed=true]{border:1px solid var(--sea);box-shadow:inset 0 0 0 1px var(--sea);background:#e4f3ea}
+.pick[aria-pressed=true]:before{background:var(--sea);box-shadow:inset 0 0 0 3px #e4f3ea;border-color:var(--sea)}
+.pick b{display:block;line-height:1.35;font-size:16px;font-weight:650}
+.pick span span{display:block;font-size:14px;color:var(--muted);margin-top:3px}
+details{padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+summary{cursor:pointer;color:var(--sea);font-size:14px}
+pre{margin:17px 0 0;background:#fff;border:1px solid var(--line);padding:18px;font:14px/1.65 ui-monospace,monospace;overflow:auto;border-radius:12px;tab-size:4}
+footer{margin-top:15px;color:var(--muted);flex-wrap:wrap;font-weight:450}
+@media(max-width:760px){main{max-width:530px;padding:0 16px 20px}.layout{grid-template-columns:1fr;gap:22px;margin-top:20px}header{margin-bottom:21px;padding:16px 0}header small{font-size:10px}.intro{font-size:16px}.rail,.trace,#app{padding-left:20px;padding-right:20px}.scenery{max-height:138px;object-fit:cover}.frame-text{min-height:36px}.trace{min-height:84px}.pick{padding:11px 12px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path fill="#00695f" d="M1 1h24v6H7v18H1zM10 10h15v6H16v9h-6z"/></svg>Frame</div><small>0.24 / Typed recovery</small></header>
+<h1>Next arrival</h1>
+<p class="intro">What should a train board show when a request fails? Try each signal and watch how the same Frame action responds.</p>
+<div class="layout">
+<section class="panel" aria-label="Simulated station board">
+<svg class="scenery" aria-hidden="true" viewBox="0 0 480 169" xmlns="http://www.w3.org/2000/svg">
+<path fill="#c3e1df" d="M0 0h480v169H0z"/>
+<circle cx="376" cy="62" r="37" fill="#ffa868"/>
+<path fill="#fff7e8" d="M37 43h135l-12-7h-22q-10-18-31-11-24-23-42 5H51zm231 6h52l-12-7h-26z"/>
+<path fill="#739ea6" d="m0 58 68-8 49 19 39-10 48 17 65 13 28 7 183 4v52H0z"/>
+<path fill="#27868b" d="M0 95h480v74H0z"/>
+<path fill="#ffe1ab" d="M335 95h80l-23 4h-41zm16 9h49l-22 3h-13zm6 8h25v2h-25z"/>
+<path fill="#285567" d="M0 72l55-7 103 27 90 18H0zm480 6-28 3-19 12-37 11h84z"/>
+<path fill="#102d3c" d="M0 138h480v9H0zm15 8h15v23H15zm125 0h15v23h-15zm125 0h15v23h-15zm125 0h15v23h-15z"/>
+<g stroke="#a4dcd4" stroke-width="2"><path d="M295 120h50m44 3h78m-39 6h19M54 160h51m222-6h26"/></g>
+<g fill="#102d3c"><circle cx="34" cy="134" r="6"/><circle cx="130" cy="134" r="6"/><circle cx="168" cy="134" r="6"/><circle cx="266" cy="134" r="6"/></g>
+<path fill="#fff6df" d="M0 83h102q14 0 14 13v38H0zm122 0h122q16 0 28 14l25 26q7 10-6 11H122z"/>
+<path fill="#ff954c" d="M0 116h116v11H0zm122 0h168l8 10H122z"/>
+<path fill="#153746" d="M0 92h24v17H0zm30 0h27v17H30zm33 0h27v17H63zm35 0h11v38H98zm32 0h11v38h-11zm19 0h27v17h-27zm33 0h27v17h-27zm33 0h26v17h-26zm33 0h18l17 18h-28z"/>
+<path stroke="#153746" stroke-width="3" fill="none" stroke-linecap="round" d="m208 37 7 3 7-5m14-11 5 2 6-4"/>
+</svg>
+<div class="rail"><small>Westbound · 02</small><small>Platform 4</small></div>
+<div id="app" aria-live="polite"></div>
+<div class="trace"><div class="row"><small>Request history</small><small id="attempts">Ready</small></div><p id="trace">Waiting for a request</p></div>
+</section>
+<aside aria-label="Simulated source">
+<h2>Choose a signal</h2><p>Each choice starts a request. Refresh runs it again.</p>
+<div role="group" aria-label="Source response">
+<button id="onTime" class="pick" aria-pressed="true"><span><b>On time</b><span>Show the next arrival.</span></span></button>
+<button id="brief" class="pick" aria-pressed="false"><span><b>Brief outage</b><span>Go offline once, then recover on retry.</span></span></button>
+<button id="delayed" class="pick" aria-pressed="false"><span><b>Train delayed</b><span>Use the delay as the new board message.</span></span></button>
+<button id="closed" class="pick" aria-pressed="false"><span><b>Line closed</b><span>Keep the last update and explain why.</span></span></button>
+<button id="outage" class="pick" aria-pressed="false"><span><b>Extended outage</b><span>Retry twice, 500 ms apart. Try Cancel.</span></span></button>
+</div>
+</aside>
+</div>
+<details><summary>View Arrivals.frame</summary><pre id="listing" tabindex="0"><!-- source --></pre></details>
+<footer><span>Frame · React runtime</span><span>Simulated data · Works offline</span></footer>
+</main>
+<!-- runtime -->
+const $=id=>document.getElementById(id)
+const choices=['onTime','brief','delayed','closed','outage']
+let selected='onTime', historyItems=[], waiting=false
+function show(note){
+  $('trace').textContent=[...historyItems,note].filter(Boolean).join(' → ')
+}
+const sources={'transit.arrival':async (_,ctx)=>{
+ const scenario=selected
+ if(ctx.attempt===1)historyItems=[]
+ $('attempts').textContent='Attempt '+ctx.attempt
+ show('Reading…')
+ await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>{ctx.signal.removeEventListener('abort',stop);resolve()},350)
+   function stop(){clearTimeout(timer);reject(Error('Stopped'))}
+   ctx.signal.addEventListener('abort',stop,{once:true})
+ })
+ if(ctx.signal.aborted)return
+ function report(tag,...values){
+   historyItems.push(tag)
+   show(tag==='Offline'&&ctx.attempt<3?'Waiting 500 ms':'')
+   return ctx.fail({tag,values})
+ }
+ if(scenario==='outage'||(scenario==='brief'&&ctx.attempt===1))return report('Offline')
+ if(scenario==='delayed')return report('Delayed',12)
+ if(scenario==='closed')return report('Closed','Track repairs.')
+ const time=scenario==='brief'?'10:47':'10:42'
+ historyItems.push('Arrived at '+time)
+ show()
+ return time
+}}
+const instance=mount(program,{sources})
+const {Render}=createReactHost(React,program,{sources})
+const root=createRoot($('app'))
+root.render(React.createElement(Render,{instance}))
+instance.subscribe(()=>{
+ const status=instance.getSnapshot().status.refresh
+ if(waiting&&!status.pending){
+   if(!status.error&&(historyItems.length===0 ||historyItems.at(-1)==='Offline'))show('Cancelled')
+   else if(status.error)show('Stopped')
+   else if(historyItems.at(-1)==='Delayed')show('Fallback')
+ }
+ waiting=status.pending
+})
+for(const key of choices)$(key).onclick=()=>{
+ selected=key
+ for(const id of choices)$(id).setAttribute('aria-pressed',String(id===key))
+ return instance.dispatch('refresh')
+}
+instance.dispatch('refresh')
+</script></body></html>

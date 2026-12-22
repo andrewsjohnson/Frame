@@ -1,0 +1,20 @@
+{
+  "name": "frame-language",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "description": "Frame typed UI language, live development server, React renderer, scalar WebAssembly and native terminal tools",
+  "bin": {
+    "frame": "bin/frame.mjs"
+  },
+  "exports": "./src/index.mjs",
+  "scripts": {
+    "test": "node bin/frame.mjs test",
+    "test:node": "node --test tests/*.test.mjs",
+    "dev": "node bin/frame.mjs dev examples/Gallery.frame",
+    "test:changed": "node bin/frame.mjs test --changed"
+  }
+}

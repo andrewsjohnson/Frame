@@ -1,0 +1,451 @@
+import { FrameError } from './parser.mjs'
+import { mount, equal } from './machine.mjs'
+import { createResourceCache } from './pool.mjs'
+import { checkTests } from './test-syntax.mjs'
+export { parseTests, checkTests } from './test-syntax.mjs'
+
+// Yield one turn so every promise continuation (including shared reads and
+// follow-up invalidations) runs before the next observation. This never
+// advances Frame time or relies on a fixed number of promise continuations.
+function settle() {
+  return new Promise((done) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      port2.close()
+      done()
+    }
+    port2.postMessage(0)
+  })
+}
+function clock() {
+  const queue = new Map()
+  let now = 0,
+    serial = 0
+  return {
+    now: () => now,
+    setTimeout(run, ms = 0) {
+      const id = ++serial
+      queue.set(id, { id, run, at: now + ms })
+      return id
+    },
+    clearTimeout(id) {
+      queue.delete(id)
+    },
+    async advance(ms, refresh) {
+      const target = now + ms
+      for (let count = 0; ; count++) {
+        refresh()
+        let next
+        // Map insertion order breaks ties at the same virtual instant.
+        for (const task of queue.values())
+          if (task.at <= target && (!next || task.at < next.at)) next = task
+        if (!next) break
+        if (count >= 4096) throw Error('Too many scheduled reads in one test step')
+        queue.delete(next.id)
+        now = next.at
+        next.run()
+        await settle()
+      }
+      now = target
+    }
+  }
+}
+function show(value) {
+  const s = value === null ? 'none' : String(JSON.stringify(value))
+  return s.length > 210 ? s.slice(0, 207) + '…' : s
+}
+function describe(node) {
+  const { kind, args } = node
+  const label = args.text ?? args.label ?? (kind === 'Spinner' ? 'Loading…' : undefined)
+  return { kind, label, ...(kind === 'Button' ? { enabled: args.enabled !== false } : {}) }
+}
+function display({ kind, label, enabled }) {
+  return (
+    kind +
+    '(' +
+    (label === undefined ? '' : show(label)) +
+    ')' +
+    (enabled === false ? ' [disabled]' : '')
+  )
+}
+
+// A minimal host for the same checked widget tree used by the React renderer.
+// A keyed child keeps its machine until its view key disappears. Slot contents
+// continue to forward their bindings and events to the original owner.
+function tree(ir, options) {
+  const instances = new Map()
+  let stubReact = false
+  let dirty = true,
+    root,
+    widgets = []
+  function create(name, props, path) {
+    if (instances.size >= 512) throw Error('Too many mounted components')
+    const m = mount(ir, { ...options, name, props, instancePath: path })
+    instances.set(path, m)
+    m.subscribe(() => {
+      dirty = true
+    })
+    return m
+  }
+  function refresh() {
+    if (!dirty) return
+    const visible = new Set(['root'])
+    widgets = []
+    function visit(nodes, owner, base) {
+      for (const v of nodes) {
+        if (v.react && stubReact) continue
+        if (v.react)
+          throw Error(
+            'Tests need a Frame view. React control ' +
+              v.hostName +
+              ' requires a React host. To omit host components, append stub react to mount.'
+          )
+        if (v.slot || v.component) {
+          const path = base + JSON.stringify([v.kind, v.id, v.key])
+          if (v.slot) {
+            visit(v.slot.nodes ?? [], v.slot.owner, path)
+            continue
+          }
+          visible.add(path)
+          const child = instances.get(path)
+          if (child) child.setProps(v.args)
+          const m = child ?? create(v.kind, v.args, path)
+          visit(m.getSnapshot().view, m, path)
+        } else {
+          const item = { node: v, owner, ...describe(v) }
+          widgets.push(item)
+          const start = widgets.length
+          visit(v.children, owner, base)
+          if (v.kind === 'Button' && v.children.length)
+            item.label = widgets
+              .slice(start)
+              .map((w) => w.label)
+              .filter(Boolean)
+              .join(' ')
+        }
+      }
+    }
+    visit(root.getSnapshot().view, root, 'root')
+    for (const [path, m] of instances)
+      if (!visible.has(path)) {
+        instances.delete(path)
+        m.dispose()
+      }
+    dirty = false
+  }
+  // Materialize the view the test just saw. Never retain a live machine,
+  // action, slot owner or writable binding for playback.
+  function capture() {
+    function copy(nodes, base) {
+      return nodes
+        .filter((v) => !v.react)
+        .map((v) => {
+          const { kind, id, key, site, part, appearance, skin, mode } = v
+          const path = base + JSON.stringify([kind, id, key])
+          if (v.slot) return { kind, id, key, args: {}, slot: { nodes: copy(v.slot.nodes ?? [], path) } }
+          if (v.component) {
+            const sub = instances.get(path).getSnapshot()
+            return { kind, id, key, args: {}, recorded: true, children: copy(sub.view, path) }
+          }
+          const { onPress, onSubmit, ...args } = v.args
+          if (args.value) args.value = { value: args.value.value }
+          return {
+            kind,
+            id,
+            key,
+            site,
+            part,
+            appearance,
+            skin,
+            mode,
+            args,
+            children: copy(v.children, base)
+          }
+        })
+    }
+    return copy(root.getSnapshot().view, 'root')
+  }
+  return {
+    capture,
+    start(step) {
+      stubReact = !!step.stubReact
+      root = create(step.name, step.args, 'root')
+    },
+    get root() {
+      return root.getSnapshot()
+    },
+    get widgets() {
+      return widgets
+    },
+    refresh,
+    dispose() {
+      for (const m of instances.values()) m.dispose()
+      instances.clear()
+    }
+  }
+}
+
+async function runCase(ir, item, trace, signal) {
+  const time = clock(),
+    calls = [],
+    handles = new Map(),
+    mutations = [],
+    steps = []
+  let assertions = 0,
+    current = item,
+    error,
+    hostError
+  const issue = (message, code = 'R1300', hint = '') => {
+    throw new FrameError(code, message, current.at, hint)
+  }
+  function adapter(decl) {
+    return (args, ctx) =>
+      new Promise((resolve, reject) => {
+        calls.push({
+          name: decl.name,
+          args,
+          signal: ctx.signal,
+          fail: ctx.fail,
+          write: !!decl.mutation,
+          typed: !!decl.failureType,
+          resolve,
+          reject
+        })
+      })
+  }
+  const registry = (write) =>
+    Object.fromEntries(
+      ir.sources
+        .filter((s) => !!s.mutation === write && s.placement !== 'server')
+        .map((d) => [d.name, adapter(d)])
+    )
+  // Every case starts at the Unix epoch with an independent seed.
+  let seed = 1
+  const app = tree(ir, {
+    capabilities: {
+      time: time.now,
+      random: () => {
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+        return seed / 4294967296
+      }
+    },
+    resourceCache: createResourceCache({ now: time.now }),
+    resourceClock: time,
+    focusTarget: {},
+    sources: registry(false),
+    actions: registry(true),
+    onError: (e) => {
+      hostError = e
+    },
+    onMutation: (e) => mutations.push(e),
+    store: {
+      write() {
+        hostError = Error('store.write requires a storage host. Test a typed server action instead.')
+        throw hostError
+      }
+    }
+  })
+  function widget(step) {
+    const same = app.widgets.filter((w) => w.kind === step.widget)
+    const matches = same.filter((w) => step.label === undefined || w.label === step.label)
+    const expected = display({ kind: step.widget, label: step.label })
+    if (step.mode === 'absent') {
+      if (matches.length) issue('Expected no ' + expected + ', found ' + matches.length, 'R1301')
+    } else if (!matches.length) {
+      issue(
+        'Expected ' +
+          expected +
+          ', found ' +
+          (same.slice(0, 4).map(display).join(', ') || 'no ' + step.widget),
+        'R1301'
+      )
+    } else if (step.mode !== 'present') {
+      if (matches.length !== 1) issue('Expected one ' + expected + ', found ' + matches.length, 'R1302')
+      if (matches[0].enabled !== (step.mode === 'enabled'))
+        issue(
+          'Expected ' +
+            step.mode +
+            ' ' +
+            expected +
+            ', found ' +
+            (matches[0].enabled ? 'enabled' : 'disabled'),
+          'R1301'
+        )
+    }
+  }
+  function expect(s) {
+    assertions++
+    if (s.kind === 'widget') return widget(s)
+    const actual =
+      s.kind === 'calls'
+        ? calls.filter((c) => c.name === s.name).length
+        : s.kind === 'signal'
+          ? handles.get(s.name).signal.aborted
+          : s.kind === 'state'
+            ? app.root.state[s.name]
+            : app.root.status[s.name][s.field]
+    const label =
+      s.kind === 'calls'
+        ? 'calls to ' + s.name
+        : s.name.replace('$', '.') + (s.field ? '.' + s.field : '')
+    if (!equal(actual, s.value))
+      issue('Expected ' + label + ' to be ' + show(s.value) + ', found ' + show(actual), 'R1301')
+  }
+  async function act(s) {
+    const kind = s.k === 'press' ? 'Button' : 'TextField'
+    const choices = app.widgets.filter((w) => w.kind === kind)
+    const matches = choices.filter((w) => w.label === s.label)
+    if (matches.length !== 1)
+      issue(
+        'Expected one ' + kind + ' labeled ' + show(s.label) + ', found ' + matches.length,
+        'R1302',
+        choices.length
+          ? 'Visible labels include ' +
+              choices
+                .slice(0, 6)
+                .map((x) => show(x.label))
+                .join(', ')
+          : 'No ' + kind + ' is visible.'
+      )
+    const { node, owner, enabled } = matches[0]
+    const args = node.args
+    if (kind === 'TextField') {
+      if (/[\r\n]/.test(s.value)) issue('A TextField accepts a single line', 'R1302')
+      // "enter" replaces the field and commits it, including blur-only edits.
+      if (!args.commitOnBlur || !args.required || s.value.trim()) owner.bind(args.value.path, s.value)
+    } else {
+      if (!enabled) issue('Cannot press disabled Button(' + show(s.label) + ')', 'R1302')
+      const event = args.onPress
+      // Do not await the action. Its reply may be released by a later step.
+      Promise.resolve(typeof event === 'function' ? event() : owner.dispatch(event)).catch((e) => {
+        hostError = e
+      })
+      await settle()
+    }
+  }
+  function take(step) {
+    const available = calls.filter((c) => !c.handle && !c.signal.aborted && c.name === step.name)
+    const call = available.find((c) => equal(c.args, step.args))
+    if (!call)
+      issue(
+        'Expected pending ' +
+          step.name +
+          ' ' +
+          show(step.args) +
+          ', found ' +
+          (available
+            .slice(0, 4)
+            .map((c) => show(c.args))
+            .join(', ') || 'none'),
+        'R1303',
+        'Check the arguments or advance the virtual clock through the debounce window.'
+      )
+    call.handle = step.handle
+    handles.set(step.handle, call)
+  }
+  async function answer(step) {
+    const call = handles.get(step.handle)
+    call.done = true
+    const { value } = step
+    if (call.write)
+      call.resolve(
+        step.k === 'resolve'
+          ? { ok: true, value }
+          : call.typed
+            ? { ok: false, failure: value }
+            : { ok: false, error: value }
+      )
+    else if (step.k === 'resolve') call.resolve(value)
+    else if (call.fail) {
+      try {
+        call.fail(value)
+      } catch (reason) {
+        call.reject(reason)
+      }
+    } else call.reject(new Error(value))
+    await settle()
+  }
+  try {
+    for (const s of item.steps) {
+      current = s
+      if (signal?.aborted) throw Error('Test run cancelled')
+      const mark = mutations.length
+      switch (s.k) {
+        case 'mount':
+          app.start(s)
+          break
+        case 'expect':
+          expect(s)
+          break
+        case 'press':
+        case 'enter':
+          await act(s)
+          break
+        case 'take':
+          take(s)
+          break
+        case 'resolve':
+        case 'reject':
+          await answer(s)
+          break
+        case 'advance':
+          break
+        default:
+          throw Error('Unknown test instruction')
+      }
+      await time.advance(s.k === 'advance' ? s.ms : 0, app.refresh)
+      if (hostError) throw hostError
+      if (trace)
+        steps.push({
+          at: s.at,
+          k: s.k,
+          elapsed: time.now(),
+          mutations: mutations.slice(mark),
+          ...(['mount', 'press', 'enter', 'resolve', 'reject', 'advance'].includes(s.k)
+            ? { view: app.capture() }
+            : {}),
+          widgets: app.widgets.slice(0, 60).map((w) => describe(w.node))
+        })
+    }
+    const pending = calls.find((c) => !c.done && !c.signal.aborted)
+    if (pending)
+      issue(
+        'Unanswered ' + (pending.handle ?? pending.name) + ' at the end of the test',
+        'R1304',
+        pending.handle
+          ? 'Resolve or reject ' + pending.handle + '.'
+          : 'Capture ' + pending.name + ' with let and take, then resolve or reject it.'
+      )
+  } catch (e) {
+    error =
+      e instanceof FrameError && e.code.startsWith('R13')
+        ? e
+        : new FrameError('R1300', e.message || String(e), current.at)
+  } finally {
+    app.dispose()
+  }
+  return {
+    name: item.name,
+    at: item.at,
+    ok: !error,
+    assertions,
+    elapsed: time.now(),
+    ...(error ? { error } : {}),
+    ...(trace ? { steps } : {})
+  }
+}
+
+// Check the entire suite before running anything. Runtime failures are isolated
+// so a bad case cannot suppress useful diagnostics from the remaining cases.
+export async function runTests(text, ir, { trace = false, signal } = {}) {
+  const suite = checkTests(text, ir)
+  const results = []
+  for (const item of suite.cases) {
+    if (signal?.aborted) throw new Error('Test run cancelled')
+    results.push(await runCase(ir, item, trace, signal))
+  }
+  if (signal?.aborted) throw new Error('Test run cancelled')
+  const passed = results.filter((x) => x.ok).length
+  return { passed, failed: results.length - passed, results }
+}

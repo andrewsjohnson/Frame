@@ -1,0 +1,32 @@
+model Score(start: Int = 0) {
+    state points = start
+    action score(n: Int) !{State} { edit { points += n } }
+    action reset() { edit { points = start } }
+}
+
+component Match() {
+    own home = Score()
+    own guest = Score(2)
+    let delta = home.points - guest.points
+
+    view {
+        if delta == 0 { Text("Tied") }
+        else {
+            if delta > 0 { Text("Home leads by {delta}") }
+            else { Text("Guest leads by {-delta}") }
+        }
+        Title("Home · {home.points}")
+        Row {
+            Button("Add 1", onPress: home.score(1))
+            Button("Add 3", onPress: home.score(3))
+            Button("Reset", onPress: home.reset)
+        }
+        Title("Guest · {guest.points}")
+        Row {
+            Button("Add 1", onPress: guest.score(1))
+            Button("Add 3", onPress: guest.score(3))
+            Button("Reset", onPress: guest.reset)
+        }
+    }
+}
+

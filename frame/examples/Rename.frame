@@ -1,0 +1,67 @@
+source api.title(id: Int) -> String
+
+server action catalog.rename(id: Int, title: String) -> String
+    invalidates api.title
+
+theme Print {
+    colors {
+        primary = #b73319
+        primaryHover = #92290f
+    }
+}
+
+style submitButton: Button {
+    background: colors.primary
+    color: colors.onPrimary
+    radius: radius.sm
+    when hover { background: colors.primaryHover }
+    when focusVisible { outline: ring.focus }
+}
+
+/// Edit one title and keep the draft after a refusal.
+/// Show the catalog value separately during a write.
+client component Rename(initial: String) {
+    state title = initial
+    state draft = initial
+    let changed = draft.trim() != title && draft.trim() != ""
+
+    resource saved = api.title(2)
+        .cacheFor(5min).staleAfter(30s).latest()
+
+    action save() {
+        let next = draft.trim()
+        optimistic { title = next }
+
+        let accepted = try await catalog.rename(2, next)
+        edit { title = accepted }
+    }
+
+    view {
+        Row {
+            Title(title, part: heading)
+            if save.pending { Spinner("Saving…") }
+        }
+
+        Plot(trace(142, 2), ink: #ad3018,
+             paper: #f4e8d4, height: 152px, radius: 2px)
+
+        Row {
+            TextField("Preset title", bind draft,
+                      onSubmit: save, submitEnabled: changed, part: draftField)
+            Button("Rename", onPress: save, enabled: changed,
+                   style: submitButton, part: submit)
+        }
+        if let message = save.error { ErrorText(message) }
+
+        match saved {
+            Loading => Spinner("Reading catalog…")
+            Failed(reason) => Button("Reload", onPress: saved.retry)
+            Ready(value) => Text("In catalog · {value}", part: savedTitle)
+        }
+    }
+}
+
+server component Page(initial: String = "Tidal glass") {
+    view { Rename(initial) }
+}
+

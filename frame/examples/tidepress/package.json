@@ -1,0 +1,31 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3"
+  },
+  "name": "frame-tidepress",
+  "scripts": {
+    "frame": "node ../../bin/frame.mjs build Page.frame --target rsc -o app/frame --force",
+    "dev": "node dev.mjs",
+    "build": "npm run frame && next build --webpack && node verify.mjs",
+    "start": "next start",
+    "offline": "node build-offline.mjs",
+    "profile": "node profile-playground.mjs",
+    "test:input": "node verify-input.mjs",
+    "test:export": "node verify-export.mjs",
+    "test:browser": "node verify-browser.mjs",
+    "test:hosts": "node acceptance.mjs",
+    "test:contracts": "tsc --strict --noEmit --target ES2022 --module esnext --moduleResolution bundler --types react --skipLibCheck false contracts.ts"
+  },
+  "devDependencies": {
+    "axe-core": "4.11.0",
+    "playwright-core": "1.57.0"
+  }
+}

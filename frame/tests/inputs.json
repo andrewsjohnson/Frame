@@ -1,0 +1,173 @@
+{
+  "slotsRC4.test.mjs":{"inputs":["src"]},
+  "editorRC4.test.mjs":{"inputs":["src"]},
+  "argumentsRC3.test.mjs":{"inputs":["src","docs/Content.frame"]},
+  "compatibilityRC2.test.mjs":{"inputs":["src","bin/frame.mjs","tools/effects.mjs","vendor/typescript"]},
+  "previewRC2.test.mjs":{"inputs":["src","tools/profile-edits.mjs","examples/Tasks.frame","examples/tidepress/Studio.frame","examples/tidepress/Catalog.frame","examples/tidepress/local.mjs","examples/tidepress/collection.mjs","examples/tidepress/controls.mjs","examples/tidepress/print.mjs"]},
+  "format26.test.mjs":{"inputs":["bin/frame.mjs","tools/lsp.mjs","src","examples","vendor/typescript"]},
+  "maps26.test.mjs":{"inputs":["bin/frame.mjs","tools","src","vendor/typescript"]},
+  "recovery25.test.mjs":{"inputs":["src","vendor/react.js","vendor/typescript"]},
+  "tidepress27.test.mjs":{"inputs":["src","tests/Tidepress.test.frame","examples/tidepress/Catalog.frame","examples/tidepress/Studio.frame","examples/tidepress/Page.frame","examples/tidepress/collection.mjs","examples/tidepress/local.mjs","examples/tidepress/controls.mjs","examples/tidepress/print.mjs","vendor/react.js","demo/Tidepress.html"]},
+  "recovery24.test.mjs":{"inputs":["tools/effects.mjs","src","vendor/react.js","examples/Arrivals.frame"]},
+  "parallel23.test.mjs":{"inputs":["tools/effects.mjs","src","vendor/react.js","examples/Departures.frame"]},
+  "cancellation22.test.mjs":{"inputs":["tools/effects.mjs","src","vendor/react.js","examples/Lookup.frame"]},
+  "callbacks21.test.mjs":{"inputs":["tools/effects.mjs","src","examples/Pool.frame","vendor/react.js"]},
+  "capabilities20.test.mjs":{"inputs":["tools/effects.mjs","src","vendor/react.js","examples/Dice.frame"]},
+  "effects19.test.mjs":{"inputs":["bin/frame.mjs","tools","src","vendor/typescript","examples/interop"]},
+  "lsp18.test.mjs":{"inputs":["bin/frame.mjs","tools/lsp.mjs","src","vendor/typescript"]},
+  "inference18.test.mjs":{"inputs":["bin/frame.mjs","tools","src","vendor/typescript"]},
+  "imports17.test.mjs":{"inputs":["bin/frame.mjs","tools","src","examples/interop"]},
+  "functions16.test.mjs":{"inputs":["bin/frame.mjs","tools","src","examples/functions/Pricing.frame"]},
+  "impact15.test.mjs":{"inputs":["bin/frame.mjs","tools","src","examples/library","examples/Counter.frame","examples/Server.frame","examples/Studio.frame","tests/Library.test.frame"]},
+  "guidance14.test.mjs": {"inputs":["bin/frame.mjs","tools/guidance.mjs","tools/impact.mjs","src","docs/starter-agents.md","docs/Content.frame","examples","tests/Counter.test.frame","package.json"]},
+  "bindings04.test.mjs": {
+    "inputs": ["examples/Tasks.frame", "vendor", "demo/Playground.html"]
+  },
+  "cache07.test.mjs": {
+    "inputs": ["tools/affected.mjs", "bin/frame.mjs", "src/project.mjs", "src/declarations.mjs"]
+  },
+  "catalog13.test.mjs": {
+    "inputs": ["bin/frame.mjs", "tools/test-project.mjs"]
+  },
+  "chain-editor08.test.mjs": {
+    "inputs": []
+  },
+  "chains08.test.mjs": {
+    "inputs": []
+  },
+  "cli08.test.mjs": {
+    "inputs": ["bin/frame.mjs", "vendor"]
+  },
+  "cli09.test.mjs": {
+    "inputs": ["bin/frame.mjs", "vendor"]
+  },
+  "cli13.test.mjs": {
+    "inputs": ["bin/frame.mjs", "tools/affected.mjs"]
+  },
+  "composition10.test.mjs": {
+    "inputs": []
+  },
+  "editor10.test.mjs": {
+    "inputs": []
+  },
+  "editor12.test.mjs": {
+    "inputs": []
+  },
+  "functions04.test.mjs": {
+    "inputs": []
+  },
+  "graph11.test.mjs": {
+    "inputs": []
+  },
+  "hot09.test.mjs": {
+    "inputs": ["examples/library/Search.frame"]
+  },
+  "hydrate11.test.mjs": {
+    "inputs": []
+  },
+  "interop10.test.mjs": {
+    "inputs": ["examples/Studio.frame", "vendor"]
+  },
+  "invalidate12.test.mjs": {
+    "inputs": []
+  },
+  "language.test.mjs": {
+    "inputs": [
+      "examples/Counter.frame",
+      "examples/Trails.frame",
+      "examples/Components.frame",
+      "examples/Exposure.frame",
+      "examples/Scratch.frame"
+    ]
+  },
+  "linked10.test.mjs": {
+    "inputs": []
+  },
+  "mutations12.test.mjs": {
+    "inputs": ["examples/Rename.frame", "vendor"]
+  },
+  "placement11.test.mjs": {
+    "inputs": []
+  },
+  "project09.test.mjs": {
+    "inputs": ["examples/library"]
+  },
+  "query07.test.mjs": {
+    "inputs": []
+  },
+  "release02.test.mjs": {
+    "inputs": [
+      "examples/Gallery.frame",
+      "examples/Components.frame",
+      "examples/Trails.frame",
+      "examples/Models.frame",
+      "examples/Counter.frame",
+      "tools/rebuild-seed.mjs",
+      "seed/compiler.frame",
+      "vendor"
+    ]
+  },
+  "resources05.test.mjs": {
+    "inputs": ["examples/Search.frame", "vendor"]
+  },
+  "rsctypes11.test.mjs": {
+    "inputs": []
+  },
+  "runtime13.test.mjs": {
+    "inputs": []
+  },
+  "server11.test.mjs": {
+    "inputs": ["examples/Server.frame", "bin/frame.mjs", "vendor", "demo/Server.html"]
+  },
+  "servereditor11.test.mjs": {
+    "inputs": []
+  },
+  "shared08.test.mjs": {
+    "inputs": ["examples/Chains.frame"]
+  },
+  "styles07.test.mjs": {
+    "inputs": ["examples/Search.frame", "examples/Styles.frame", "vendor"]
+  },
+  "syntax12.test.mjs": {
+    "inputs": []
+  },
+  "syntax13.test.mjs": {
+    "inputs": []
+  },
+  "targets.test.mjs": {
+    "cc": true,
+    "inputs": [
+      "examples/Counter.frame",
+      "examples/Exposure.frame",
+      "examples/Components.frame",
+      "examples/Trails.frame",
+      "bin/frame.mjs",
+      "vendor"
+    ]
+  },
+  "test-editor13.test.mjs": {
+    "inputs": []
+  },
+  "tools.test.mjs": {
+    "inputs": [
+      "examples/Chains.frame",
+      "examples/Components.frame",
+      "examples/Counter.frame",
+      "examples/Exposure.frame",
+      "examples/Gallery.frame",
+      "examples/Models.frame",
+      "examples/Scratch.frame",
+      "examples/Search.frame",
+      "examples/Studio.frame",
+      "examples/Styles.frame",
+      "examples/Tasks.frame",
+      "examples/Trails.frame",
+      "demo/Playground.html",
+      "examples/Server.frame",
+      "examples/Rename.frame"
+    ]
+  },
+  "types10.test.mjs": {
+    "inputs": ["bin/frame.mjs"]
+  }
+}

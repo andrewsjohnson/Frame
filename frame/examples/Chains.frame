@@ -1,0 +1,79 @@
+record Preset {
+    id: Int, title: String, palette: String
+    ink: Color, trails: Int
+}
+
+source api.search(query: String) -> List<Preset>
+
+fn byDensity(items: List<Preset>) -> List<Preset> =
+    items.sortBy(p => p.trails).reverse()
+
+fn total(items: List<Preset>) -> Int =
+    items.map(p => p.trails).reduce(0, (n, x) => n + x)
+
+component Summary(term: String) {
+    resource stats = api.search(term)
+        .debounce(250ms)
+        .cacheFor(5min)
+        .staleAfter(30s)
+        .refreshOnFocus()
+        .latest()
+
+    view {
+        match stats {
+            Loading => Text("Counting trails…")
+            Failed(reason) => ErrorText(reason)
+            Ready(items) => {
+                Text("{items.count()} presets · {items.total()} trails",
+                     weight: semibold)
+            }
+        }
+    }
+}
+
+component Chains() {
+    state query = "ember"
+    state showSummary = true
+    let term = query.trim().lower()
+
+    resource results = api.search(term)
+        .debounce(250ms)
+        .cacheFor(5min)
+        .staleAfter(30s)
+        .refreshOnFocus()
+        .latest()
+
+    view {
+        Row {
+            Title("Trail explorer")
+            Button("Refresh", onPress: results.retry, quiet: true)
+        }
+        TextField("Search presets", bind query,
+                  placeholder: "Try ocean, ember or iris")
+        Row {
+            Toggle("Show summary", bind showSummary)
+            if showSummary { Summary(term) }
+        }
+        match results {
+            Loading => Spinner("Searching presets…")
+            Failed(reason) => {
+                ErrorText(reason)
+                Button("Retry", onPress: results.retry)
+            }
+            Ready(items) => {
+                if items.count() == 0 { Text("No matching presets.") }
+                for p in items.byDensity() key p.id {
+                    Column(gap: 8px, background: #1f242e,
+                           radius: 14px, padding: 14px) {
+                        Row {
+                            Title(p.title, fontSize: 18px, color: #f6f2e8)
+                            Text("{p.trails} trails", color: p.ink)
+                        }
+                        Plot(trace(p.trails, p.id),
+                             ink: p.ink, height: 84px, radius: 8px)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+import "../examples/Styles.frame"
+
+test "Remix changes the study without changing its controls" {
+    mount Styles()
+    expect Title("Flow studies")
+    expect Text("Seed 2")
+    expect Text("128 trails")
+    press "Remix"
+    expect Text("Seed 5")
+    expect Text("170 trails")
+    expect Toggle("Compact")
+    expect Slider("Trails")
+}

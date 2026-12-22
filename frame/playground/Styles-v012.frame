@@ -1,0 +1,106 @@
+theme Studio {
+    colors {
+        surface = #f7f9fd
+        text = #192433
+        muted = #4d5e74
+        primary = #204ca4
+        primaryHover = #14377c
+    }
+    space { card = 22px }
+    radius { card = 18px }
+    dark {
+        colors.surface = #202630
+        colors.text = #f1f7ff
+        colors.muted = #bcc9db
+        colors.primary = #2e62c9
+        colors.primaryHover = #244da5
+    }
+}
+
+type Density = Compact | Roomy
+
+fn card(d: Density, ink: Color) -> Style<Column> =
+    style {
+        padding: match d {
+            Compact => space.sm
+            Roomy   => space.card
+        }
+        background: colors.surface
+        radius: radius.card
+        border: stroke(2px, ink)
+        gap: 14px
+        shadow: md
+        transition: 180ms easeOut
+        when focusWithin { outline: ring.focus }
+    }
+
+style button: Button {
+    color: #ffffff
+    background: colors.primary
+    border: stroke(0px, colors.primary)
+    radius: 9px
+    paddingX: 16px
+    paddingY: 10px
+    transition: 140ms easeOut
+
+    when hover { background: colors.primaryHover }
+    when pressed { scale: 0.96 }
+    when focusVisible { outline: ring.focus }
+    when reducedMotion { transition: none }
+}
+
+style tiles: Grid {
+    columns: 3
+    gap: 12px
+    when container.width < 440px { columns: 1 }
+}
+
+component Artwork(size: Density, ink: Color,
+                  trails: Int, seed: Int, advance: Action) {
+    let paths = trace(trails, seed)
+    view {
+        Column(style: card(size, ink), part: card) {
+            Row {
+                Title("Flow studies", color: colors.text,
+                      fontSize: 22px, part: title)
+                Button("Remix", onPress: advance,
+                       style: button, part: remix)
+            }
+            Plot(paths, ink: ink, height: 162px,
+                 radius: 11px, part: artwork)
+            Grid(style: tiles) {
+                Text("{trails} trails", color: colors.muted)
+                Text("Seed {seed}", color: colors.muted)
+                Text("{ink}", color: colors.muted)
+            }
+        }
+    }
+}
+
+component Styles() {
+    state compact = false
+    state ink = #58cab4
+    state density = 128
+    state seed = 2
+
+    action next() {
+        edit {
+            seed = (seed + 3) % 13
+            density = 80 + (seed * 18) % 150
+        }
+    }
+
+    view {
+        if compact {
+            Artwork(Compact, ink, density, seed, next)
+        } else {
+            Artwork(Roomy, ink, density, seed, next)
+        }
+        Row {
+            Toggle("Compact", bind compact)
+            Palette("Ink", bind ink)
+        }
+        Slider("Trails", bind density, 24..256)
+    }
+}
+

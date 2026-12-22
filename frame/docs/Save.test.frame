@@ -1,0 +1,25 @@
+import "./Save.frame"
+
+test "Rollback restores the title without erasing later input" {
+    mount Editor()
+    press "Save"
+    let write = take titles.save("Blue hour")
+    expect Title("Blue hour")
+    enter "Next draft" into "Draft"
+    reject write with Conflict
+    expect Title("High tide")
+    expect state.draft == "Next draft"
+    expect save.error == "The title changed elsewhere. Your draft is still here."
+    expect calls titles.save == 1
+}
+
+test "Success confirms just what was submitted" {
+    mount Editor()
+    press "Save"
+    let write = take titles.save("Blue hour")
+    enter "Next draft" into "Draft"
+    resolve write with "Blue hour"
+    expect Title("Blue hour")
+    expect state.draft == "Next draft"
+    expect enabled Button("Save")
+}

@@ -1,0 +1,4 @@
+js fn titleCase(text: String) -> String assume pure from "./text.mjs"
+
+export fn greeting(name: String) -> String =
+    "Hello, {titleCase(name.trim())}!"

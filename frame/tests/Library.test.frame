@@ -1,0 +1,19 @@
+import "../examples/library/Search.frame"
+
+test "The shared catalog reuses a fresh response" {
+    mount Search()
+    enter "OCEAN" into "Search presets"
+    advance 300ms
+    let ocean = take api.search("ocean")
+    resolve ocean with []
+    expect Text("No matching presets")
+
+    enter "iris" into "Search presets"
+    advance 300ms
+    let iris = take api.search("iris")
+    resolve iris with []
+    enter "Ocean" into "Search presets"
+    advance 300ms
+    expect Text("No matching presets")
+    expect calls api.search == 2
+}

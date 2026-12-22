@@ -1,0 +1,21 @@
+import "../examples/Dice.frame"
+
+test "Each press samples the clock and a new face" {
+    mount Dice()
+    expect Text("Ready to roll")
+    advance 2s
+    press "Roll"
+    expect Title("Rolled 2")
+    expect Text("1970-01-01T00:00:02.000Z")
+    advance 50ms
+    press "Roll"
+    expect Title("Rolled 3")
+    expect Text("1970-01-01T00:00:02.050Z")
+}
+
+test "Each case starts fresh" {
+    mount Dice()
+    press "Roll"
+    expect state.face == 2
+    expect Text("1970-01-01T00:00:00.000Z")
+}

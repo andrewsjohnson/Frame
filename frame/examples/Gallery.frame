@@ -1,0 +1,52 @@
+record Print { id: Int, title: String, ink: Color }
+
+type Focus<T> = Browsing | Picked(T)
+fn flip<T>(xs: List<T>) -> List<T> = reverse(xs)
+fn paths(n: Int) -> Int = n * 3
+
+component Card(print: Print, pick: Action) {
+    state density = 48
+    let lines = trace(paths(density), print.id)
+
+    view {
+        Column(gap: 9px) {
+            Row {
+                Title(print.title)
+                Button("Select", onPress: pick)
+            }
+            Plot(lines, ink: print.ink, height: 88px)
+            Slider("Density", bind density, 4..128)
+        }
+    }
+}
+
+component Gallery() {
+    state prints = [
+        Print(2, "Tidal", #66efcc),
+        Print(11, "Orbit", #b89aff),
+        Print(5, "Ember", #ff9773)
+    ]
+    state focus: Focus<String> = Browsing
+
+    action choose(name: String) !{State} {
+        edit { focus = Picked(name) }
+    }
+
+    action reorder() { edit { prints = flip(prints) } }
+    action cycle() { edit { prints = rotate(prints) } }
+
+    view {
+        Row {
+            Button("Reverse", onPress: reorder)
+            Button("Rotate", onPress: cycle)
+        }
+        match focus {
+            Browsing => Text("Change a density, then reverse the order.")
+            Picked(name) => Text("Selected · {name}")
+        }
+        for print in prints key print.id {
+            Card(print, pick: choose(print.title))
+        }
+    }
+}
+

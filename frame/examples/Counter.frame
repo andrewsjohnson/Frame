@@ -1,0 +1,27 @@
+fn double(n: Int) -> Int = n * 2
+
+/// A small readout with a variable step. Reset restores the initial count.
+component Counter(initial: Int = 0) {
+    state count = initial
+    state step = 1
+    let twice = double(count)
+
+    action increment() {
+        edit { count += step }
+    }
+
+    action reset() {
+        edit { count = initial }
+    }
+
+    view {
+        Title("Count is {count}")
+        Text("Doubled = {twice}")
+        Slider("Step", bind step, 1..10)
+        Row(gap: 12px) {
+            Button("Add {step}", onPress: increment)
+            Button("Reset", onPress: reset,
+                   enabled: count != initial)
+        }
+    }
+}

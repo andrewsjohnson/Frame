@@ -1,0 +1,173 @@
+import { Study, SearchIssue, SaveIssue, prints.find, prints.save } from "./Catalog"
+
+react component PrintPreview(item: Study)
+
+react component InkSet(palette: String, choose: Action<String>)
+
+react component PrintShelf(
+    items: List<Study>,
+    current: Int,
+    dirty: Bool,
+    busy: Bool,
+    choose: Action<Study>
+)
+
+react component ExportPrint(item: Study, changed: Bool, busy: Bool)
+
+style confirm: Button {
+    background: #203d36
+    color: #ffffff
+    radius: 9px
+    when hover {
+        background: #142a25
+    }
+    when focusVisible {
+        outline: ring.focus
+    }
+    when reducedMotion {
+        transition: none
+    }
+}
+
+/// Edit one print without mutating the library until the host accepts it.
+export client component Studio(initial: Study) {
+    state saved = initial
+    state draft = initial
+    state backup = initial
+    state redo = false
+    state query = ""
+    let changed = draft != saved
+    let canSave = changed && !save.pending
+    resource collection = prints.find(query.trim().lower())
+        .debounce(160ms)
+        .cacheFor(5min)
+        .staleAfter(30s)
+        .latest() recover {
+        Unavailable => retry 1 after 350ms else fail "Could not load your prints."
+        NoResults => []
+    }
+
+    action open(item: Study) {
+        edit {
+            saved = item
+            draft = item
+            backup = item
+            redo = false
+        }
+    }
+
+    action recolor(name: String) {
+        edit {
+            backup = draft
+            draft.palette = name
+            redo = false
+        }
+    }
+
+    action remix() {
+        edit {
+            backup = draft
+            draft.seed = (draft.seed * 17 + 71) % 997
+            redo = false
+        }
+    }
+
+    action restore() {
+        let before = draft
+        edit {
+            draft = backup
+            backup = before
+            redo = !redo
+        }
+    }
+
+    action reset() {
+        edit {
+            backup = draft
+            draft = saved
+            redo = false
+        }
+    }
+
+    action save() {
+        let proposed = draft
+        optimistic {
+            saved = proposed
+        }
+        let accepted = try await prints.save(proposed) recover {
+            InvalidTitle(message) => fail message
+            WriteFailed => fail "Could not save. Your draft is still here."
+        }
+        edit {
+            saved = accepted
+        }
+    }
+
+    view {
+        ExportPrint(draft, changed, save.pending)
+        Row(part: workspace) {
+            PrintPreview(draft)
+            Column(part: controls) {
+                Row(part: controlHeader) {
+                    Title("Print settings")
+                    Button("Reset", onPress: reset, enabled: canSave, part: reset)
+                }
+                Column(part: titleGroup) {
+                    Text("Title")
+                    TextField(
+                        "Title",
+                        bind draft.title,
+                        placeholder: "Name this print",
+                        onSubmit: save,
+                        submitEnabled: canSave,
+                        part: name
+                    )
+                }
+                InkSet(draft.palette, recolor)
+                Slider("Line density", bind draft.density, 24..144)
+                Slider("Wave height", bind draft.swell, 10..90)
+                Row(part: tools) {
+                    Button("Remix", onPress: remix, part: remix)
+                    if redo {
+                        Button("Redo", onPress: restore, enabled: draft != backup, part: redo)
+                    } else {
+                        Button("Undo", onPress: restore, enabled: draft != backup, part: undo)
+                    }
+                }
+                Button("Save changes", onPress: save, enabled: canSave, style: confirm, part: save)
+                if save.pending {
+                    Spinner("Saving print…")
+                }
+                if changed {
+                    if let message = save.error {
+                        ErrorText(message)
+                    }
+                }
+            }
+        }
+        Row(part: libraryHeader) {
+            Title("Collection")
+            TextField("Search prints", bind query, placeholder: "Search prints", part: search)
+        }
+        if collection.refreshing {
+            Spinner("Updating collection…")
+        }
+        if let warning = collection.refreshError {
+            ErrorText(warning)
+            Button("Try again", onPress: collection.retry, part: retryRefresh)
+        }
+        match collection {
+            Loading => Spinner("Loading prints…")
+            Failed(reason) => {
+                ErrorText(reason)
+                Button("Try again", onPress: collection.retry, part: retry)
+            }
+            Ready(items) => {
+                if items.count() == 0 {
+                    Text("No prints found. Try another title or palette.", part: empty)
+                }
+                PrintShelf(items, saved.id, changed, save.pending, open)
+            }
+        }
+    }
+}

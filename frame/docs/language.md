@@ -1,0 +1,430 @@
+# Frame language guide
+
+## File shape
+
+A `.test.frame` file starts with one relative import and contains [component tests](testing.md). In application source, `///` lines immediately above a component provide usage guidance for the [component catalog](catalog.md).
+
+
+A UI entry contains zero or more `record`, `type`, `model`, `source`, `server action`, `style`, `theme`, `react component` and `fn` declarations and at least one `component` with a body. The last component with a body is the entry. Use `//` for comments. Blocks use braces. Statements need no terminator. Identifiers use ASCII letters, digits and underscores and cannot begin with a digit. A component takes named input parameters with optional constant defaults. Required inputs are supported in React and the runtime API. The browser playground and HTML accept entry inputs with defaults or optional slots. The terminal accepts its scalar subset.
+
+A `server component` can read resources, compute values, render display controls and pass data to a `client component`. An unmarked component keeps client behavior. Use `server source` and `server fn` for operations restricted to the server. A client may use a shared helper only when the whole call chain is available on the client. A page whose last component is a server component builds with `--target rsc`. See [server rendering](server.md) for the allowed widgets and boundary types.
+
+```frame
+record Pair { first: Int, second: Int }
+
+fn sum(p: Pair) -> Int = p.first + p.second
+
+component Example(start: Int = 2) {
+    state pair = Pair(first: start, second: 4)
+    let total = sum(pair)
+
+    action add() {
+        edit { pair.first += 1 }
+    }
+
+    view {
+        Column(gap: 12px) {
+            Text("Total {total}")
+            Button("Add", onPress: add)
+        }
+    }
+}
+```
+
+A [project](modules.md) can import declarations from other files. A [JavaScript library](functions.md) entry can export pure functions without a component. A named [JavaScript import](imports.md) can infer a callable signature from a TypeScript declaration file. Imported files may contain declarations alone. Mark a declaration with `export` to allow named imports from other files.
+
+## Types and expressions
+
+| Type | Example | Behavior |
+| --- | --- | --- |
+| `Int` | `42` | Signed 32-bit arithmetic. Overflow wraps. Integer division truncates toward zero. |
+| `Bool` | `true` | Explicit logical values. |
+| `String` | `"Score {score}"` | Double quoted, with interpolation of scalar expressions. |
+| `Color` | `#67e8cb` | Six hexadecimal digits. |
+| `Length` | `12px` | Pixel length. Supports addition and subtraction with another length. |
+| Named record | `Point(x: 2, y: 4)` | Immutable fields with structural equality within a declared type. |
+| `List<Int>` | `[1, 2, 3]` | An immutable, ordered collection. |
+| `Focus<String>` | `Picked("Tidal")` | A user-defined sum type with typed payloads. |
+| `(Int) -> Bool` | `(n: Int) => n > 0` | A pure function. Can be named, returned, or passed as a parameter. |
+| `Binding<String>` | `bind query` | Writable component input. Its value reads as a String. |
+| `Action` | `onPress: increase` | Parameterless event callback. An input can forward it to a button. |
+| `Action<T>` | `onChange: choose` | Event callback with one data argument, for example `Action<String>`. |
+| `View`, `View?` | `slot children`, `slot tools` | Required and optional content inputs on Frame and React components. |
+| `Resource<T>` | `results` in the search example | Observed with `match`. Only the runtime creates resource states. |
+| `Paths` | `trace(118)` | Opaque geometry in the browser demo library. |
+
+Use ordinary arithmetic, comparisons, `==`, `!=`, `!`, short-circuit `&&` and `||`, and parentheses. String addition concatenates. `1..10` is a closed slider range. A literal like `12px` has a different type from `12`. Functions have explicit input and result types, one expression in a block or after `=`, and no recursion. Pure built-ins include `min`, `max`, `clamp` and `trace`. Positional arguments precede named arguments.
+
+## Lists and pattern matching
+
+```text
+type Focus<T> = Browsing | Picked(T)
+fn flip<T>(xs: List<T>) -> List<T> = reverse(xs)
+fn describe(f: Focus<String>) -> String = match f {
+    Browsing => "Nothing selected"
+    Picked(name) => "Selected {name}"
+}
+
+component Picker() {
+    state items = ["Tidal", "Orbit", "Ember"]
+    state focus: Focus<String> = Browsing
+
+    action choose(name: String) !{State} {
+        edit { focus = Picked(name) }
+    }
+
+    action reorder() { edit { items = flip(items) } }
+    view {
+        Title(describe(focus))
+        Button("Reverse", onPress: reorder)
+        for name in items key name {
+            Button(name, onPress: choose(name))
+        }
+    }
+}
+```
+
+Functions accept multiple type parameters. A sum type can take one. Arguments can be nested, as in `List<Focus<Int>>`. A generic function must type-check for every permitted substitution. Data constructors share a global namespace. Use ordinary positional arguments to supply payloads. A case with no payload can be used as a bare name. Context helps determine its type. For an empty list, write e.g. `state ids: List<Int> = []`. Inference proceeds from expected types and then left to right through the arguments.
+
+Use `match` for data or views. Each case must appear exactly once, and bindings must match the constructor's arity. All expression cases must produce the same type. A view case may use a single control or a braced block of controls. Payload patterns are flat. A new branch can change which fields a derived calculation depends on.
+
+`reverse(xs)` and `rotate(xs)` return a reversed list and a list with its first item moved to the end, respectively. `append(xs, x)` adds one item. `remove(xs, x)` removes every equal item. `count(xs)` gives the length. These operations leave the original list unchanged. Lists are limited to 2,048 elements. Duplicate keys in one list cause R0602 and prevent the edit from committing.
+
+## Functions, closures and collection operations
+
+```frame
+fn offset(n: Int) -> (Int) -> Int = x => x + n
+fn transform<T, U>(xs: List<T>, f: (T) -> U) -> List<U> =
+    map(xs, f)
+
+component Totals() {
+    state delta = 2
+    state xs = [3, 1, 5]
+    let add = offset(delta)
+    let adjusted = map(xs, add)
+    let labels = transform(adjusted, n => "Amount {n}")
+    let above = filter(xs, n => n > delta)
+    let total = reduce(above, 0, (sum, n) => sum + n)
+    view {
+        Slider("Delta", bind delta, 0..10)
+        Text("Total {total}")
+        for label in labels key label { Text(label) }
+    }
+}
+```
+
+A lambda has one expression. Write `let double = (n: Int) => n * 2` or `let double: (Int) -> Int = n => n * 2` when there is no surrounding call to infer parameter types. `() => 42` has type `() -> Int`. A callback can be a declared function, a local function value, or another call’s result. For example, `offset(2)(3)` returns 5.
+
+Closures capture immutable values from the current evaluation. A derived field tracks the state and inputs read by its closures. Changing `delta` above recomputes the filter and the offset function. An existing closure still uses the values it captured. The compiler checks a lambda under the same read rules as its surrounding expression, including the rules after an await.
+
+An arrow type describes the parameter and result types. Ordinary expressions require pure functions. In a performed call, [callback effects](callbacks.md) can also include Time and Random. An action that edits state or writes to storage cannot satisfy an arrow type. Pass actions to event inputs and pure functions to calculations. Functions may be parameters and results of `fn`, and values of `let`. Stored state, record fields, list elements, action arguments and storage writes must remain data. Component events still take `Action`. Function types do not carry arbitrary user-defined effects.
+
+| Operation | Semantics |
+| --- | --- |
+| `filter(xs, x => predicate)` | Keep matching elements in input order. The predicate returns Bool. |
+| `map(xs, x => expression)` | Build a new list with the expression’s element type. |
+| `reduce(xs, initial, (acc, x) => expression)` | Fold from the left. The callback returns the accumulator type. Empty input returns the initial value. |
+| `sortBy(xs, x => key)` | Stable ascending order by Int or String. Keys are evaluated once per element. Strings compare by UTF-16 code unit. |
+| `contains(text, part)` | Case-sensitive substring test. Use `lower` on both inputs for simple case-insensitive matching. |
+| `lower(text)` and `trim(text)` | Unicode default lowercase conversion and trimming of surrounding whitespace. |
+
+## Typed chains
+
+Write `value.f(x)` for `f(value, x)`. Frame passes the receiver once as the first argument. Remaining arguments can use the normal names. The result type determines what the next dot offers. Autocomplete uses the same type checker, including inside an inferred callback.
+
+```frame
+fn descending(xs: List<Int>) -> List<Int> = xs.sortBy(n => n).reverse()
+
+component Counts() {
+    state sizes = [3, 1, 5, 2]
+    let total = sizes.filter(n => n > 1).descending().reduce(0, (a, n) => a + n)
+    view { Text("Total {total}") }
+}
+```
+
+A bare `record.field` reads a field. Projection also works on a function result. Calls accept built-ins, in-scope pure functions, imported aliases and typed function values with a first parameter. The normal checks for generics, argument counts and types still apply. If a field and a function have the same spelling, write `f(record)` explicitly. A chain cannot invoke an action or turn a source into an ordinary function. Qualified source names, model events and resource policies retain their own meaning.
+
+## Editable components and rows
+
+```frame
+record Note { id: Int, title: String }
+
+component Rename(title: Binding<String>) {
+    view { TextField("Title", bind title, commitOnBlur: true) }
+}
+
+component Notebook() {
+    state notes = [Note(7, "Spruce"), Note(9, "Aster")]
+    state query = ""
+    let matches = filter(notes, n => contains(lower(n.title), lower(query)))
+    let visible = sortBy(matches, n => n.title)
+    view {
+        TextField("Filter", bind query)
+        for note in visible key note.id {
+            Rename(bind note.title)
+        }
+    }
+}
+```
+
+A component input of type `Binding<T>` requires an explicit `bind` argument. Inside the child, reading the input gives its current `T`. The child can bind a control, forward the input to another component, or assign to it inside an action’s `edit`. A forwarded write must be the only assignment in that block so the update always has one owner. Ordinary value inputs and derived fields remain read-only.
+
+The checker can follow a record list through direct aliases, `filter`, `sortBy`, `reverse` and `rotate`, and through a match when every arm traces to the same list. A writable loop requires a direct Int or String key field. The key must be unique throughout the source, including hidden rows. A write resolves its key on the latest list. In the example the first sorted title updates note 9. Removing a row invalidates its old control.
+
+Only non-key fields can be edited through a row. Binding a whole row, a computed key, or a row produced by `map` is rejected. For more complex transformations, capture the stable ID in a typed action and update state explicitly.
+
+`TextField("Name", bind name)` accepts a String binding. The label supplies the accessible name and default placeholder. Optional named arguments control editing.
+
+| Argument | Behavior |
+| --- | --- |
+| `placeholder: String` | Hint shown in an empty field. |
+| `onSubmit: Action` | Enter commits and triggers the action. Enter during text composition is ignored. |
+| `submitEnabled: Bool` | Gates the submit action. Defaults to true. |
+| `commitOnBlur: Bool` | Defaults to false for immediate updates. When true, keep a local draft, commit on Enter or focus loss, and cancel with Escape. |
+| `required: Bool` | A blank or whitespace-only value cannot submit. In deferred mode it also cancels the edit. |
+
+Live input writes reach the state owner on each keystroke. The debugger groups a continuous typing session into a single undo step. An uncommitted deferred draft is local to the control and can be lost when the control remounts.
+
+## Models and events
+
+```text
+model Score(start: Int = 0) {
+    state points = start
+    action add(n: Int) !{State} { edit { points += n } }
+}
+
+component Game() {
+    own home = Score()
+    own guest = Score(2)
+    view {
+        Text("{home.points} to {guest.points}")
+        Button("Home +1", onPress: home.add(1))
+        Button("Guest +1", onPress: guest.add(1))
+    }
+}
+```
+
+Each `own` gives the component an independent set of state, derived values and actions. A model has no view. Its inputs can come from the component's parameters or constant expressions. A model cannot own another model in this release.
+
+Use `Action` for parameterless callbacks and `Action<T>` to accept a value from a control. Pass a handler by name, as in `onChange: choose`. For a typed action, `onPress: choose(item.id)` captures the argument when the view is built. Pressing the button runs the action against the current component. A host may also call `dispatch('choose', 3)`.
+
+Frame infers a set of effects for each action. An optional annotation gives the allowed effects. `edit` needs `State`. The operation `try await store.write(data)` needs `Storage`, `Async` and `Fail`. An action that also edits state can declare `!{Storage, Async, Fail, State}`. Omitting a required effect gives E0413. This is a fixed set of checked effects. User-defined effects and handlers are future work.
+
+[JavaScript effects](effects.md) are checked at import and use sites. A JavaScript signature alone gives no purity guarantee. Call an unknown import with `try await` in a `single action` with explicit `Foreign`. Imported effects contribute to the action set alongside `Async` and `Fail`. The verified subset and explicit purity assumptions are available in ordinary expressions.
+
+[Time and randomness](capabilities.md) are available as synchronous `let` captures using `perform`. A clock read needs `Time` and an integer draw needs `Random`. These operations are confined to actions.
+
+## Server actions
+
+A declaration like `server action catalog.rename(id: Int, title: String) -> String invalidates api.title` describes a typed write. Its optional invalidation list names ordinary sources. The host supplies the handler and permission policy. A client action can capture values, propose changes, call the server and reconcile with the returned data.
+
+```frame
+action save() !{State, Server, Async, Fail} {
+    let next = draft.trim()
+    optimistic { title = next }
+    let accepted = try await catalog.rename(2, next)
+    edit { title = accepted }
+}
+```
+
+The proposal, result binding and final edit are optional. A server write takes one direct call. Each block uses `=` once per whole local state field. Frame orders concurrent results per field using invocation order. A rejection removes its own proposal. Commands on the server still require an application-level policy for persistence and concurrency. See [server actions](actions.md) for all rules and a runnable example.
+
+## Composition and React controls
+
+Declare `children: View` to accept a trailing block. Place `slot children` in the receiving view. A named parameter like `tools: View?` receives a direct `tools { ... }` block inside the same call. The explicit `slot tools { ... }` form also works. A slot retains the caller’s bindings and actions. Frame checks names, required content and duplicate blocks. The [composition guide](composition.md) has complete examples.
+
+Write `react component Picker(value: String, onChange: Action<String>)` without a body to declare a host-provided control. Use it in a view like any other component. Define the control in the React host and register it by its declared name. Use `--target types` for [typed React props](typescript.md).
+
+## Asynchronous resources
+
+Declare a source at file scope. Its name identifies a service supplied by the host. Parameters and results are typed data. A resource reads one such source on behalf of its component. The full example lives in [Search.frame](../examples/Search.frame).
+
+```frame
+record Preset {
+    id: Int, title: String, palette: String
+    ink: Color, trails: Int
+}
+source api.search(query: String) -> List<Preset>
+
+component Search() {
+    state query = ""
+    let term = trim(query)
+    resource results = api.search(term).debounce(300ms).latest()
+
+    view {
+        TextField("Search", bind query)
+        match results {
+            Loading => Spinner("Searching…")
+            Failed(error) => {
+                ErrorText(error)
+                Button("Try again", onPress: results.retry)
+            }
+            Ready(items) => Text("Found {count(items)} presets")
+        }
+    }
+}
+```
+
+The compiler checks the arguments and gives `results` the type `Resource<List<Preset>>`. Pattern matching works in both views and expressions. The three cases are `Loading`, `Failed(String)` and `Ready(T)`. An empty list is a successful response. An unregistered provider, rejected read or invalid payload produces a failure. Arm names are local to the resource type, so user-defined sum types can still use these names.
+
+- By default a resource starts in `Loading` on mount and whenever its evaluated arguments change. Changing unrelated state or adding whitespace that `trim` removes does not start another read. Returning to an earlier query starts a fresh request. Sharing is opt-in.
+- `.debounce(300ms)` waits for 300 milliseconds of quiet before calling the host. Use a whole duration from `0ms` through `60s`. The default is zero.
+- `.latest()` is the cancellation rule, including when omitted. A replacement cancels any waiting timer and signals an active request to stop. Late successes and errors are discarded even if the provider ignores cancellation and the query changes from A to B and back to A.
+- Pass `results.retry` to an event input to start a fresh read immediately. It also works as refresh after success. It bypasses the debounce delay.
+- Resources live on components. Models cannot own them. A component or model can also await a source in a [latest action](cancellation.md). Group independent reads in a [parallel block](parallel.md) to run them concurrently. Removing an instance cancels its reads. Use actions for writes.
+- History restores response data, failure messages and loading states without calling providers. A restored loading state waits for **Resume**, a retry or a change in arguments. A behavior change preserves compatible component state and restarts reads. A style-only edit keeps the running request.
+
+### Freshness and retention
+
+```frame
+source api.search(query: String) -> List<String>
+
+component Lookup() {
+    state q = ""
+    resource hits = api.search(q.trim().lower())
+        .debounce(250ms).cacheFor(5min).staleAfter(30s)
+        .refreshOnFocus().latest()
+    view { TextField("Search", bind q) }
+}
+```
+
+The source here expects a host that returns strings. The playground catalog returns records, as shown in [Chains.frame](../examples/Chains.frame).
+
+- Any of `cacheFor`, `staleAfter` or `refreshOnFocus` enables sharing in the mounted app. The provider, qualified source name, declared data shape and evaluated arguments must match. A departing reader withdraws its interest. Only the final departure aborts the shared operation.
+- `.staleAfter(30s)` makes a completed result fresh for 30 seconds. A fresh hit is ready immediately. Freshness defaults to zero.
+- `.cacheFor(5min)` lets the app reuse a result for five minutes after completion, subject to capacity. Omit it to retain the result for the freshness window. Both durations accept whole numbers followed by `ms`, `s`, `min` or `h`, up to 24 hours. Freshness cannot exceed retention. Use each modifier at most once.
+- A stale but retained hit remains `Ready` while a new read runs. If that background read fails, the old data stays visible. An expired hit starts in `Loading`. These windows control reuse. They do not remove displayed data on a timer.
+- `.refreshOnFocus()` asks for a background read when a stale, ready view regains window focus. It does not poll. A retry bypasses the cache and delay and can join a pending read. Successful refreshes update mounted peers. History replay reads only its checkpoint and ignores focus until a new request is made.
+
+## State and time
+
+- `state` initializers can read input parameters. They run once when a component mounts. A state field may include an explicit type.
+- Component-level `let` declarations read inputs, state and earlier derived values. The browser interpreter caches each derived expression and checks the fields it read. A branch may change which fields are tracked. Ordinary view expressions are evaluated when rendering.
+- An action starts with an immutable snapshot. Ordinary local reads refer to that snapshot. An ordinary synchronous or storage `edit` processes assignments in order against current state. It publishes a single update after successful evaluation. Use `=`, `+=`, `-=` and `*=`. The compound forms apply to Int fields.
+- State fields are writable only inside an edit or optimistic block or through a control's `bind`. Edits may call pure functions. Derived names inside an edit are rejected because the draft may have changed.
+- `latest action` runs one or more typed source reads on demand. Repeating it on the same instance aborts the previous chain. Only the current invocation may publish its optional final edit. The inferred effects include `Read`, `Async` and `Fail`, plus `State` for the edit. Use `name.cancel` as an event to cancel the current invocation.
+- `single action` allows only one invocation of that action per mounted instance while it is pending. It is required for `store.write` and optional for server actions.
+
+```frame
+single action save() {
+    let sent = draft
+    try await store.write(sent)
+    edit { saved = sent }
+}
+```
+
+For this storage adapter, a new draft made while the write is pending remains intact. After suspension, choose a value captured in a local before `await` or read current state in an edit. A direct read of component state after suspension outside an edit reports E0521. A failed write skips later steps, clears `save.pending` and sets `save.error`. Use `if let e = save.error { ErrorText(e) }` to render the error. Disposal signals cancellation to the storage adapter and prevents late state commits. It cannot reverse an external write that has already happened.
+
+## Views
+
+| Form | Purpose |
+| --- | --- |
+| `Column(gap: 12px) { ... }`, `Row { ... }` | Lay out children. The gap is optional. |
+| `Grid(columns: 3) { ... }` | Lay out equal-width tracks. The default is two columns. |
+| `Title("Heading")`, `Text("Count {n}")`, `ErrorText(e)` | Display text. |
+| `Spinner("Searching…")` | Show an activity indicator with an optional status message. |
+| `Button("Add", onPress: add, enabled: ready)` | Dispatch a named action. Enabled defaults to true. Use `quiet: true` for a secondary button. |
+| `TextField("Search", bind query)` | Edit a String, optionally deferring the write. |
+| `Slider("Step", bind step, 1..10)` | Bind Int state. |
+| `Toggle("Visible", bind visible)` | Bind Bool state. |
+| `Palette("Ink", bind ink)` | Bind Color state. |
+| `Plot(paths, ink: ink, height: 88px)` | Draw 1–512 paths. Height is optional. Supply `paper: #f7f5ed` to draw a single ink on a solid ground. `trace(count, seed)` accepts an optional Int seed. |
+| `if visible { Detail() } else { Text("Hidden") }` | Conditionally mount a subtree. |
+| `for item in items key item.id { ... }` | Render an ordered list of keyed children. |
+| `match focus { Browsing => Text("Choose") Picked(n) => Title(n) }` | Render the selected case. |
+| `Tally("Home", 0) key round` | Use an Int or String as part of a child's identity. |
+
+The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.
+
+## Styles and themes
+
+A style is a typed value applied to a built-in control. Inline properties are convenient for one-off values. Use a named style to share declarations or a pure function to choose them from the data.
+
+```frame
+theme Studio {
+    colors { primary = #2250a4 }
+    space { card = 22px }
+    dark { colors.primary = #3566be }
+}
+
+type Density = Compact | Roomy
+
+style panel: Column {
+    background: colors.surface
+    radius: radius.lg
+    gap: 12px
+    when focusWithin { outline: ring.focus }
+}
+
+fn spacing(size: Density) -> Style<Column> =
+    style {
+        padding: match size {
+            Compact => space.sm
+            Roomy => space.card
+        }
+    }
+
+style actionButton: Button {
+    background: colors.primary
+    color: colors.onPrimary
+    transition: 150ms easeOut
+    when hover { opacity: 0.9 }
+    when pressed { scale: 0.97 }
+    when focusVisible { outline: ring.focus }
+    when reducedMotion { transition: none }
+}
+
+component Sample() {
+    state n = 0
+    action countUp() { edit { n += 1 } }
+    view {
+        Column(style: [panel, spacing(Roomy)], paddingTop: 8px) {
+            Text("Count {n}", color: colors.text, weight: semibold)
+            Button("Add", onPress: countUp, style: actionButton, part: increment)
+        }
+    }
+}
+```
+
+A `Style<Button>` cannot be applied to a Column. Styles can be function results, arguments to pure functions, or local computations. They cannot be stored in component state or passed across a user component boundary as props. Pass data such as density or ink instead. Style lists compose left to right. A later declaration wins for the same property under the same condition. Inline properties apply last. Frame expands padding to four sides first, so the sample uses 8px at the top and 22px elsewhere. Duplicate names in one block are errors. A style expression in a known context can also use `style: style { radius: 12px }`.
+
+### Tokens and modes
+
+The first theme extends the built-in `colors`, `space` and `radius` groups. Define the complete set of new names there. Additional themes override those names. Apply a theme at a control with `theme: Studio`. Values cascade to descendants as CSS custom properties. The default mode follows the system preference. Select `themeMode: light`, `dark` or `auto` on a control. A dark block accepts dotted names such as `colors.primary`. Token definitions are six-digit colors or integer pixel lengths. Use tokens directly as property values, in a stroke, or as branches of an exhaustive match. The editor suggests names after the group and a dot.
+
+### Layout, interaction and motion
+
+| Properties | Supported values |
+| --- | --- |
+| `padding`, `paddingX`, `paddingY`, `paddingTop`, `paddingBottom`, `paddingLeft`, `paddingRight`, `margin`, `radius` | Length |
+| `width`, `height`, `minWidth`, `minHeight`, `maxWidth`, `maxHeight`, `fontSize`, `letterSpacing`, `lineHeight` | Length |
+| `background`, `color` | Color |
+| `border`, `outline` | `stroke(2px, colors.primary)` or `ring.focus` |
+| `weight`, `textAlign` | `regular`, `medium`, `semibold`, `bold` and `start`, `center`, `end`, `left`, `right` respectively |
+| `shadow`, `overflow` | `none`, `sm`, `md`, `lg` and `hidden`, `auto`, `visible`, `clip` respectively |
+| `opacity`, `scale` | Decimal literals from 0 to 1 or 0 to 10 respectively. An Int expression also works. |
+| `gap`, `container` | Row, Column and Grid accept a length and a Boolean literal respectively. |
+| `align`, `justify` | On layout groups, use `start`, `center` or `end`. Align also accepts `stretch` or `baseline`. Justify also accepts `spaceBetween`, `spaceAround` or `spaceEvenly`. |
+| `wrap`, `columns` | Row and Column take `wrap` or `nowrap`. Grid takes 1–64 columns. |
+
+A conditional block can use `hover`, `pressed`, `focus`, `focusVisible`, `focusWithin`, `disabled`, `reducedMotion` or a container width comparison. The browser evaluates these conditions. Frame enables a root query container when needed. Put `container: true` on a layout group to make it the nearest container for its descendants. A grid responds to its ancestor’s width. For example, `style cells: Grid { columns: 3 when container.width < 440px { columns: 1 } }`. The comparison operators are `<`, `<=`, `>` and `>=`. Conditions can nest up to four levels.
+
+Use `transition: 180ms easeOut` to interpolate supported properties or `animation: riseIn 240ms ease` for an entrance. Available effects are `fadeIn`, `riseIn` and `popIn`. Durations are 0–60,000ms. Easing options are `ease`, `easeIn`, `easeOut`, `easeInOut` and `linear`. Both declarations accept `none`. The generated rules disable transitions and animations for reduced motion. Preserve visible keyboard focus with `outline: ring.focus`.
+
+Inside a style block, `web { backdropFilter: blur(8px) mixBlendMode: multiply }` opts in to browser effects. Supported blend modes are `normal`, `multiply`, `screen`, `overlay` and `difference`. The checker rejects raw CSS strings and unsupported property names. Use host classes for additional CSS. The graphical features target HTML and React.
+
+## Native subset
+
+One component, Int or Bool inputs and fields, scalar pure functions, synchronous parameterless actions, interpolation in literal labels, conditional branches, Title, Text, Button, Slider, Toggle and Row or Column groups. Layout groups print in order. The terminal recomputes derived fields each time it prints. Graphical controls, record state, nested components, resources and asynchronous storage use the web targets.
+
+## Deliberate limits
+
+Modules use explicit named imports. Sum types support one type parameter. Recursion is unsupported. The asynchronous operations are host-provided reads, storage writes, typed server actions and JavaScript action steps. The native renderer targets the terminal. The typed IR is a versioned development format. Version 4 adds source contracts, resource declarations and retry events. Version 5 adds compiled style declarations and a theme table. Version 6 adds field access on computed values and shared reads. Version 7 adds slots, typed callback inputs and React declarations. Version 8 adds explicit client and server placement. Version 9 adds typed server action contracts, call results and optimistic changes. Version 10 records JavaScript effect evidence, checked adapter expressions and action steps. Version 11 adds host operation captures. Version 12 records performed helper calls, their host reads and declared function effects. Version 13 adds latest actions, source read steps and cancel events. Version 14 adds parallel source reads. Version 15 adds typed source failures, exhaustive recovery and per-case retry policies. Version 16 adds shared resource recovery, refresh status and typed server action failures. The interpreter supports IR versions 1 through 16. Resources run in the interpreter and the HTML and React targets. Standalone WebAssembly exports only eligible integer functions.
+
+## Typed source failures
+
+A client source may append `throws` and a declared variant type after its result. In a latest action, each await of that source requires an exhaustive `recover` block. Each case can supply a result or stop the action with `fail` and a String. A case can prefix either outcome with a bounded retry policy. See [typed failures and recovery](recovery.md) for the grammar in use, host contract and diagnostics.
+
+A client resource with a typed source requires the same exhaustive block after its final modifier. Recovery uses only payloads and pure helpers. A failed background refresh preserves ready data. Inspect `.refreshing` and `.refreshError` in the view.
+
+A server action can declare `throws` before `invalidates`. Its caller must handle every case with `fail` and a String. Only a validated server result confirms a write. See [recovering shared reads and rejected writes](recovery25.md).

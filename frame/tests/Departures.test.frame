@@ -1,0 +1,57 @@
+import "../examples/Departures.frame"
+
+test "Three reads start together and the result appears only after the last reply" {
+    mount Departures()
+    press "North Bay"
+    let time = take ferry.departure("North Bay")
+    let pier = take ferry.pier("North Bay")
+    let seats = take ferry.seats("North Bay")
+    resolve seats with 28
+    resolve pier with 4
+    expect load.pending == true
+    expect Title("Choose a route")
+    expect state.open == 0
+    expect state.gate == 0
+    resolve time with "10:45"
+    expect load.pending == false
+    expect Title("North Bay")
+    expect Text("10:45")
+    expect Text("Pier 4")
+    expect Text("28 seats")
+}
+
+test "One failed source stops its siblings and late replies cannot publish partial results" {
+    mount Departures()
+    press "North Bay"
+    let time = take ferry.departure("North Bay")
+    let pier = take ferry.pier("North Bay")
+    let seats = take ferry.seats("North Bay")
+    reject pier with "Pier unavailable"
+    expect time.aborted == true
+    expect seats.aborted == true
+    expect load.pending == false
+    expect ErrorText("Pier unavailable")
+    resolve time with "10:45"
+    reject seats with "Too late"
+    expect load.error == "Pier unavailable"
+    expect Title("Choose a route")
+}
+
+test "Changing routes cancels the group and Cancel stops its replacement" {
+    mount Departures()
+    press "North Bay"
+    let old = take ferry.seats("North Bay")
+    press "East Point"
+    expect old.aborted == true
+    let time = take ferry.departure("East Point")
+    let pier = take ferry.pier("East Point")
+    let seats = take ferry.seats("East Point")
+    expect pier.aborted == false
+    press "Cancel"
+    expect time.aborted == true
+    expect pier.aborted == true
+    expect seats.aborted == true
+    expect load.pending == false
+    expect load.error == none
+    expect absent Spinner()
+}

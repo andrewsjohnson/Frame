@@ -1,0 +1,55 @@
+record Preset {
+    id: Int, title: String, palette: String
+    ink: Color, trails: Int
+}
+
+source api.search(query: String) -> List<Preset>
+
+style tile: Column {
+    background: #20252f
+    radius: 14px
+    padding: 14px
+    gap: 10px
+    transition: 160ms easeOut
+    when hover { background: #272f3a }
+}
+
+component Search() {
+    state query = ""
+
+    resource results = api.search(trim(query))
+        .debounce(300ms)
+        .latest()
+
+    view {
+        Row {
+            Title("Trail library")
+            Button("Refresh", onPress: results.retry, quiet: true)
+        }
+        TextField("Search presets", bind query,
+                  placeholder: "Search by name or palette…")
+
+        match results {
+            Loading => Spinner("Searching presets…")
+            Failed(message) => {
+                ErrorText(message)
+                Button("Try again", onPress: results.retry)
+            }
+            Ready(items) => {
+                if count(items) == 0 {
+                    Text("No matches. Try ocean, ember or iris.")
+                }
+                for item in items key item.id {
+                    Column(style: tile, part: preset) {
+                        Row {
+                            Title(item.title, color: #f6f2e8)
+                            Text("{item.palette} · {item.trails} trails", color: #e8dac4)
+                        }
+                        Plot(trace(item.trails, item.id),
+                             ink: item.ink, height: 82px, radius: 8px)
+                    }
+                }
+            }
+        }
+    }
+}

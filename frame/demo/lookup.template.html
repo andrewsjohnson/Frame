@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Last request wins · Frame</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#202f30;--paper:#f7f5ef;--line:#dcded5;--dim:#566360;--fir:#155849}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100svh}
+main{width:min(960px,91vw);padding:35px 0 45px}
+header,.bar,footer,.entry,.switch{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{padding-bottom:15px;border-bottom:1px solid var(--line);margin-bottom:34px}
+.logo{font-size:19px;font-weight:720;display:flex;gap:11px;align-items:center}
+.logo i{height:24px;width:24px;background:var(--fir);clip-path:polygon(0 0,100% 0,100% 22%,24% 22%,24% 43%,78% 43%,78% 65%,24% 65%,24% 100%,0 100%)}
+h1,h2,p{margin:0}
+h1{font:500 clamp(35px,5vw,58px)/1.1 Georgia,serif;letter-spacing:-.04em}
+h1 em{color:var(--fir)}
+h2{font-size:18px;letter-spacing:-.02em}
+p{color:var(--dim);max-width:640px;margin-top:11px;text-wrap:pretty}
+code,small,.entry,pre,output{font:13px/1.45 ui-monospace,Consolas,monospace}
+small{text-transform:uppercase;letter-spacing:.1em;font-size:11px;color:var(--dim)}
+.panels{display:grid;grid-template-columns:1fr 1.1fr;gap:18px;margin:26px 0 16px}
+section,aside,details{border:1px solid var(--line);border-radius:16px;min-width:0;background:#fffefa}
+section{background:#183832;color:white;position:relative;overflow:hidden;padding:24px}
+section::before{position:absolute;inset:0;content:"";opacity:.19;pointer-events:none;background:repeating-radial-gradient(ellipse 60% 70% at 110% 15%,transparent 0 11px,#6da99b 12px,transparent 13px)}
+button,summary,input,label{cursor:pointer}
+button{font:600 14px system-ui;border:none;border-radius:8px;padding:11px 15px;color:inherit;background:none}
+:focus-visible{outline:3px solid #ed9b34;outline-offset:4px}
+.frame-component{display:grid;grid-template-columns:1fr 1fr;gap:13px;position:relative}
+.frame-title{font:italic 21px Georgia,serif;grid-column:1/-1;margin-bottom:6px}
+.frame-button:nth-of-type(-n+2){width:min(135px,95%);aspect-ratio: .76;border-radius:3px 7px 7px 3px;justify-self:center;position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:16px 6px 12px 12px;box-shadow:inset 5px 0 3px #0002,inset 8px 0 1px #fff2,0 4px #e6d9be,0 6px #171c1c,0 12px 17px #0815127a;font:500 clamp(25px,3vw,37px) Georgia,serif;transition:transform .18s}
+.frame-button:first-of-type{color:#432b1d;background:radial-gradient(circle at 53% 51%,#ffe7af 0 16%,transparent 16.5%),radial-gradient(ellipse 115% 45% at 85% 97%,#9b3e22 0 82%,transparent 83%),radial-gradient(ellipse 140% 62% at -5% 100%,#ce592a 0 80%,transparent 81%),#f3ad62;letter-spacing:.04em}
+.frame-button:nth-of-type(2){font-style:italic;color:#173e3a;background:radial-gradient(ellipse 20% 15% at 53% 56%,#316956 4%,transparent 5%),repeating-radial-gradient(ellipse 29% 23% at 53% 56%,#43796a 0 1px,transparent 1.5px 5px) 52% 56%/68% 45% no-repeat,#badeca}
+.frame-button:nth-of-type(-n+2):hover{transform:translateY(-4px)}
+.frame-button:nth-of-type(-n+2):after{font:500 10px/1.3 system-ui;letter-spacing:.07em;text-transform:uppercase}
+.frame-button:first-of-type:after{content:"Frank Herbert";color:#ffebd3}
+.frame-button:nth-of-type(2):after{content:"Jane Austen"}
+.frame-button:nth-of-type(3){padding:9px 12px;background:#ffffff1c;justify-self:end;font-size:13px}
+.frame-spinner{font-size:13px;align-self:center;color:#bfe5d2}
+.frame-text,.frame-errortext{grid-column:1/-1;color:#e7f0e8;font:19px/1.32 Georgia,serif;min-height:52px;margin-top:14px;text-align:center}
+.frame-errortext{color:#ffd2ad}
+aside{padding:24px;display:flex;flex-direction:column}
+#race{background:var(--fir);color:white}
+#race:hover{background:#237361}
+#log{min-height:162px;margin:18px 0 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.empty{margin:auto;text-align:center;font-size:14px;max-width:245px}
+.entry{font-size:12px;padding:9px 8px;border-bottom:1px solid #efefe7;gap:5px}
+.entry b{font-weight:500;color:var(--dim)}
+.entry span{flex:1;text-align:left;margin-left:4px}
+.entry strong{font:600 12px/1.3 system-ui;padding:5px 8px;border-radius:6px;background:#eeebe3}
+.entry [data-state="Returned"]{background:#dfefe6;color:#155849}
+.entry [data-state="Ignored"],.entry [data-state="Aborted"]{background:#ffead4;color:#94440d}
+.switch{border-top:1px solid var(--line);padding-top:14px;justify-content:start;font-size:14px}
+input{width:18px;height:18px;accent-color:var(--fir);margin:0}
+aside p{font-size:13px;margin-top:7px}
+details{border-radius:10px}
+summary{font-size:14px;font-weight:600;padding:13px 18px;color:var(--fir)}
+pre{overflow:auto;padding:18px;margin:0;border-top:1px solid var(--line)}
+footer{margin-top:15px;color:var(--dim);font-size:12px}
+@media(max-width:720px){
+ main{padding:17px 0 24px;width:min(460px,92vw)}header{margin-bottom:18px;padding-bottom:9px}
+ p{font-size:14px}.panels{grid-template-columns:1fr;gap:11px;margin:15px 0}
+ section,aside{padding:16px}.frame-component{gap:8px}.frame-title{font-size:18px;margin-bottom:3px}
+ .frame-button:nth-of-type(-n+2){width:min(113px,95%);padding-top:11px}
+ .frame-button:nth-of-type(-n+2):after{font-size:9px}.frame-text{min-height:26px;font-size:17px;margin-top:12px}
+ #log{min-height:76px;margin:10px 0;gap:1px}.entry{font-size:11px;padding:5px 2px}
+ pre{font-size:12px}.bar h2{font-size:16px}footer{font-size:11px}small{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){.frame-button:nth-of-type(-n+2){transition:none}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo"><i></i>Frame</div><small>0.22 &nbsp; / &nbsp; Latest action</small></header>
+<h1>Last request <em>wins</em></h1>
+<p>Run the race to open Dune, then Emma. Dune takes longer to load. Watch what happens when its reply arrives last.</p>
+<div class="panels">
+<section aria-label="Book lookup"><div id="app" aria-live="polite"></div></section>
+<aside>
+<div class="bar"><h2>Request history</h2><button id="race">Run race →</button></div>
+<div id="log" aria-live="polite"><p class="empty">Select a book or run the race to see each request.</p></div>
+<label class="switch"><input type="checkbox" id="honor"> Let the host stop cancelled requests</label>
+<p id="hint">The host keeps working after cancellation. Frame ignores late replies.</p>
+</aside>
+</div>
+<details><summary>View Frame source</summary><pre><!-- source --></pre></details>
+<footer><span>Simulated requests · Works offline</span><code id="status">Ready</code></footer>
+</main>
+<!-- runtime -->
+const $=id=>document.getElementById(id)
+const titles=['Dune','Emma']
+const blurbs=['Dune · A family inherits a desert planet and a dangerous bargain.','Emma · A matchmaker discovers her own blind spots.']
+const log=[]
+let serial=0,queued
+function draw(){
+  $('log').replaceChildren(...log.slice(-4).map(entry=>{
+    const row=document.createElement('div')
+    row.className='entry'
+    const n=document.createElement('b')
+    n.textContent=String(entry.id).padStart(2,'0')
+    const label=document.createElement('span')
+    label.textContent=entry.title+' · '+entry.step
+    const phase=document.createElement('strong')
+    phase.textContent=entry.phase
+    phase.dataset.state=entry.phase
+    row.append(n,label,phase)
+    return row
+  }))
+}
+function respond(id,step,ctx,delay,value){
+  return new Promise((resolve,reject)=>{
+    const entry={id:++serial,title:titles[id],step,phase:'Waiting'}
+    if(log.length===4) log.shift()
+    log.push(entry)
+    draw()
+    const honor=$('honor').checked
+    const abort=()=>{
+      entry.phase=honor?'Aborted':'Cancelled'
+      if(honor){
+        clearTimeout(timer)
+        reject(Error('Stopped'))
+      }
+      draw()
+    }
+    const timer=setTimeout(()=>{
+      ctx.signal.removeEventListener('abort',abort)
+      entry.phase=ctx.signal.aborted?'Ignored':'Returned'
+      draw()
+      resolve(value)
+    },delay)
+    ctx.signal.addEventListener('abort',abort,{once:true})
+  })
+}
+const sources={
+  'library.find':({title},ctx)=>{
+    const id=titles.indexOf(title)
+    return respond(id,'find',ctx,180,id)
+  },
+  'library.summary':({id},ctx)=>respond(id,'summary',ctx,id===0?2300:420,blurbs[id])
+}
+const config={sources}
+const instance=mount(program,config)
+const {Render}=createReactHost(React,program,config)
+const root=createRoot($('app'))
+root.render(React.createElement(Render,{instance}))
+instance.subscribe(()=>{
+  $('status').textContent=instance.getSnapshot().status.lookup.pending?'Loading…':'Ready'
+})
+$('app').addEventListener('click',()=>clearTimeout(queued),true)
+$('honor').onchange=()=>{
+  $('hint').textContent=$('honor').checked?'New requests stop as soon as the host receives a cancellation signal.':'The host keeps working after cancellation. Frame ignores late replies.'
+}
+$('race').onclick=()=>{
+  clearTimeout(queued)
+  log.length=0
+  serial=0
+  instance.dispatch('lookup','Dune')
+  queued=setTimeout(()=>instance.dispatch('lookup','Emma'),650)
+}
+</script></body></html>

@@ -1,0 +1,77 @@
+react component PaletteTabs(
+    label: String, value: String,
+    options: List<String>, onChange: Action<String>
+)
+
+/// Compose a titled panel with optional tools and footer slots.
+/// Place the primary content in children and move supporting controls to the footer.
+component Panel(title: String, children: View,
+                tools: View?, footer: View?) {
+    view {
+        Column(gap: 16px) {
+            Row {
+                Title(title)
+                slot tools
+            }
+            slot children
+            slot footer
+        }
+    }
+}
+
+record Preset {
+    name: String, title: String, seed: Int, ink: Color
+}
+
+component Studio(heading: String = "Preset studio",
+                 children: View?) {
+    state palette = "Ocean"
+    state density = 154
+    state offset = 0
+
+    let presets = [
+        Preset("Ocean", "Tidal glass", 2, #66efcc),
+        Preset("Ember", "Solar flare", 5, #ff986f),
+        Preset("Iris", "Lunar bloom", 11, #b89aff)
+    ]
+
+    action choose(name: String) {
+        edit { palette = name }
+    }
+
+    action remix() {
+        edit { offset = (offset + 3) % 13 }
+    }
+
+    view {
+        Panel(heading) {
+            slot tools {
+                Button("Remix", onPress: remix)
+            }
+
+            PaletteTabs("Palette", palette,
+                options: presets.map(p => p.name),
+                onChange: choose)
+
+            for p in presets.filter(p => p.name == palette)
+                key p.seed {
+                Column(gap: 12px, padding: 14px,
+                       background: #20242e, radius: 16px) {
+                    Plot(trace(density, p.seed + offset),
+                         ink: p.ink, height: 194px,
+                         radius: 9px)
+                    Row {
+                        Title(p.title, fontSize: 18px, color: #f6f2e8)
+                        Text("Seed {p.seed + offset}", color: p.ink)
+                    }
+                }
+            }
+
+            slot footer {
+                Slider("Density", bind density, 20..300)
+                slot children
+            }
+        }
+    }
+}
+

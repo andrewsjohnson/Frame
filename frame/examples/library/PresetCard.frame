@@ -1,0 +1,15 @@
+import { Preset } from "./Catalog"
+
+fn caption(p: Preset) -> String = "{p.palette} · {p.trails} trails"
+
+export component PresetCard(item: Preset) {
+    view {
+        Column(gap: 8px) {
+            Row {
+                Title(item.title)
+                Text(caption(item))
+            }
+            Plot(trace(item.trails, item.id), ink: item.ink, height: 82px)
+        }
+    }
+}

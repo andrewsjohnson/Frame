@@ -1,0 +1,31 @@
+import "../Relay.frame"
+
+test "Rejecting a short title rolls back the list and keeps the editable draft" {
+    mount Relay(Board(3, [Issue(101, "Original", "", 1, 1, 1, 1)]), Issue(101, "Original", "", 1, 1, 1, 1)) stub react
+    enter "X" into "Issue title"
+    press "Save issue"
+    let write = take board.commit(3, [Issue(101, "X", "", 1, 1, 1, 1)])
+    expect state.boardState == Board(3, [Issue(101, "X", "", 1, 1, 1, 1)])
+    reject write with Invalid("Use a longer title.")
+    expect state.boardState == Board(3, [Issue(101, "Original", "", 1, 1, 1, 1)])
+    expect save.error == "Use a longer title."
+    expect state.draft == Issue(101, "X", "", 1, 1, 1, 1)
+    expect calls board.commit == 1
+}
+
+test "A rejected create can be corrected and accepted once" {
+    mount Relay(Board(0, []), Issue(101, "", "", 1, 1, 1, 1)) stub react
+    enter "New issue" into "Issue title"
+    press "Save issue"
+    let write = take board.commit(0, [Issue(101, "New issue", "", 1, 1, 1, 1)])
+    reject write with Unavailable
+    expect state.boardState == Board(0, [])
+    expect enabled Button("Save issue")
+    enter "Fixed issue" into "Issue title"
+    press "Save issue"
+    let retry = take board.commit(0, [Issue(101, "Fixed issue", "", 1, 1, 1, 1)])
+    resolve retry with Board(1, [Issue(101, "Fixed issue", "", 1, 1, 1, 1)])
+    expect state.boardState == Board(1, [Issue(101, "Fixed issue", "", 1, 1, 1, 1)])
+    expect absent Button("Save issue")
+    expect save.error == none
+}

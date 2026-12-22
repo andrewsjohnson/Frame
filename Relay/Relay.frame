@@ -1,0 +1,145 @@
+import { Issue, Board, Filters, Ordering, Refusal, board.commit, matches, arrange, upsert } from "./Model"
+
+record Revision {
+    board: Board,
+    original: Issue,
+    draft: Issue
+}
+
+react component Workspace(
+    board: Board,
+    rows: List<Issue>,
+    filters: Filters,
+    nextId: Int,
+    original: Issue,
+    draft: Issue,
+    dirty: Bool,
+    busy: Bool,
+    change: Action<Filters>,
+    open: Action<Issue>,
+    bulk: Action<List<Issue>>,
+    reload: Action<Revision>
+)
+
+react component Header(item: Issue, creating: Bool, dirty: Bool, busy: Bool, dismiss: Action)
+
+react component Properties(item: Issue, busy: Bool, update: Action<Issue>)
+
+/// A local issue tracker. Commit an entire batch in one versioned transaction.
+client component Relay(initial: Board, start: Issue = Issue(0, "", "", 1, 0, 1, 2)) {
+    state boardState = initial
+    state filters = Filters(0, -1, 0, "", Recent)
+    state draft = start
+    state original = start
+    let editing = original.id != 0
+    let nextId = boardState.issues.reduce(100, (n, i) => max(n, i.id)) + 1
+    let creating = original.id == nextId || (save.pending && original.title == "")
+    let dirty = draft != original
+    let busy = save.pending || bulk.pending
+    let rows = arrange(boardState.issues.filter(i => matches(i, filters)), filters.order)
+
+    action filterBy(options: Filters) {
+        edit {
+            filters = options
+        }
+    }
+
+    action reload(value: Revision) {
+        edit {
+            boardState = value.board
+            original = value.original
+            draft = value.draft
+        }
+    }
+
+    action open(item: Issue) {
+        edit {
+            draft = item
+            original = item
+        }
+    }
+
+    action update(item: Issue) {
+        edit {
+            draft = item
+        }
+    }
+
+    action dismiss() {
+        edit {
+            draft = Issue(0, "", "", 1, 0, 1, 2)
+            original = Issue(0, "", "", 1, 0, 1, 2)
+        }
+    }
+
+    single action save() {
+        let expected = boardState.revision
+        let changes = upsert(boardState.issues, draft)
+        optimistic {
+            boardState = Board(expected, changes)
+        }
+        let result = try await board.commit(expected, changes) recover {
+            Invalid(message) => fail message
+            Conflict => fail "Another tab saved changes. Load the new version before retrying."
+            Unavailable => fail "Browser storage is unavailable. Your draft is still here."
+        }
+        edit {
+            boardState = result
+            draft = Issue(0, "", "", 1, 0, 1, 2)
+            original = Issue(0, "", "", 1, 0, 1, 2)
+        }
+    }
+
+    single action bulk(patches: List<Issue>) {
+        let expected = boardState.revision
+        let changes = reduce(patches, boardState.issues, upsert)
+        optimistic {
+            boardState = Board(expected, changes)
+        }
+        let result = try await board.commit(expected, changes) recover {
+            Invalid(message) => fail message
+            Conflict => fail "Another tab saved changes. Load the new version before retrying."
+            Unavailable => fail "Browser storage is unavailable. No issues changed."
+        }
+        edit {
+            boardState = result
+        }
+    }
+
+    view {
+        Workspace(
+            boardState,
+            rows,
+            filters,
+            nextId,
+            original,
+            draft,
+            dirty,
+            busy,
+            filterBy,
+            open,
+            bulk,
+            reload
+        )
+        if editing {
+            Column(part: editor) {
+                Header(original, creating, dirty, busy, dismiss)
+                Text("Title", part: label)
+                if save.pending {
+                    Text(draft.title, part: savingTitle)
+                } else {
+                    TextField(
+                        "Issue title",
+                        bind draft.title,
+                        placeholder: "What needs doing?",
+                        onSubmit: save,
+                        submitEnabled: dirty && !busy,
+                        part: title
+                    )
+                }
+                Properties(draft, busy, update)
+                Button("Save issue", onPress: save, enabled: dirty && !busy, part: save)
+            }
+        }
+    }
+}

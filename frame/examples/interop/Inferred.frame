@@ -1,0 +1,8 @@
+import { titleCase as title assume pure } from "./text.mjs"
+
+export fn greeting(name: String) -> String =
+    "Hello, {title(name.trim())}!"
+
+component Greeting(name: String = "ada lovelace") {
+    view { Title(greeting(name)) }
+}

@@ -1,0 +1,16 @@
+import { now } from "./clock.mjs"
+import { label pure } from "./label.mjs"
+
+component Clock() {
+    state stamp = "No reading yet"
+
+    single action sample() !{Foreign, Async, Fail, State} {
+        let reading = try await now()
+        edit { stamp = label(reading) }
+    }
+
+    view {
+        Text(stamp)
+        Button("Read clock", onPress: sample)
+    }
+}

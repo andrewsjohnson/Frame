@@ -1,0 +1,46 @@
+import "../examples/Lookup.frame"
+
+test "An older second read cannot overwrite a newer book" {
+    mount Lookup()
+    press "Dune"
+    let old = take library.find("Dune")
+    resolve old with 10
+    let slow = take library.summary(10)
+    press "Emma"
+    expect slow.aborted == true
+    let newer = take library.find("Emma")
+    expect newer.aborted == false
+    resolve newer with 20
+    let fast = take library.summary(20)
+    resolve fast with "Emma by Jane Austen"
+    resolve slow with "Dune by Frank Herbert"
+    expect Text("Emma by Jane Austen")
+    expect absent Spinner()
+    expect absent ErrorText()
+}
+
+test "Cancellation stops a chain and ignores a late error" {
+    mount Lookup()
+    press "Emma"
+    let old = take library.find("Emma")
+    expect Spinner("Finding book…")
+    press "Cancel"
+    expect old.aborted == true
+    reject old with "Too late"
+    expect absent Spinner()
+    expect absent ErrorText()
+    expect Text("Choose a book")
+    expect calls library.summary == 0
+}
+
+test "A current error is visible until the next attempt" {
+    mount Lookup()
+    press "Emma"
+    let request = take library.find("Emma")
+    reject request with "Offline"
+    expect ErrorText("Offline")
+    press "Dune"
+    expect absent ErrorText()
+    expect Spinner("Finding book…")
+    press "Cancel"
+}

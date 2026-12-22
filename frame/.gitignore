@@ -1,0 +1,12 @@
+node_modules/
+out/
+*.tmp
+.DS_Store
+.frame-cache/
+
+examples/*/.next/
+examples/*/next-env.d.ts
+examples/*/app/frame/
+*.tsbuildinfo
+playground/dist/
+examples/functions/lib/

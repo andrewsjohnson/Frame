@@ -1,0 +1,33 @@
+component Tally(label: String, initial: Int) {
+    state score = initial
+    action point() { edit { score += 1 } }
+    view {
+        Row {
+            Title("{label} · {score}")
+            Button("Add point", onPress: point)
+        }
+    }
+}
+
+component RoundBar(round: Int, advance: Action) {
+    view {
+        Row {
+            Text("ROUND {round}")
+            Button("Next round", onPress: advance)
+        }
+    }
+}
+
+component Scoreboard() {
+    state round = 1
+    state showGuest = true
+
+    action next() { edit { round += 1 } }
+
+    view {
+        RoundBar(round, advance: next)
+        Tally("Home", 0) key round
+        if showGuest { Tally("Guest", 0) key round }
+        Toggle("Guest team", bind showGuest)
+    }
+}

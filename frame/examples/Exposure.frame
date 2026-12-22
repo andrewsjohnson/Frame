@@ -1,0 +1,29 @@
+fn contrast(a: Int, b: Int) -> Int {
+    max(a, b) - min(a, b)
+}
+
+component Exposure() {
+    state shadows = 24
+    state highlights = 88
+    let spread = contrast(shadows, highlights)
+
+    action invert() {
+        let original = shadows
+        edit {
+            shadows = highlights
+            highlights = original
+        }
+    }
+
+    view {
+        Title("Contrast · {spread}%")
+        Slider("Shadows", bind shadows, 0..100)
+        Slider("Highlights", bind highlights, 0..100)
+        if shadows > highlights {
+            Text("Negative image")
+        } else {
+            Text("Positive image")
+        }
+        Button("Swap", onPress: invert)
+    }
+}

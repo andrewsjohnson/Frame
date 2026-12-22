@@ -1,0 +1,24 @@
+source library.find(title: String) -> Int
+source library.summary(id: Int) -> String
+
+component Lookup() {
+    state result = "Choose a book"
+
+    latest action lookup(title: String) !{Read, Async, Fail, State} {
+        let id = try await library.find(title)
+        let summary = try await library.summary(id)
+        edit { result = summary }
+    }
+
+    view {
+        Title("Library")
+        Button("Dune", onPress: lookup("Dune"))
+        Button("Emma", onPress: lookup("Emma"))
+        if lookup.pending {
+            Spinner("Finding book…")
+            Button("Cancel", onPress: lookup.cancel)
+        }
+        if let message = lookup.error { ErrorText(message) }
+        Text(result)
+    }
+}

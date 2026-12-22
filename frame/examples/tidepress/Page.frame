@@ -1,0 +1,16 @@
+import { Study } from "./Catalog"
+import { Studio } from "./Studio"
+
+server source archive.first() -> Study
+
+server component Page() {
+    resource start = archive.first().latest()
+
+    view {
+        match start {
+            Loading => Spinner("Opening the print studio…")
+            Failed(message) => ErrorText(message)
+            Ready(item) => Studio(item)
+        }
+    }
+}

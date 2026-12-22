@@ -1,0 +1,7 @@
+component StepControl() {
+    state step = 1
+
+    view {
+        Slider("Step", bind step, 1..10)
+    }
+}

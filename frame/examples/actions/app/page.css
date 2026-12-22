@@ -1,0 +1,101 @@
+@layer frameBase,host,frame;
+@layer host {
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: #101216;
+    color: #f0f4f7;
+    font:
+      16px/1.5 system-ui,
+      sans-serif;
+  }
+  main {
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: clamp(18px, 4vw, 42px);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    color: #b5bfcd;
+    border-bottom: 1px solid #343944;
+    padding-bottom: 1rem;
+  }
+  strong {
+    font-size: 1.28rem;
+    color: #71ebce;
+  }
+  small {
+    margin-left: auto;
+    font: 14px monospace;
+  }
+  section {
+    margin: 3rem auto 1.5rem;
+    background: #1b1f27;
+    border: 1px solid #303944;
+    padding: clamp(1rem, 3.4vw, 2rem);
+    border-radius: 1.25rem;
+  }
+  .eyebrow {
+    font: 14px/1.4 monospace;
+    color: #83dcca;
+    margin-bottom: 1rem;
+  }
+  .frame-component {
+    gap: 16px;
+    min-width: 0;
+  }
+  h2 {
+    font-size: clamp(1.65rem, 4vw, 2.2rem);
+    letter-spacing: -0.03em;
+    overflow-wrap: anywhere;
+    margin: 0;
+  }
+  .frame-spinner {
+    color: #9beed7;
+  }
+  .frame-row {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .frame-plot {
+    width: 100%;
+    display: block;
+  }
+  input,
+  button {
+    border-radius: 9px;
+    padding: 0.75rem;
+    font: inherit;
+  }
+  input {
+    min-width: 0;
+    flex: 1 1 9rem;
+    border: 1px solid #4a5262;
+    background: #11151b;
+    color: inherit;
+  }
+  button {
+    padding-inline: 1rem;
+    background: #74e4c8;
+    color: #092723;
+    border: 0;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .frame-errortext {
+    color: #ffa69e;
+  }
+  p {
+    color: #afb8c7;
+    max-width: 54ch;
+    margin: 0.45rem 0;
+  }
+}

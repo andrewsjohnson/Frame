@@ -1,0 +1,20 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3"
+  },
+  "name": "frame-next-example",
+  "scripts": {
+    "frame": "node ../../bin/frame.mjs build ../Server.frame --target rsc -o app/frame --force",
+    "dev": "npm run frame && next dev --webpack",
+    "test": "npm run frame && node stream.mjs",
+    "build": "npm run frame && next build --webpack && node verify.mjs"
+  }
+}

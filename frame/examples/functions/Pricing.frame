@@ -1,0 +1,9 @@
+export record Item { price: Int, quantity: Int }
+
+fn cost(item: Item) -> Int = item.price * item.quantity
+
+export fn subtotal(items: List<Item>) -> Int =
+    items.reduce(0, (total, item) => total + cost(item))
+
+export fn label(name: String, items: List<Item>) -> String =
+    "{name}: {subtotal(items)} cents"

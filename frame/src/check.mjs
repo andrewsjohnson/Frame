@@ -1,0 +1,1729 @@
+import { callbackEffects } from './callback-effects.mjs'
+import { designChecker } from './style-check.mjs'
+import { checkPlacement } from './graph.mjs'
+import { linkScalars } from './wasm.mjs'
+import { parse, fail, FrameError } from './parser.mjs'
+
+// These signatures are shared by the checker, editor and hosts. '?' here means an optional argument.
+const controls = {
+  Column: ['gap:Length?'],
+  Grid: [],
+  Row: ['gap:Length?'],
+  Title: ['text:String'],
+  Text: ['text:String'],
+  ErrorText: ['text:String'],
+  Spinner: ['label:String?'],
+  TextField: [
+    'label:String',
+    'value:Binding<String>',
+    'placeholder:String?',
+    'onSubmit:Action?',
+    'submitEnabled:Bool?',
+    'commitOnBlur:Bool?',
+    'required:Bool?'
+  ],
+  Button: ['label:String', 'onPress:Action', 'enabled:Bool?', 'quiet:Bool?'],
+  Slider: ['label:String', 'value:Binding<Int>', 'range:Range'],
+  Palette: ['label:String', 'value:Binding<Color>'],
+  Plot: ['paths:Paths', 'ink:Color', 'height:Length?', 'paper:Color?'],
+  Toggle: ['label:String', 'value:Binding<Bool>']
+}
+export const serverWidgets = Object.freeze([
+  'Row',
+  'Column',
+  'Grid',
+  'Text',
+  'Title',
+  'ErrorText',
+  'Spinner'
+])
+export const widgets = Object.fromEntries(
+  Object.entries(controls).map(([name, params]) => [
+    name,
+    params.map((s) => {
+      const [key, t] = s.split(':')
+      return { name: key, type: t.replace('?', ''), optional: t.endsWith('?') }
+    })
+  ])
+)
+export const builtins = {
+  filter: { param: 'T', args: ['items:List<T>', 'keep:(T) -> Bool'], result: 'List<T>' },
+  map: { param: 'T,U', args: ['items:List<T>', 'transform:(T) -> U'], result: 'List<U>' },
+  reduce: { param: 'T,U', args: ['items:List<T>', 'initial:U', 'combine:(U, T) -> U'], result: 'U' },
+  sortBy: { param: 'T,K', args: ['items:List<T>', 'key:(T) -> K'], result: 'List<T>' },
+  contains: { args: ['text:String', 'part:String'], result: 'Bool' },
+  lower: { args: ['text:String'], result: 'String' },
+  trim: { args: ['text:String'], result: 'String' },
+  reverse: { param: 'T', args: ['items:List<T>'], result: 'List<T>' },
+  rotate: { param: 'T', args: ['items:List<T>'], result: 'List<T>' },
+  append: { param: 'T', args: ['items:List<T>', 'value:T'], result: 'List<T>' },
+  remove: { param: 'T', args: ['items:List<T>', 'value:T'], result: 'List<T>' },
+  count: { param: 'T', args: ['items:List<T>'], result: 'Int' },
+  trace: { args: ['count:Int', 'seed:Int?'], result: 'Paths' },
+  min: { args: ['a:Int', 'b:Int'], result: 'Int' },
+  max: { args: ['a:Int', 'b:Int'], result: 'Int' },
+  clamp: { args: ['value:Int', 'low:Int', 'high:Int'], result: 'Int' }
+}
+// Resource states are observed via match. They have no public constructors.
+export const resourceType = {
+  name: 'Resource',
+  param: 'T',
+  variants: [
+    { name: 'Loading', types: [] },
+    { name: 'Failed', types: ['String'] },
+    { name: 'Ready', types: ['T'] }
+  ]
+}
+const basic = ['Int', 'String', 'Bool', 'Color', 'Length']
+const dataTypes = new Set([...basic, 'Paths'])
+function unique(map, decl, data = decl) {
+  if (map.has(decl.name)) fail(decl, 'Duplicate declaration of ' + decl.name, 'E0201')
+  map.set(decl.name, data)
+}
+function expect(node, actual, expected) {
+  if (expected !== actual) fail(node, `Expected ${expected}, found ${actual}`, 'E0301')
+}
+// Function types use one canonical spelling. Split only at the outermost
+// parameter boundary, so nested callbacks and their results work recursively.
+const isView = (t) => t === 'View' || t === 'View?'
+
+// Resolve only direct child blocks. A matching slot wins over a component
+// with the same spelling. Parentheses or a key always request the component.
+// Resolve before module qualification so aliases retain their source spelling.
+export function resolveSlotBlocks(call, params, isComponent) {
+  if (!call.children) return
+  for (const [i, node] of call.children.entries()) {
+    if (node.k !== 'widget' || !node.children || node.hasParens || node.key || !/^[a-z]/.test(node.name))
+      continue
+    const { name, at, children } = node
+    if (!params.some((p) => p.name === name && isView(p.type)) && isComponent(name)) continue
+    call.children[i] = { k: 'slot', name, at, children }
+  }
+}
+const isAction = (t) => t === 'Action' || t?.startsWith('Action<')
+const callable = (t) => t?.startsWith('(')
+const fnType = (args, result) => '(' + args.join(', ') + ') -> ' + result
+function signature(t) {
+  if (!callable(t)) return null
+  let depth = 0,
+    start = 1
+  const args = []
+  for (let i = 1; i < t.length; i++) {
+    if (t[i] === '(') depth++
+    if (t[i] === ')' && !depth) {
+      if (i > start) args.push(t.slice(start, i))
+      return { args, result: t.slice(i + 5) }
+    }
+    if (t[i] === ')') depth--
+    if (t[i] === ',' && !depth) {
+      args.push(t.slice(start, i))
+      start = i + 2
+    }
+  }
+}
+const outer = (t) => (callable(t) ? t : t.split('<')[0])
+const inner = (t) => (!callable(t) && t.includes('<') ? t.slice(t.indexOf('<') + 1, -1) : null)
+const variables = (param) => (param ? param.split(',') : [])
+function applyType(t, param, actual) {
+  if (!param || !actual) return t
+  return t.replace(/[a-zA-Z_]\w*/g, (name) => (name === param ? actual : name))
+}
+function checkArgs(call, params, infer, { param, result, hint } = {}) {
+  const names = new Set(variables(param))
+  const bindings = new Map()
+  function substitute(t, partial = false) {
+    return t?.replace(/[a-zA-Z_]\w*/g, (k) =>
+      names.has(k) ? (bindings.get(k) ?? (partial ? '?' : k)) : k
+    )
+  }
+  function context(t) {
+    const known = substitute(t, true)
+    if (!known.includes('?')) return known
+    // map knows its input before its callback determines the output.
+    if (callable(known)) return known
+    return undefined
+  }
+  function unify(formal, actual, node) {
+    if (names.has(formal)) {
+      if (!bindings.has(formal)) bindings.set(formal, actual)
+      expect(node, actual, bindings.get(formal))
+    } else if (callable(formal) && callable(actual)) {
+      const a = signature(formal),
+        b = signature(actual)
+      if (a.args.length !== b.args.length)
+        fail(node, 'Expected ' + formal + ', found ' + actual, 'E0301')
+      a.args.forEach((t, i) => unify(t, b.args[i], node))
+      unify(a.result, b.result, node)
+    } else if (inner(formal) && outer(formal) === outer(actual) && inner(actual))
+      unify(inner(formal), inner(actual), node)
+    else expect(node, actual, formal)
+  }
+  if (hint && result && !hint.includes('?') && substitute(result, true).includes('?'))
+    unify(result, hint, call)
+  const used = new Set()
+  let named = false
+  for (const [i, a] of call.args.entries()) {
+    if (named && !a.name) fail(a, 'Put positional arguments before named arguments')
+    if (a.name) named = true
+    const slot = a.name ? params.find((p) => p.name === a.name) : params[i]
+    if (!slot || used.has(slot.name))
+      fail(a, 'Unknown or repeated argument ' + (a.name || i + 1) + ' in ' + call.name, 'E0302')
+    if (slot.positional === false && !a.name && !a.implicit)
+      fail(
+        a,
+        'Name argument ' + slot.name + ' in ' + call.name,
+        'E0302',
+        'Use ' + slot.name + ': before this value.'
+      )
+    if (slot.positional && a.name)
+      fail(a, 'Pass ' + slot.name + ' positionally in ' + call.name, 'E0302')
+    used.add(slot.name)
+    a.name = slot.name
+    // Context for generic callbacks comes from earlier formal parameters,
+    // even when the caller lists labels in reverse order.
+  }
+  for (const p of params)
+    if (!p.init && !p.optional && !used.has(p.name))
+      fail(call, `Missing ${p.name} in ${call.name}`, 'E0302')
+  call.args.sort(
+    (a, b) => params.findIndex((x) => x.name === a.name) - params.findIndex((x) => x.name === b.name)
+  )
+  for (const a of call.args) {
+    const slot = params.find((p) => p.name === a.name)
+    const actual = infer(a.value, context(slot.type))
+    unify(slot.type, actual, a.value)
+  }
+  for (const param of names)
+    if (!bindings.has(param))
+      fail(
+        call,
+        'Cannot infer ' + param + ' for ' + call.name,
+        'E0305',
+        'Supply a concrete type on the receiving field.'
+      )
+  return substitute(result)
+}
+function boundScope(def) {
+  const scope = new Map()
+  for (const p of def.params)
+    unique(
+      scope,
+      p,
+      outer(p.type) === 'Binding'
+        ? { type: inner(p.type), kind: 'binding' }
+        : { type: p.type, kind: 'param' }
+    )
+  return scope
+}
+// Models have a separate lexical scope. The '$' separator is inaccessible to source.
+function expandModels(c, models, scope, infer) {
+  const owners = new Map(),
+    fields = [],
+    actions = [],
+    inputs = []
+  const params = new Map(scope)
+  function walk(x, ref, call, bound = new Set()) {
+    if (!x || typeof x !== 'object') return
+    // A host operation has its own namespace. Only its arguments can
+    // refer to an owned model, even if the operation has the same prefix.
+    if (x.k === 'await' && x.value.k === 'call' && !x.value.receiver) {
+      for (const arm of x.recover?.arms ?? [])
+        walk(arm.body, ref, call, new Set([...bound, ...arm.names]))
+      return walk(x.value.args, ref, call, bound)
+    }
+    if (x.k === 'lambda') {
+      const inner = new Set([...bound, ...x.params.map((p) => p.name)])
+      walk(x.body, ref, call, inner)
+      return
+    }
+    if (x.k === 'ref' && !bound.has(x.path[0])) x.path = ref(x.path)
+    if (x.k === 'call' && !bound.has(x.name.split('.')[0])) x.name = call(x.name)
+    for (const child of Object.values(x)) walk(child, ref, call, bound)
+  }
+  for (const own of c.owns) {
+    const m = models.get(own.from)
+    if (!m) fail(own, 'Unknown model ' + own.from, 'E0202')
+    unique(scope, own, { kind: 'model', type: 'Model' })
+    owners.set(own.name, m)
+    checkArgs(own, m.params, (e, t) => infer(e, params, 'render', t))
+    const qualify = (n) => own.name + '$' + n
+    const visible = new Set([...m.params, ...m.fields, ...m.actions].map((d) => d.name))
+    for (const p of m.params) {
+      const name = qualify(p.name),
+        value = own.args.find((a) => a.name === p.name)?.value || p.init
+      inputs.push({ name, value })
+      scope.set(name, { type: p.type, kind: 'param' })
+    }
+    for (const d of [...m.fields, ...m.actions]) {
+      const copy = structuredClone(d)
+      copy.name = qualify(d.name)
+      walk(
+        copy,
+        ([root, ...rest]) => [visible.has(root) ? qualify(root) : root, ...rest],
+        (n) => n
+      )
+      if (d.k) fields.push(copy)
+      else actions.push(copy)
+    }
+    if (fields.length + actions.length > 512) fail(own, 'Too many model members', 'E0212')
+  }
+  function member(path) {
+    const [obj, k, ...rest] = path,
+      m = owners.get(obj)
+    if (!m) return path
+    if (![...m.fields, ...m.actions].some((x) => x.name === k))
+      fail(c, 'Unknown model member ' + path.join('.'), 'E0204')
+    return [obj + '$' + k, ...rest]
+  }
+  walk([c.fields, c.actions, c.views], member, (n) => member(n.split('.')).join('.'))
+  c.fields.unshift(...fields)
+  c.actions.unshift(...actions)
+  c.modelInputs = inputs
+}
+// A source can change shape even when its result type keeps its name.
+// Snapshot hydration and shared reads both depend on the complete schema.
+function readContract(src, types) {
+  const seen = new Set(),
+    shapes = []
+  function collect(t) {
+    if (seen.has(t)) return
+    seen.add(t)
+    if (inner(t)) collect(inner(t))
+    const def = types.get(outer(t))
+    if (!def) return
+    const fields =
+      def.params?.map((p) => [p.name, p.type]) ?? def.variants.map((v) => [v.name, ...v.types])
+    shapes.push([def.name, def.param, fields])
+    for (const [, ...fieldTypes] of fields) for (const type of fieldTypes) collect(type)
+  }
+  const inputs = src.params.map((p) => [p.name, p.type])
+  for (const [, type] of inputs) collect(type)
+  collect(src.result)
+  if (src.failureType) collect(src.failureType)
+  return JSON.stringify([inputs, src.result, shapes, ...(src.failureType ? [src.failureType] : [])])
+}
+// Keep overlapping writes predictable. The runtime owns one optimistic
+// layer per invocation and can reconcile each local field independently.
+export const hostOperations = {
+  'clock.now': { effect: 'Time', result: 'String', params: [] },
+  'random.int': {
+    effect: 'Random',
+    result: 'Int',
+    params: [
+      { name: 'min', type: 'Int' },
+      { name: 'max', type: 'Int' }
+    ]
+  }
+}
+const foreignEffects = ['Time', 'Random', 'Storage', 'Network', 'Log', 'DOM', 'Foreign']
+function prepareJS(ir, verifyJS) {
+  const eager = new Set()
+  for (const f of ir.functions) {
+    const js = f.js
+    if (!js) continue
+    const file = ir.project?.files.find((unit) => unit.start <= f.at && f.at <= unit.end)?.file
+    const dir = file?.slice(0, file.lastIndexOf('/') + 1) ?? ''
+    const key = js.specifier.startsWith('./') ? './' + dir + js.specifier.slice(2) : js.specifier
+    if (!js.evidence) {
+      js.evidence = 'unknown'
+      js.effects = ['Foreign']
+    }
+    if (
+      js.evidence === 'declared' &&
+      (!js.effects.length ||
+        js.effects.some((e, i) => !foreignEffects.includes(e) || js.effects.indexOf(e) !== i))
+    )
+      fail(
+        f,
+        'Expected a nonempty set of distinct JavaScript effects',
+        'E1902',
+        'Use ' + foreignEffects.join(', ') + '. For purity, request pure or explicitly assume pure.'
+      )
+    if (js.evidence === 'checked' || js.evidence === 'assumed') {
+      if (js.async) fail(f, 'A promise-returning import requires an action', 'E1902')
+      if (js.evidence === 'checked') {
+        if (!verifyJS) fail(f, 'Use the Frame CLI to check a local JavaScript implementation', 'E1903')
+        js.plan = verifyJS(f, file)
+      } else eager.add(key)
+    }
+    js.moduleKey = key
+  }
+  return eager
+}
+function requirePure(f, node) {
+  if (f?.js?.effects.length)
+    fail(
+      node,
+      'Cannot use ' +
+        f.js.exportName +
+        ' as a pure function. JavaScript effects are ' +
+        (f.js.evidence === 'unknown' ? 'unknown' : f.js.effects.join(', ')) +
+        '.',
+      'E1901',
+      'Use try await in a single action. For a pure adapter, request pure or explicitly assume pure after reviewing the module.'
+    )
+}
+
+// An interruptible chain can send reads and publish one final local change.
+// Externally visible writes cannot be retracted by aborting a request.
+function checkLatest(action, sources) {
+  let reads = 0
+  for (const s of action.steps) {
+    if (s.k === 'let') continue
+    if (s.k === 'edit' && s === action.steps.at(-1)) continue
+    if (s.k !== 'await' && s.k !== 'parallel')
+      fail(s, 'A latest action can only edit state once at the end', 'E2202')
+    for (const step of s.k === 'parallel' ? s.reads : [s]) {
+      const call = step.value
+      const decl = call.k === 'call' && !call.receiver && sources.get(call.name)
+      if (!decl || decl.mutation || call.name === 'store.write')
+        fail(
+          call,
+          'A latest action can await only a source read',
+          'E2201',
+          'Use a source for reads. Keep storage, JavaScript calls and server writes in separate actions.'
+        )
+      reads++
+    }
+  }
+  if (!reads)
+    fail(
+      action,
+      'A latest action needs at least one source read',
+      'E2201',
+      'Use try await with a source or remove latest.'
+    )
+}
+function mutationStep(action, sources, foreign) {
+  const { steps } = action
+  const write = steps.find((s) => s.k === 'await' && !foreign.has(s) && s.value.name !== 'store.write')
+  if (!write) {
+    const invalid = steps.find(
+      (s) => s.k === 'optimistic' || (s.k === 'await' && s.name && !foreign.has(s))
+    )
+    if (invalid)
+      fail(
+        invalid,
+        'This step needs a server action call',
+        'E1205',
+        'Use an optional optimistic block followed by try await and the server action name.'
+      )
+    return
+  }
+  const call = write.value
+  if (sources.has(call.name) && !sources.get(call.name).mutation)
+    fail(
+      call,
+      'Awaited source reads require a latest action',
+      'E1204',
+      'Use latest action for interruptible reads or declare a resource.'
+    )
+  if (call.k !== 'call' || call.receiver || !sources.get(call.name)?.mutation)
+    fail(
+      call,
+      'Expected a server action call' + (call.name ? ', found ' + call.name : ''),
+      'E1204',
+      'Declare a server action and call it directly with try await.'
+    )
+  let i = 0
+  while (steps[i]?.k === 'let') i++
+  if (steps[i]?.k === 'optimistic') i++
+  if (steps[i] === write) {
+    i++
+    if (steps[i]?.k === 'edit') i++
+    if (!steps[i]) return write
+  }
+  fail(
+    steps[i] ?? write,
+    'A server action needs one write with an optional optimistic block and final edit',
+    'E1205',
+    'Capture values with let, optionally update state in optimistic, then use try await and an optional edit.'
+  )
+}
+function validate(ir, probeAt, verifyJS) {
+  const eager = prepareJS(ir, verifyJS)
+  let usesRecovery = false,
+    usesHost = false,
+    effectZone = false,
+    usesCallbacks = false
+  function checkReference(f, e) {
+    requirePure(f, e)
+    if (f?.hostEffects && !effectZone)
+      fail(
+        e,
+        'Function ' + f.name + ' requires ' + f.hostEffects.join(', '),
+        'E2101',
+        'Use let result = perform helper(...) inside an action. Keep renders and edits pure.'
+      )
+  }
+  let extended = false
+  const hasReact = ir.components.some((c) => c.react)
+  let composition = hasReact
+  const design = designChecker(ir, widgets)
+  const globalNames = new Map(
+    [
+      ...dataTypes,
+      ...Object.keys(widgets),
+      ...Object.keys(builtins),
+      'List',
+      'Binding',
+      'Resource',
+      'Style',
+      'store.write',
+      'store',
+      'Action',
+      'View',
+      'Range'
+    ].map((k) => [k, 1])
+  )
+  const records = new Map(),
+    fns = new Map(),
+    comps = new Map(),
+    sums = new Map(),
+    constructors = new Map(),
+    models = new Map()
+  for (const u of ir.unions) {
+    unique(globalNames, u)
+    sums.set(u.name, u)
+    u.links = []
+    for (const v of u.variants) {
+      unique(globalNames, v)
+      constructors.set(v.name, { u, v })
+    }
+  }
+  for (const [defs, map] of [
+    [ir.records, records],
+    [ir.functions, fns],
+    [ir.components, comps],
+    [ir.models, models]
+  ]) {
+    for (const def of defs) {
+      unique(globalNames, def)
+      map.set(def.name, def)
+      boundScope(def)
+      def.links = []
+    }
+  }
+  const types = new Map([...records, ...sums])
+  // typeExists recursively enforces the data-only invariant inside lists,
+  // records and sum types. A top-level component parameter normally has
+  // additional choices such as Paths, Action and Binding.
+  const wireData = (t) => basic.includes(t) || outer(t) === 'List' || types.has(outer(t))
+  function typeExists(type, node, param = null, container = null) {
+    if (callable(type)) {
+      if (container) fail(node, 'Functions cannot be stored as data', 'E0311')
+      const fn = signature(type)
+      for (const t of [...fn.args, fn.result]) typeExists(t, node, param)
+      return
+    }
+    const name = outer(type),
+      arg = inner(type)
+    if (name === 'Style') {
+      if (container || !arg || !Object.hasOwn(widgets, arg))
+        fail(node, 'Expected a style for a built-in control, outside stored data', 'E0802')
+      return
+    }
+    const generic = name === 'List' || sums.get(name)?.param
+    if (!dataTypes.has(name) && !types.has(name) && !variables(param).includes(name) && !generic)
+      fail(node, 'Unknown type ' + name, 'E0203')
+    if (!!arg !== !!generic) fail(node, 'Wrong number of type arguments for ' + name, 'E0305')
+    if (container && type === 'Paths') fail(node, 'Paths cannot be stored inside a data type', 'E0305')
+    if (container && types.has(name)) container.links.push(name)
+    if (arg) typeExists(arg, node, param, container || { links: [] })
+  }
+  for (const def of [...ir.unions, ...ir.records, ...ir.functions, ...ir.components, ...ir.models]) {
+    const seen = new Set()
+    for (const p of variables(def.param)) {
+      if (globalNames.has(p) || seen.has(p)) fail(def, 'Type parameter conflicts with ' + p, 'E0201')
+      seen.add(p)
+    }
+    for (const v of def.variants || []) for (const t of v.types) typeExists(t, v, def.param, def)
+    for (const p of def.params || []) {
+      if (comps.has(def.name)) {
+        if (def.placement === 'server' && !wireData(p.type))
+          fail(
+            p,
+            'Server component ' + def.name + ' cannot receive ' + p.type,
+            'E1103',
+            'Use a scalar, record, variant or list. Keep controls and handlers in a client component.'
+          )
+        if (def.react && (p.name === 'key' || p.name === 'ref'))
+          fail(p, 'React reserves the prop ' + p.name, 'E1005')
+        if (hasReact && def.name === ir.entry && p.name === 'components')
+          fail(p, 'The host supplies React controls through the components prop', 'E1005')
+        if (isView(p.type)) {
+          if (p.init)
+            fail(p, 'A slot cannot have an initializer', 'E1004', 'Use View? for an optional slot.')
+          composition = true
+          continue
+        }
+        if (isAction(p.type) && !p.init) {
+          if (inner(p.type)) {
+            typeExists(inner(p.type), p, null, { links: [] })
+            composition = true
+          }
+          continue
+        }
+        if (outer(p.type) === 'Binding' && inner(p.type) && !p.init) {
+          if (def.react)
+            fail(
+              p,
+              'React controls cannot receive bindings',
+              'E1005',
+              'Pass a value and an Action<T> callback.'
+            )
+          typeExists(inner(p.type), p, null, { links: [] })
+          continue
+        }
+      }
+      if (callable(p.type) && !fns.has(def.name))
+        fail(
+          p,
+          'Use an Action for component events. Only pure functions take function parameters.',
+          'E0311'
+        )
+      typeExists(p.type, p, def.param, records.has(def.name) ? def : null)
+    }
+    if (def.result) typeExists(def.result, def, def.param)
+    if (comps.has(def.name) || models.has(def.name)) {
+      for (const p of def.params)
+        if (p.type.includes('Style<'))
+          fail(p, 'Pass styles to built-in controls or pure functions', 'E0802')
+    }
+  }
+  const sources = new Map(),
+    contracts = new Map()
+  for (const src of ir.sources) {
+    unique(globalNames, src)
+    sources.set(src.name, src)
+    boundScope(src)
+    if (src.mutation) {
+      for (const p of src.params)
+        if (!wireData(p.type)) fail(p, 'A server action requires data inputs, found ' + p.type, 'E1201')
+      if (!wireData(src.result))
+        fail(src, 'A server action must return data, found ' + src.result, 'E1201')
+    }
+    for (const p of src.params) typeExists(p.type, p, null, { links: [] })
+    typeExists(src.result, src, null, { links: [] })
+    if (src.failureType) {
+      if (!sums.has(outer(src.failureType)) || src.placement === 'server')
+        fail(src, 'Declare a variant failure type on a client source or server action', 'E2401')
+      typeExists(src.failureType, src, null, { links: [] })
+    }
+  }
+  // Resolve invalidations after collecting signatures so forward references
+  // work. The browser must never receive a private source identifier.
+  for (const src of ir.sources)
+    if (src.mutation) {
+      const seen = new Set()
+      for (const [i, name] of src.invalidates.entries()) {
+        const read = sources.get(name)
+        const site = src.invalidationSites?.[i] ?? src
+        if (!read || read.mutation || read.placement === 'server')
+          fail(
+            site,
+            'Expected a public source to invalidate, found ' + name,
+            'E1202',
+            'Use the name of a source available to the client.'
+          )
+        if (seen.has(name)) fail(site, 'Repeated invalidation of ' + name, 'E1202')
+        seen.add(name)
+      }
+      delete src.invalidationSites
+    }
+  function checkMatch(e, scope, phase, view, hint, failureType) {
+    const type = failureType ?? infer(e.value, scope, phase),
+      sum = outer(type) === 'Resource' ? resourceType : sums.get(outer(type))
+    if (!sum) fail(e, 'match needs a variant type, found ' + type, 'E0603')
+    const remaining = new Map(sum.variants.map((v) => [v.name, v]))
+    let result = hint
+    for (const a of e.arms) {
+      const v = remaining.get(a.name)
+      if (!v) fail(a, 'Unknown or repeated case ' + a.name + ' in ' + type, 'E0603')
+      remaining.delete(a.name)
+      if (v.types.length !== a.names.length)
+        fail(a, a.name + ' expects ' + v.types.length + ' bindings', 'E0603')
+      const block = new Map(scope)
+      a.names.forEach((name, i) =>
+        unique(
+          block,
+          { name, at: a.at },
+          { kind: 'local', type: applyType(v.types[i], sum.param, inner(type)) }
+        )
+      )
+      if (view) views(a.body, block)
+      else if (a.fail) expect(a.body, infer(a.body, block, phase, 'String'), 'String')
+      else {
+        const actual = infer(a.body, block, phase, result)
+        result ??= actual
+        expect(a.body, actual, result)
+        if (isAction(actual) || actual.startsWith('Binding<'))
+          fail(e, 'Match on data or views, not callbacks or bindings', 'E0603')
+      }
+    }
+    if (remaining.size)
+      fail(
+        e,
+        'Missing case ' + [...remaining.keys()].join(', '),
+        'E0604',
+        'Handle every case of ' + type + '.'
+      )
+    return result
+  }
+  let owner = null
+  const closures = []
+  // Preserve a writable root only for operations that retain each input row.
+  // The key is resolved against the current source at write time.
+  function rowSource(e, scope) {
+    if (e.k === 'ref') {
+      const b = scope.get(e.path[0])
+      if (['state', 'binding'].includes(b?.kind)) return e.path
+      if (e.path.length === 1) return b?.source
+    }
+    if (e.target === 'builtin' && ['filter', 'sortBy', 'rotate', 'reverse'].includes(e.name))
+      return rowSource(e.args[0].value, scope)
+    if (e.k === 'match') {
+      const paths = e.arms.map((a) => rowSource(a.body, scope))
+      if (paths[0] && paths.every((x) => x?.join('.') === paths[0].join('.'))) return paths[0]
+    }
+    return null
+  }
+  function infer(e, scope, phase = 'render', hint) {
+    const sub = (x, t) => infer(x, scope, phase, t)
+    switch (e.k) {
+      case 'styleToken':
+        break
+      case 'style':
+        return design.literal(e, hint && outer(hint) === 'Style' ? inner(hint) : null, sub)
+      case 'perform': {
+        if (!effectZone)
+          fail(e, 'A host read requires an action capture or an effect declaration', 'E2101')
+        if (!Object.hasOwn(hostOperations, e.name)) fail(e, 'Unknown host operation ' + e.name, 'E2001')
+        const def = hostOperations[e.name]
+        e.effect = def.effect
+        // Inputs to a single primitive operation are pure.
+        effectZone = false
+        checkArgs(e, def.params, sub)
+        effectZone = true
+        const [min, max] = e.args.map((a) => a.value)
+        if (min?.k === 'literal' && max?.k === 'literal' && min.value > max.value)
+          fail(e, 'random.int needs min <= max', 'E2002')
+        e.type = def.result
+        break
+      }
+      case 'function': // Already resolved in a model before expansion.
+        checkReference(fns.get(e.name), e)
+        break
+      case 'lambda': {
+        const expected = signature(hint)
+        if (expected && expected.args.length !== e.params.length)
+          fail(
+            e,
+            'Expected ' + expected.args.length + ' callback parameters, found ' + e.params.length,
+            'E0310'
+          )
+        const args = new Map(),
+          block = new Map(scope)
+        for (const [i, p] of e.params.entries()) {
+          const t = expected?.args[i]
+          const known = t && !t.includes('?')
+          if (!p.type && !known)
+            fail(
+              p,
+              'Cannot infer the type of ' + p.name,
+              'E0310',
+              'Give the parameter a type, e.g. (x: Int) => x + 1.'
+            )
+          p.type ??= t
+          if (known) expect(p, p.type, t)
+          typeExists(p.type, p, owner?.param)
+          unique(args, p, { type: p.type, kind: 'local' })
+          block.set(p.name, args.get(p.name))
+        }
+        const closure = { scope, captures: new Map() }
+        closures.push(closure)
+        const target = expected?.result
+        const output = infer(e.body, block, phase, target?.includes('?') ? undefined : target)
+        closures.pop()
+        if (target && !target.includes('?')) expect(e.body, output, target)
+        e.captures = [...closure.captures.values()]
+        e.type = fnType(
+          e.params.map((p) => p.type),
+          output
+        )
+        typeExists(e.type, e, owner?.param)
+        break
+      }
+      case 'project': {
+        const type = sub(e.base)
+        const field = records.get(type)?.params.find((p) => p.name === e.field)
+        if (!field) fail(e, `${type} has no field '${e.field}'`, 'E0204')
+        e.type = field.type
+        extended = true
+        break
+      }
+      case 'invoke': {
+        const type = sub(e.callee)
+        const fn = signature(type)
+        if (!fn) fail(e, 'Cannot call ' + type, 'E0310')
+        checkArgs(
+          e,
+          fn.args.map((type, i) => ({ type, name: 'arg' + i })),
+          sub
+        )
+        e.type = fn.result
+        break
+      }
+      case 'match':
+        e.type = checkMatch(e, scope, phase, false, hint)
+        break
+      case 'list': {
+        if (hint && outer(hint) === 'Style') {
+          for (const item of e.items) expect(item, sub(item, hint), hint)
+          e.k = 'styleList'
+          e.type = hint
+          break
+        }
+        let type = hint && outer(hint) === 'List' ? inner(hint) : null
+        if (e.items.length > 2048) fail(e, 'Lists support at most 2048 items', 'E0601')
+        for (const x of e.items) {
+          const actual = sub(x, type)
+          type ??= actual
+          expect(x, actual, type)
+        }
+        if (!type) fail(e, 'Cannot infer an empty list', 'E0305', 'Add an annotation such as List<Int>.')
+        typeExists(type, e, owner?.param, { links: [] })
+        e.type = 'List<' + type + '>'
+        break
+      }
+      case 'literal':
+        break
+      case 'format':
+        for (const part of e.parts)
+          if (typeof part !== 'string' && !basic.includes(sub(part)))
+            fail(part, 'Only scalar values can be interpolated', 'E0304')
+        e.type = 'String'
+        break
+      case 'ref': {
+        const [root, ...fields] = e.path
+        const b = scope.get(root)
+        if (b?.kind === 'joining')
+          fail(
+            e,
+            root + ' is unavailable until the parallel block finishes',
+            'E2303',
+            'Move the dependent read after the block, or await ' + root + ' before it.'
+          )
+        if (!b && !fields.length && fns.has(root)) {
+          const f = fns.get(root)
+          checkReference(f, e)
+          if (owner?.result) owner.links.push(root)
+          if (f.namedStyle) {
+            Object.assign(e, { k: 'call', target: 'fn', name: root, args: [], type: f.result })
+            delete e.path
+            break
+          }
+          let type = fnType(
+            f.params.map((p) => p.type),
+            f.result
+          )
+          if (f.param) {
+            const expected = signature(hint)
+            if (!expected || expected.args.some((t) => t.includes('?')))
+              fail(
+                e,
+                'Cannot infer the input types for ' + root,
+                'E0310',
+                'Add a function type annotation or wrap it in a lambda.'
+              )
+            const args = expected.args.map((type) => ({
+              at: e.at,
+              implicit: true,
+              value: { at: e.at, type }
+            }))
+            const result = checkArgs({ at: e.at, name: root, args }, f.params, (x) => x.type, {
+              param: f.param,
+              result: f.result,
+              hint: expected.result
+            })
+            type = fnType(expected.args, result)
+          }
+          Object.assign(e, { k: 'function', name: root, type })
+          delete e.path
+          break
+        }
+        if (!b && !fields.length && constructors.has(root)) {
+          delete e.path
+          Object.assign(e, { k: 'call', args: [], name: root })
+          return sub(e, hint)
+        }
+        if (!b) fail(e, 'Unknown name ' + root, 'E0202')
+        if (
+          phase === 'resumed' &&
+          ['state', 'let', 'param', 'binding', 'action', 'resource'].includes(b.kind)
+        )
+          fail(
+            e,
+            'Ambiguous read of ' + root + ' after await',
+            'E0521',
+            'Capture its value before await or read current state inside edit.'
+          )
+        if (phase === 'edit' && ['let', 'resource'].includes(b.kind))
+          fail(
+            e,
+            'Derived value ' + root + ' cannot be read during edit',
+            'E0410',
+            'Refer to the state directly or call a pure function.'
+          )
+        if (b.kind === 'action' && fields[0] === 'cancel') {
+          if (
+            !b.decl?.latest ||
+            fields.length !== 1 ||
+            phase !== 'view' ||
+            hint !== 'Action' ||
+            closures.length
+          )
+            fail(e, 'Use .cancel as an event on a latest action', 'E2203')
+          e.type = 'Action'
+          e.target = 'cancel'
+          break
+        }
+        if (b.kind === 'resource' && fields.length) {
+          if (fields.length === 1 && ['refreshing', 'refreshError'].includes(fields[0])) {
+            if (owner?.placement === 'server')
+              fail(e, 'Refresh status belongs to a client resource', 'E0704')
+            usesRecovery = true
+            b.resource.observeStatus = true
+            e.type = fields[0] === 'refreshing' ? 'Bool' : 'String?'
+            for (const closure of closures)
+              if (closure.scope.get(root) === b) closure.captures.set(e.path.join('.'), e.path)
+            break
+          }
+          if (fields.length !== 1 || fields[0] !== 'retry')
+            fail(e, 'Read ' + root + ' with match, or use ' + root + '.retry as an event', 'E0704')
+          if (phase !== 'view' || hint !== 'Action' || closures.length)
+            fail(e, 'Retry needs an event input such as onPress', 'E0704')
+          e.type = 'Action'
+          e.target = 'retry'
+          break
+        }
+        if (isView(b.type))
+          fail(e, 'A slot cannot be used as data', 'E1004', 'Render slot ' + root + ' in a view.')
+        if (callable(hint) && isAction(b.type) && !fields.length)
+          fail(
+            e,
+            'An action cannot be a pure callback',
+            'E0414',
+            'Use a pure fn or a lambda without effects.'
+          )
+        if (b.decl?.params.length && !fields.length) {
+          // A bare action is a handler, not a call. Preserve the actual payload
+          // type for diagnostics if it differs from the requested signature.
+          if (phase !== 'view' || !hint?.startsWith('Action<') || b.decl.params.length !== 1)
+            fail(e, 'Supply arguments to ' + root, 'E0302')
+          e.origin = b.kind
+          e.type = 'Action<' + b.decl.params[0].type + '>'
+          break
+        }
+        for (const closure of closures)
+          if (closure.scope.get(root) === b) closure.captures.set(e.path.join('.'), e.path)
+        e.origin = b.kind
+        let t = b.type
+        for (const field of fields) {
+          const next =
+            t === 'Action' && b.kind === 'action'
+              ? field === 'pending'
+                ? 'Bool'
+                : field === 'error'
+                  ? 'String?'
+                  : null
+              : records.get(t)?.params.find((p) => p.name === field)?.type
+          if (!next) fail(e, `${t} has no field '${field}'`, 'E0204')
+          t = next
+        }
+        e.type = t
+        break
+      }
+      case 'bind': {
+        const t = sub(e.ref)
+        const [root, field] = e.ref.path
+        const row = scope.get(root)?.row
+        if (
+          phase !== 'view' ||
+          closures.length ||
+          (!row && !['state', 'binding'].includes(e.ref.origin))
+        )
+          fail(e, 'Only writable state can be bound to a control', 'E0402')
+        if (row) {
+          if (!row.source)
+            fail(
+              e,
+              'Cannot bind a computed row',
+              'E0402',
+              'Use a state list, filter or sortBy. A mapped row has no writable source.'
+            )
+          if (!row.field || !field || field === row.field)
+            fail(
+              e,
+              'Bind a non-key field of a row keyed by a stable field',
+              'E0402',
+              'Use key ' + root + '.id and bind ' + root + '.title.'
+            )
+          row.loop.binding = { source: row.source, field: row.field }
+          e.row = row.loop.binding
+        }
+        e.type = `Binding<${t}>`
+        break
+      }
+      case 'unary': {
+        e.type = e.op === '!' ? 'Bool' : 'Int'
+        expect(e.a, sub(e.a), e.type)
+        break
+      }
+      case 'binary': {
+        const a = sub(e.a),
+          b = sub(e.b, a),
+          op = e.op
+        expect(e.b, b, a)
+        if (['==', '!='].includes(op)) {
+          if (
+            !(
+              basic.includes(a) ||
+              types.has(outer(a)) ||
+              outer(a) === 'List' ||
+              variables(owner?.param).includes(a)
+            )
+          )
+            fail(e, 'Cannot compare ' + a)
+          e.type = 'Bool'
+        } else if (op === '||' || op === '&&') {
+          expect(e.a, a, 'Bool')
+          e.type = 'Bool'
+        } else if (op === '+' && a === 'String') e.type = 'String'
+        else if (a === 'Length' && ['+', '-'].includes(op)) e.type = 'Length'
+        else {
+          expect(e.a, a, 'Int')
+          e.type = op === '..' ? 'Range' : ['<', '>', '<=', '>='].includes(op) ? 'Bool' : 'Int'
+        }
+        break
+      }
+      case 'call': {
+        if (sources.get(e.name)?.mutation)
+          fail(
+            e,
+            'Server action ' + e.name + ' must be awaited in an action',
+            'E1203',
+            'Use try await ' + e.name + '(...) in the action body.'
+          )
+        if (sources.has(e.name))
+          fail(
+            e,
+            'Source reads require a resource or a latest action',
+            'E0703',
+            'Declare a resource or use try await ' + e.name + '(...) inside a latest action.'
+          )
+        if (e.name === 'store.write')
+          fail(
+            e,
+            'Storage access requires an action',
+            'E0412',
+            'Use try await store.write(value) outside edit and view.'
+          )
+        // Preserve qualified sources, storage calls and flattened model actions.
+        // A remaining dotted call has an implicit first argument. Lower it once
+        // before checking so every backend sees the ordinary call representation.
+        let receiver = e.receiver
+        const chainSpelling = e.chainSpelling
+        delete e.chainSpelling
+        if (!receiver && e.name.includes('.')) {
+          const path = e.name.split('.')
+          e.name = path.pop()
+          receiver = { k: 'ref', path, at: e.at }
+          e.at = e.methodAt ?? e.at
+        }
+        delete e.methodAt
+        delete e.receiver
+        const binding = scope.get(e.name)
+        if (receiver) {
+          if (probeAt != null && e.at === probeAt) {
+            const probe = new FrameError('E_PROBE', 'Completion probe', e.at)
+            probe.receiverType = sub(receiver)
+            probe.locals = [...scope].map(([name, b]) => ({ name, type: b.type, kind: b.kind }))
+            probe.functions = ir.functions
+            throw probe
+          }
+          const isFn = Object.hasOwn(builtins, e.name) || fns.has(e.name)
+          if (isAction(binding?.type) || (callable(binding?.type) && isFn))
+            fail(
+              e,
+              'Ambiguous chain target ' + e.name,
+              'E0314',
+              'Use an explicit call or rename the local binding.'
+            )
+          if (!isFn && !callable(binding?.type)) {
+            sub(receiver)
+            fail(
+              e,
+              'Unknown chain function ' + e.name,
+              'E0313',
+              'Chain a pure function with the receiver as its first argument.'
+            )
+          }
+          if (fns.get(e.name)?.params.length === 0 || signature(binding?.type)?.args.length === 0)
+            fail(e, 'A chained function needs a first parameter', 'E0313')
+          e.args.unshift({ at: receiver.at, name: null, value: receiver })
+        }
+        if (callable(binding?.type)) {
+          e.k = 'invoke'
+          e.callee = { k: 'ref', path: [e.name], at: e.at }
+          return sub(e, hint)
+        }
+        if (isAction(binding?.type)) {
+          if (closures.length) fail(e, 'An action cannot run inside a pure callback', 'E0414')
+          if (phase !== 'view' || hint !== 'Action')
+            fail(
+              e,
+              'An action call needs an event input',
+              'E0414',
+              hint?.startsWith('Action<')
+                ? 'Pass the action name without calling it.'
+                : 'Use an event input such as onPress.'
+            )
+          const payload = inner(binding.type)
+          const params = binding.decl?.params ?? (payload ? [{ name: 'value', type: payload }] : [])
+          checkArgs(e, params, sub)
+          e.target = 'event'
+          e.type = 'Action'
+          break
+        }
+        const item = constructors.get(e.name)
+        let def
+        if (item) {
+          const { u, v } = item
+          def = {
+            param: u.param,
+            result: u.param ? u.name + '<' + u.param + '>' : u.name,
+            params: v.types.map((type, i) => ({ type, name: 'value' + i }))
+          }
+          e.target = 'variant'
+        } else if (Object.hasOwn(builtins, e.name)) {
+          const sig = builtins[e.name]
+          def = {
+            ...sig,
+            params: sig.args.map((s) => {
+              const [name, t] = s.split(':')
+              return { name, type: t.replace('?', ''), optional: t.endsWith('?') }
+            })
+          }
+          e.target = 'builtin'
+        } else {
+          const f = fns.get(e.name)
+          checkReference(f, e)
+          def = f || records.get(e.name)
+          if (!def) fail(e, 'Unknown function or record ' + e.name, 'E0202')
+          if (f && owner?.result) owner.links.push(f.name)
+          e.target = f ? 'fn' : 'record'
+        }
+        e.type = checkArgs(e, def.params, sub, {
+          param: def.param,
+          result: def.result || def.name,
+          hint
+        })
+        if (
+          receiver &&
+          records.get(receiver.type)?.params.some((p) => p.name === (chainSpelling ?? e.name))
+        )
+          fail(
+            e,
+            'Ambiguous field and chain function ' + (chainSpelling ?? e.name),
+            'E0314',
+            'Use ' + e.name + '(value) to call the function.'
+          )
+        if (def.param) {
+          typeExists(e.type, e, owner?.param)
+          for (const a of e.args)
+            typeExists(a.value.type, a, owner?.param, callable(a.value.type) ? null : { links: [] })
+        }
+        if (
+          e.target === 'builtin' &&
+          e.name === 'sortBy' &&
+          !['String', 'Int'].includes(signature(e.args[1].value.type).result)
+        )
+          fail(e.args[1], 'sortBy requires a String or Int key', 'E0312')
+        break
+      }
+      default:
+        fail(e, 'Unknown expression')
+    }
+    return e.type
+  }
+  // Group content at the call site. Only a direct named block supplies a
+  // slot. Bare placeholders still render in the caller's lexical scope.
+  function checkButtonBody(nodes) {
+    for (const n of nodes) {
+      if (n.k === 'if') {
+        checkButtonBody(n.yes)
+        checkButtonBody(n.no)
+      } else if (n.k === 'match') for (const arm of n.arms) checkButtonBody(arm.body)
+      else if (
+        n.k === 'for' ||
+        ['Column', 'Row', 'Grid', 'Text', 'ErrorText', 'Spinner'].includes(n.name)
+      )
+        checkButtonBody(n.children ?? [])
+      else if (n.k !== 'widget' || !comps.has(n.name))
+        fail(n, 'Use inline content inside Button', 'E1004')
+    }
+  }
+  function slots(v, params, scope) {
+    const supplied = new Map()
+    function supply(name, at, children) {
+      const p = params.find((p) => p.name === name)
+      if (!p) fail({ at }, 'Unknown slot ' + name + ' in ' + v.name, 'E1001')
+      if (supplied.has(name)) fail({ at }, 'Repeated slot ' + name + ' in ' + v.name, 'E1002')
+      supplied.set(name, { name, at, children })
+    }
+    const plain = []
+    for (const node of v.children ?? []) {
+      if (node.k === 'slot' && node.children) supply(node.name, node.at, node.children)
+      else plain.push(node)
+    }
+    if (plain.length || v.children?.length === 0) supply('children', plain[0]?.at ?? v.at, plain)
+    for (const p of params) {
+      if (p.type === 'View' && !supplied.has(p.name))
+        fail(
+          v,
+          'Missing slot ' + p.name + ' in ' + v.name,
+          'E1003',
+          p.name === 'children'
+            ? 'Supply a trailing { ... } block.'
+            : 'Include ' +
+                (/^[a-z]/.test(p.name) ? '' : 'slot ') +
+                p.name +
+                ' { ... } inside the trailing block.'
+        )
+    }
+    v.slots = [...supplied.values()]
+    v.children = null
+    for (const block of v.slots) views(block.children, scope)
+  }
+  function views(nodes, scope) {
+    for (const v of nodes) {
+      if (v.k === 'slot') {
+        if (v.children) fail(v, 'Supply named content directly inside a component call', 'E1004')
+        if (!owner.params.some((p) => p.name === v.name && isView(p.type)))
+          fail(v, 'Unknown slot ' + v.name + ' in ' + owner.name, 'E1001')
+        continue
+      }
+      if (v.k === 'match') {
+        checkMatch(v, scope, 'render', true)
+        continue
+      }
+      if (v.k === 'for') {
+        const list = infer(v.list, scope)
+        if (outer(list) !== 'List') fail(v.list, 'Expected a List, found ' + list, 'E0602')
+        const block = new Map(scope)
+        const row = {
+          source: rowSource(v.list, scope),
+          loop: v,
+          field:
+            v.key.k === 'ref' && v.key.path.length === 2 && v.key.path[0] === v.item
+              ? v.key.path[1]
+              : null
+        }
+        unique(block, { name: v.item, at: v.at }, { type: inner(list), kind: 'local', row })
+        if (!['Int', 'String'].includes(infer(v.key, block)))
+          fail(v.key, 'Keys must be Int or String', 'E0602')
+        views(v.children, block)
+        continue
+      }
+      if (v.k === 'if') {
+        expect(v.test, infer(v.test, scope), v.capture ? 'String?' : 'Bool')
+        const block = new Map(scope)
+        if (v.capture) unique(block, { ...v, name: v.capture }, { type: 'String', kind: 'local' })
+        views(v.yes, block)
+        views(v.no, scope)
+        continue
+      }
+      const comp = comps.get(v.name)
+      if (!comp && !Object.hasOwn(widgets, v.name)) fail(v, 'Unknown view ' + v.name, 'E0210')
+      const server = owner.placement === 'server'
+      if (server && !comp && !serverWidgets.includes(v.name))
+        fail(
+          v,
+          v.name + ' requires a client component',
+          'E1104',
+          'Move this control into a client component and pass it data.'
+        )
+      if (server && comp?.react)
+        fail(
+          v,
+          'React control ' + v.name + ' needs a client wrapper',
+          'E1105',
+          'Render the React control inside a client component.'
+        )
+      if (comp) {
+        owner.links.push(comp.name)
+        v.component = true
+        if (comp.react) {
+          v.react = true
+          v.hostName = comp.hostName
+        }
+      }
+      if (v.key) {
+        if (!comp || !['Int', 'String'].includes(infer(v.key, scope)))
+          fail(v.key, 'Only components accept an Int or String key')
+      }
+      if (comp) {
+        const boundary = server && comp.placement !== 'server'
+        if (!ir.project) resolveSlotBlocks(v, comp.params, (name) => comps.has(name))
+        const slotParams = comp.params.filter((p) => isView(p.type))
+        const values = comp.params.filter((p) => !isView(p.type))
+        // Keep RC2 data arguments when they have a positional destination.
+        // Otherwise the first value fills the default slot, never a named slot.
+        const content = slotParams.find((p) => p.name === 'children')
+        const first = values[0]
+        const dataAvailable =
+          first && first.positional !== false && !v.args.some((a) => a.name === first.name)
+        const needsBody =
+          content?.type === 'View' &&
+          !v.children &&
+          first?.init &&
+          comp.params.indexOf(content) < comp.params.indexOf(first) &&
+          first.positional !== true
+        if (v.args[0] && !v.args[0].name && content && (!dataAvailable || needsBody)) {
+          const a = v.args.shift()
+          if (
+            v.children &&
+            (!v.children.length ||
+              v.children.some((x) => x.k !== 'slot' || !x.children || x.name === 'children'))
+          )
+            fail(a, 'Repeated slot children in ' + v.name, 'E1002')
+          v.children = [
+            { k: 'widget', name: 'Text', at: a.at, args: [a], children: null },
+            ...(v.children ?? [])
+          ]
+        }
+        if (boundary && v.children)
+          fail(
+            v,
+            'Cannot pass slot content from the server to ' + comp.name,
+            'E1106',
+            'Pass data and build the slot inside the client component.'
+          )
+        for (const a of v.args)
+          if (slotParams.some((p) => p.name === a.name))
+            fail(a, 'Supply ' + a.name + ' with a trailing block', 'E1004')
+        checkArgs(v, values, (x, t) => {
+          // Omitted inputs stay local. The client evaluates their defaults.
+          if (boundary && !wireData(t))
+            fail(
+              x,
+              'Cannot pass ' + t + ' from the server to ' + comp.name,
+              'E1106',
+              'Pass data instead and construct this input inside the client component.'
+            )
+          return infer(x, scope, 'view', t)
+        })
+        if (comp.react) {
+          // React has no Frame instance to resolve defaults. These expressions
+          // are checked in the declaration's empty scope, never the caller's.
+          const supplied = new Map(v.args.map((arg) => [arg.name, arg]))
+          v.args = values.map((p) => supplied.get(p.name) ?? { name: p.name, at: p.at, value: p.init })
+        }
+        if (slotParams.length || v.children) slots(v, slotParams, scope)
+      } else {
+        design.widget(v, (x, t) => infer(x, scope, 'view', t))
+        let inputs = widgets[v.name]
+        if (v.children && ['Button', 'Title', 'Text', 'ErrorText'].includes(v.name)) {
+          const prop = inputs[0].name
+          if (v.args.some((a) => !a.name || a.name === prop))
+            fail(v, 'Repeated content in ' + v.name, 'E1002', 'Use either an argument or a block.')
+          if (v.children.length === 1 && v.children[0].bare) {
+            v.args.unshift({ ...v.children[0].args[0], name: prop })
+            v.children = null
+          } else if (v.name === 'Button' && v.children.length) {
+            inputs = inputs.slice(1)
+            checkButtonBody(v.children)
+          } else fail(v, v.name + ' expects one quoted string', 'E1004')
+        } else if (
+          v.children &&
+          ['Column', 'Row', 'Grid'].includes(v.name) &&
+          v.args[0]?.value.k === 'format' &&
+          !v.args[0].name
+        )
+          fail(v, 'Repeated content in ' + v.name, 'E1002')
+        else if (
+          !v.children &&
+          ['Column', 'Row', 'Grid'].includes(v.name) &&
+          v.args[0]?.value.k === 'format' &&
+          !v.args[0].name
+        ) {
+          const a = v.args.shift()
+          v.children = [{ k: 'widget', name: 'Text', at: a.at, args: [a], children: null }]
+        } else if (v.children && !['Column', 'Row', 'Grid'].includes(v.name))
+          fail(v, v.name + ' does not accept children')
+        checkArgs(v, inputs, (x, t) => infer(x, scope, 'view', t))
+        if (v.children) views(v.children, scope)
+      }
+    }
+  }
+  for (const f of ir.functions) {
+    owner = f
+    if (f.js) {
+      if (!wireData(f.result) || f.params.some((p) => !wireData(p.type)))
+        fail(f, 'JavaScript functions require concrete data inputs and results', 'E1702')
+      continue
+    }
+    if (f.hostEffects) {
+      if (
+        !f.hostEffects.length ||
+        f.hostEffects.some((x, i) => !['Time', 'Random'].includes(x) || f.hostEffects.indexOf(x) !== i)
+      )
+        fail(f, 'Expected a nonempty set of distinct Time and Random effects', 'E2102')
+      if (!wireData(f.result) || f.placement === 'server')
+        fail(f, 'An effectful function must return concrete data and run on the client', 'E2103')
+      usesCallbacks = true
+    }
+    effectZone = !!f.hostEffects
+    expect(f.value, infer(f.value, boundScope(f), 'render', f.result), f.result)
+    effectZone = false
+  }
+  const readsFor = callbackEffects(fns)
+  let usesLatest = false,
+    usesParallel = false
+  for (const c of [...ir.models, ...ir.components]) {
+    owner = c
+    if (c.placement === 'server') {
+      const interactive = [c.fields.find((d) => d.k === 'state'), c.owns[0], c.actions[0]]
+        .filter(Boolean)
+        .sort((a, b) => a.at - b.at)[0]
+      if (interactive)
+        fail(
+          interactive,
+          'A server component cannot own state, models or actions',
+          'E1102',
+          'Use let or resource here and move interactive state into a client component.'
+        )
+    }
+    const scope = boundScope(c)
+    for (const p of c.params) if (p.init) expect(p, infer(p.init, new Map(), 'render', p.type), p.type)
+    if (c.owns.length) expandModels(c, models, scope, infer)
+    for (const a of c.actions) unique(scope, a, { type: 'Action', kind: 'action', decl: a })
+    for (const d of c.fields) {
+      if (d.k === 'resource') {
+        if (d.shared) extended = true
+        const src = sources.get(d.value.name)
+        if (src?.mutation)
+          fail(
+            d.value,
+            'Server action ' + src.name + ' cannot be read as a resource',
+            'E1203',
+            'Declare a source for reads. Call the server action with try await.'
+          )
+        if (!src)
+          fail(
+            d.value,
+            'Unknown source ' + d.value.name,
+            'E0703',
+            'Declare the source parameter and result types at file scope.'
+          )
+        checkArgs(d.value, src.params, (e, t) => infer(e, scope, 'render', t))
+        if (!contracts.has(src)) contracts.set(src, readContract(src, types))
+        d.contract = contracts.get(src)
+        if (src.failureType && !d.recover)
+          fail(d.value, 'Add a recover block to handle ' + src.failureType, 'E2402')
+        if (d.recover) {
+          if (!src.failureType || c.placement === 'server')
+            fail(d.recover, 'Resource recovery needs a typed source in a client component', 'E2402')
+          usesRecovery = true
+          d.recover.failureType = src.failureType
+          // A shared read has no owning component snapshot. Depend only
+          // on its checked payload and pure functions, never live state.
+          checkMatch(d.recover, new Map(), 'resumed', false, src.result, src.failureType)
+          // Sharing is safe only for identical policies. Ignore positions
+          // so the same handlers in two components share the same request.
+          d.contract = JSON.stringify([d.contract, d.recover], (key, value) =>
+            ['at', 'end', 'valueAt'].includes(key) ? undefined : value
+          )
+        }
+        d.result = src.result
+        d.type = 'Resource<' + d.result + '>'
+        unique(scope, d, { kind: 'resource', type: d.type, resource: d })
+        continue
+      }
+      const initEnv =
+        d.k === 'state'
+          ? new Map([...scope].filter(([, b]) => ['binding', 'param'].includes(b.kind)))
+          : scope
+      if (d.annotation) typeExists(d.annotation, d)
+      const t = infer(d.value, initEnv, 'render', d.annotation)
+      if (d.annotation) expect(d.value, t, d.annotation)
+      if (t !== 'String?') typeExists(t, d)
+      if (d.k === 'state' && (['String?', 'Paths'].includes(t) || callable(t) || outer(t) === 'Style'))
+        fail(d, 'State requires data')
+      d.type = t
+      unique(scope, d, {
+        kind: d.k,
+        type: t,
+        source: d.k === 'let' && outer(t) === 'List' ? rowSource(d.value, scope) : undefined
+      })
+    }
+    for (const action of c.actions) {
+      // Expanded model actions still have their original lexical scope.
+      // Their parameters, let captures and replies may share a spelling
+      // with a field on the component that owns them.
+      const prefix = action.name.slice(0, action.name.indexOf('$') + 1)
+      const local = new Map(prefix ? [...scope].filter(([name]) => name.startsWith(prefix)) : scope)
+      for (const p of action.params) {
+        typeExists(p.type, p, null, { links: [] })
+        unique(local, p, { kind: 'local', type: p.type })
+      }
+      if (action.latest) {
+        usesLatest = true
+        checkLatest(action, sources)
+      }
+      const foreign = new Map()
+      for (const s of action.steps) {
+        if (s.k !== 'await' || s.value.k !== 'call' || s.value.receiver) continue
+        const f = fns.get(s.value.name)
+        if (!f?.js) continue
+        if (!f.js.effects.length) fail(s, 'Use this pure function in a normal expression', 'E1902')
+        if (eager.has(f.js.moduleKey))
+          fail(
+            s,
+            'An assumed pure import loads ' +
+              f.js.specifier +
+              ' eagerly. Split the action adapter into its own module.',
+            'E1905'
+          )
+        if (f.js.effects.includes('Foreign') && !action.declared?.includes('Foreign'))
+          fail(
+            s,
+            'Unknown JavaScript effects require explicit Foreign on ' + action.name,
+            'E1904',
+            'Include Foreign, Async and Fail in the action effect set, plus State for edits.'
+          )
+        foreign.set(s, f)
+      }
+      const mutation = !action.latest && mutationStep(action, sources, foreign)
+      const effects = new Set()
+      let phase = 'action'
+      for (const s of action.steps) {
+        if (s.k === 'edit' || s.k === 'optimistic') effects.add('State')
+        if (s.k === 'await' || s.k === 'parallel')
+          for (const name of [
+            ...(foreign.get(s)?.js.effects ?? [
+              action.latest ? 'Read' : mutation ? 'Server' : 'Storage'
+            ]),
+            'Async',
+            'Fail'
+          ])
+            effects.add(name)
+        if (s.k === 'let' && (s.performed || s.value.k === 'perform')) {
+          effectZone = true
+          s.type = infer(s.value, local, phase)
+          effectZone = false
+          if (!wireData(s.type))
+            fail(s, 'A performed call must return data. A callback cannot escape its action.', 'E2103')
+          if (s.performed) {
+            usesCallbacks = true
+            s.hostReads = readsFor(s.value)
+            for (const read of s.hostReads) effects.add(read.effect)
+          } else {
+            usesHost = true
+            effects.add(s.value.effect)
+          }
+          unique(local, s, { kind: 'local', type: s.type })
+        } else if (s.k === 'let') {
+          const type = infer(s.value, local, phase)
+          if (isAction(type) || type.startsWith('Binding'))
+            fail(s, 'Capture data instead of an action or binding')
+          unique(local, s, { kind: 'local', type })
+          s.type = type
+        } else if (
+          s === mutation ||
+          foreign.has(s) ||
+          (action.latest && (s.k === 'await' || s.k === 'parallel'))
+        ) {
+          // All sibling arguments see the same snapshot and suspension phase.
+          // Reserve names together so forward and backward references agree.
+          const parallel = s.k === 'parallel'
+          const group = parallel ? s.reads : [s]
+          if (parallel) {
+            usesParallel = true
+            for (const read of group) if (read.name) unique(local, read, { kind: 'joining' })
+          }
+          for (const read of group) {
+            const call = read.value
+            const src = foreign.get(read) ?? sources.get(call.name)
+            checkArgs(call, src.params, (e, t) => infer(e, local, phase, t))
+            call.target = action.latest ? 'read' : foreign.has(read) ? 'foreign' : 'mutation'
+            call.type = read.type = src.result
+            if (src.failureType && !read.recover)
+              fail(
+                call,
+                'Missing recovery for ' + src.failureType,
+                'E2403',
+                'Add recover { ... } with a case for every failure.'
+              )
+            if (read.recover) {
+              if (!src.failureType)
+                fail(read.recover, 'This source does not declare a failure type', 'E2402')
+              if (src.mutation) {
+                usesRecovery = true
+                for (const arm of read.recover.arms) {
+                  if (arm.retry)
+                    fail(
+                      arm,
+                      'Server actions cannot retry automatically',
+                      'E2501',
+                      'Keep the draft after rollback and let the user submit a new action.'
+                    )
+                  if (!arm.fail)
+                    fail(
+                      arm,
+                      'A rejected write must fail with a message',
+                      'E2502',
+                      'Use fail with a String. Only the server can confirm the edit.'
+                    )
+                }
+              }
+              read.recover.failureType = src.failureType
+              checkMatch(read.recover, local, 'resumed', false, src.result, src.failureType)
+            }
+          }
+          for (const read of group) {
+            if (!read.name) continue
+            const info = { kind: 'local', type: read.type }
+            if (parallel) local.set(read.name, info)
+            else unique(local, read, info)
+          }
+          phase = 'resumed'
+        } else if (s.k === 'await') {
+          if (s.recover) fail(s.recover, 'Storage writes do not declare typed failures', 'E2402')
+          const e = s.value
+          if (e.k !== 'call' || e.name !== 'store.write' || e.args.length !== 1 || e.args[0].name)
+            fail(s, 'Expected try await store.write(value)', 'E0412')
+          const t = infer(e.args[0].value, local, phase)
+          typeExists(t, e, null, { links: [] })
+          phase = 'resumed'
+        } else {
+          const assigned = new Set()
+          for (const x of s.changes) {
+            if (mutation) {
+              const [name] = x.target.path
+              if (
+                x.op !== '=' ||
+                x.target.path.length !== 1 ||
+                local.get(name)?.kind !== 'state' ||
+                assigned.has(name)
+              )
+                fail(
+                  x,
+                  'A server write can assign each local state field once per block',
+                  'E1206',
+                  'Use = with a whole state field. Construct a replacement value for a nested edit.'
+                )
+              assigned.add(name)
+            }
+            const t = infer(x.target, local, 'edit')
+            if (x.target.origin === 'binding') {
+              if (action.latest) fail(x, 'A latest action can only edit its own state', 'E2202')
+              if (s.changes.length !== 1)
+                fail(x, 'A forwarded binding needs its own edit block', 'E0403')
+            } else if (x.target.origin !== 'state') fail(x, 'Only state can change in edit', 'E0403')
+            if (x.op !== '=') expect(x, t, 'Int')
+            expect(x.value, infer(x.value, local, 'edit', t), t)
+          }
+        }
+      }
+      action.effects = [...effects]
+      if (action.declared) {
+        const seen = new Set()
+        for (const name of action.declared) {
+          if (
+            seen.has(name) ||
+            !['State', 'Server', 'Read', ...foreignEffects, 'Async', 'Fail'].includes(name)
+          )
+            fail(action, 'Unknown or repeated effect ' + name, 'E0413')
+          seen.add(name)
+        }
+        for (const name of effects)
+          if (!seen.has(name))
+            fail(
+              action,
+              'Action ' + action.name + ' needs effect ' + name,
+              'E0413',
+              'Include ' + name + ' in the effect set or omit the annotation.'
+            )
+      }
+      if (phase === 'resumed' && !action.single && !action.latest && !mutation)
+        fail(
+          action,
+          foreign.size
+            ? 'JavaScript calls require a single action'
+            : 'An action that writes to storage must be declared single action',
+          'E0501'
+        )
+    }
+    if (c.views) views(c.views, scope)
+  }
+  for (const map of [types, fns, comps]) {
+    const done = new Set(),
+      inStack = new Set()
+    const visit = (def) => {
+      if (inStack.has(def)) fail(def, 'Recursion is unsupported in this preview at ' + def.name, 'E0211')
+      if (done.has(def)) return
+      inStack.add(def)
+      let size = 1
+      for (const child of def.links) {
+        const sub = map.get(child)
+        visit(sub)
+        if (map === comps) size += sub.size
+      }
+      if (size > 512) fail(def, 'Component tree exceeds 512 static instances', 'E0212')
+      def.size = size
+      inStack.delete(def)
+      done.add(def)
+    }
+    for (const def of map.values()) visit(def)
+  }
+  for (const def of [...types.values(), ...ir.functions, ...ir.components, ...ir.models]) {
+    delete def.links
+    delete def.size
+  }
+  design.finish()
+  if (usesRecovery || ir.sources.some((s) => s.mutation && s.failureType)) ir.version = 16
+  else if (ir.sources.some((s) => s.failureType)) ir.version = 15
+  else if (usesParallel) ir.version = 14
+  else if (usesLatest) ir.version = 13
+  else if (usesCallbacks) ir.version = 12
+  else if (usesHost) ir.version = 11
+  else if (ir.functions.some((f) => f.js)) ir.version = 10
+  else if (ir.sources.some((s) => s.mutation)) ir.version = 9
+  else if ([ir.components, ir.sources, ir.functions].some((rows) => rows.some((d) => d.placement)))
+    ir.version = 8
+  else if (composition) ir.version = 7
+  else if (extended) ir.version = 6
+  checkPlacement(ir)
+  return ir
+}
+export function compile(source, options = {}) {
+  try {
+    return compileParsed(parse(source), options)
+  } catch (e) {
+    if (e instanceof RangeError) throw new FrameError('E0102', 'Expression nesting limit exceeded')
+    throw e
+  }
+}
+export function compileParsed(ast, { wasm = true, probeAt, verifyJS } = {}) {
+  try {
+    const ir = validate(ast, probeAt, verifyJS)
+    return wasm ? linkScalars(ir) : ir
+  } catch (e) {
+    if (e instanceof RangeError) throw new FrameError('E0102', 'Expression nesting limit exceeded')
+    throw e
+  }
+}
+
+export { signature as callableSignature }

@@ -1,0 +1,103 @@
+record Task { id: Int, title: String, done: Bool }
+type Order = Added | Alphabetical
+
+fn openCount(items: List<Task>) -> Int =
+    count(filter(items, item => !item.done))
+
+component TaskRow(title: Binding<String>,
+                  done: Binding<Bool>, removeTask: Action) {
+    view {
+        Row {
+            Toggle("Done", bind done)
+            TextField("Task title", bind title,
+                      commitOnBlur: true, required: true)
+            Button("Remove", onPress: removeTask, quiet: true)
+        }
+    }
+}
+
+component Tasks() {
+    state tasks = [
+        Task(1, "Sketch the task list", true),
+        Task(2, "Wire up search", false),
+        Task(3, "Add keyboard shortcuts", false),
+        Task(4, "Test time travel", false)
+    ]
+    state nextId = 5
+    state draft = ""
+    state query = ""
+    state hideDone = false
+    state order: Order = Added
+
+    let ready = trim(draft) != ""
+    let term = lower(trim(query))
+    let remaining = openCount(tasks)
+    let matches = filter(tasks, task =>
+        (!hideDone || !task.done) &&
+        contains(lower(task.title), term))
+    let visible = match order {
+        Added => matches
+        Alphabetical => sortBy(matches, t => lower(t.title))
+    }
+
+    action add() {
+        edit {
+            tasks = append(tasks, Task(nextId, trim(draft), false))
+            nextId += 1
+            draft = ""
+            query = ""
+        }
+    }
+
+    action discard(id: Int) {
+        edit { tasks = filter(tasks, t => t.id != id) }
+    }
+
+    action clearDone() {
+        edit { tasks = filter(tasks, t => !t.done) }
+    }
+
+    action sort() {
+        edit {
+            order = match order {
+                Added => Alphabetical
+                Alphabetical => Added
+            }
+        }
+    }
+
+    view {
+        Row {
+            Title("Project tasks")
+            Text("{remaining} open · {count(tasks)} total")
+        }
+        Row {
+            TextField("New task", bind draft,
+                      placeholder: "What needs doing?",
+                      onSubmit: add, submitEnabled: ready)
+            Button("Add task", onPress: add, enabled: ready)
+        }
+        Row {
+            TextField("Search tasks", bind query)
+            Toggle("Hide done", bind hideDone)
+            match order {
+                Added => Button("Sort A–Z", onPress: sort, quiet: true)
+                Alphabetical => Button("Sort by creation", onPress: sort, quiet: true)
+            }
+        }
+        for task in visible key task.id {
+            TaskRow(bind task.title, bind task.done,
+                    removeTask: discard(task.id))
+        }
+        if count(visible) == 0 {
+            if count(tasks) == 0 { Text("Add a task to get started.") }
+            else { Text("No matches. Try another search or show completed tasks.") }
+        }
+        Row {
+            Text("{count(visible)} shown")
+            Button("Clear completed", onPress: clearDone,
+                   enabled: remaining < count(tasks), quiet: true)
+        }
+    }
+}
+

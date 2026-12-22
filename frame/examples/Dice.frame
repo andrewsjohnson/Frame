@@ -1,0 +1,20 @@
+component Dice() {
+    state face = 0
+    state lastRoll = "Ready to roll"
+
+    action roll() !{Random, Time, State} {
+        let value = perform random.int(1, 6)
+        let stamp = perform clock.now()
+        edit {
+            face = value
+            lastRoll = stamp
+        }
+    }
+
+    view {
+        if face == 0 { Title("Your turn") }
+        else { Title("Rolled {face}") }
+        Text(lastRoll)
+        Button("Roll", onPress: roll)
+    }
+}

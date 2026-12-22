@@ -1,0 +1,50 @@
+import "../examples/Rename.frame"
+
+test "The second rename survives a late failure" {
+    mount Rename(initial: "Tidal glass")
+    let original = take api.title(2)
+    resolve original with "Tidal glass"
+
+    enter "Harbor lights" into "Preset title"
+    press "Rename"
+    let first = take catalog.rename(2, "Harbor lights")
+    expect Title("Harbor lights")
+    expect Spinner("Saving…")
+
+    enter "Moonlit bay" into "Preset title"
+    press "Rename"
+    let second = take catalog.rename(2, "Moonlit bay")
+    expect Title("Moonlit bay")
+
+    advance 80ms
+    resolve second with "Moonlit bay"
+    let refresh = take api.title(2)
+    resolve refresh with "Moonlit bay"
+    expect save.pending == true
+
+    advance 400ms
+    reject first with "Too late"
+    expect Title("Moonlit bay")
+    expect Text("In catalog · Moonlit bay")
+    expect save.pending == false
+    expect save.error == none
+    expect calls catalog.rename == 2
+    expect calls api.title == 2
+}
+
+test "A refusal keeps the draft for correction" {
+    mount Rename("Tidal glass")
+    let initial = take api.title(2)
+    resolve initial with "Tidal glass"
+    expect disabled Button("Rename")
+    enter "X" into "Preset title"
+    expect enabled Button("Rename")
+    press "Rename"
+    let saveTitle = take catalog.rename(2, "X")
+    expect Title("X")
+    reject saveTitle with "Use 2 to 40 characters."
+    expect Title("Tidal glass")
+    expect ErrorText("Use 2 to 40 characters.")
+    expect state.draft == "X"
+    expect calls api.title == 1
+}

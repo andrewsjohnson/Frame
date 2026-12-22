@@ -1,0 +1,23 @@
+import "../examples/Tasks.frame"
+
+test "An edit in a filtered row reaches the right task" {
+    mount Tasks()
+    enter "keyboard" into "Search tasks"
+    expect Text("1 shown")
+    enter "Review key bindings" into "Task title"
+    expect Text("0 shown")
+    enter "bindings" into "Search tasks"
+    expect Text("1 shown")
+    press "Remove"
+    expect Text("2 open · 3 total")
+    expect absent Button("Remove")
+}
+
+test "A new task clears the draft" {
+    mount Tasks()
+    expect disabled Button("Add task")
+    enter "Draw the wordmark" into "New task"
+    press "Add task"
+    expect Text("4 open · 5 total")
+    expect state.draft == ""
+}

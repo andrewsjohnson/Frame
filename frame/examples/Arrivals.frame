@@ -1,0 +1,27 @@
+type ArrivalError = Offline | Delayed(Int) | Closed(String)
+
+source transit.arrival(line: String) -> String throws ArrivalError
+
+component Arrivals() {
+    state board = "No update yet"
+
+    latest action refresh() {
+        let arrival = try await transit.arrival("Coastal") recover {
+            Offline => retry 2 after 500ms else fail "Still offline. Try again later."
+            Delayed(minutes) => "Delayed by {minutes} minutes"
+            Closed(reason) => fail "Line closed. {reason}"
+        }
+        edit { board = arrival }
+    }
+
+    view {
+        Title("Coastal Line")
+        Text(board)
+        Button("Refresh", onPress: refresh)
+        if refresh.pending {
+            Spinner("Checking arrival…")
+            Button("Cancel", onPress: refresh.cancel)
+        }
+        if let message = refresh.error { ErrorText(message) }
+    }
+}

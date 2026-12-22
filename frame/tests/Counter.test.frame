@@ -1,0 +1,19 @@
+import "../examples/Counter.frame"
+
+test "Adding one updates the derived value" {
+    mount Counter()
+    expect disabled Button("Reset")
+    press "Add 1"
+    expect Title("Count is 1")
+    expect Text("Doubled = 2")
+    expect enabled Button("Reset")
+}
+
+test "Reset returns to the initial count" {
+    mount Counter(initial: 7)
+    press "Add 1"
+    press "Reset"
+    expect state.count == 7
+    expect Title("Count is 7")
+    expect disabled Button("Reset")
+}

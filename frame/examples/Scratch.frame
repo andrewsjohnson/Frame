@@ -1,0 +1,5 @@
+component Hello() {
+    view {
+        Title("Hello, Frame")
+    }
+}

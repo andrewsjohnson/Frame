@@ -1,0 +1,45 @@
+import { inStage pure } from "./stage.mjs"
+
+export record Issue {
+    id: Int,
+    title: String,
+    notes: String,
+    project: Int,
+    owner: Int,
+    status: Int,
+    priority: Int
+}
+
+export record Board {
+    revision: Int,
+    issues: List<Issue>
+}
+
+export type Ordering = Recent | Priority | Alphabetical | Workflow
+
+export record Filters {
+    project: Int,
+    owner: Int,
+    status: Int,
+    query: String,
+    order: Ordering
+}
+
+export type Refusal = Conflict | Invalid(String) | Unavailable
+
+export server action board.commit(expected: Int, issues: List<Issue>) -> Board throws Refusal
+
+export fn upsert(xs: List<Issue>, patch: Issue) -> List<Issue> = xs.filter(i => i.id != patch.id)
+    .append(patch)
+
+export fn arrange(xs: List<Issue>, by: Ordering) -> List<Issue> = match by {
+    Recent => xs.sortBy(i => 0 - i.id)
+    Alphabetical => xs.sortBy(i => i.title.lower())
+    Priority => xs.sortBy(i => i.priority)
+    Workflow => xs.sortBy(i => i.status)
+}
+
+export fn matches(i: Issue, f: Filters) -> Bool = (f.project == 0 || f.project == i.project) && (f.owner == -1 || f.owner == i.owner) && inStage(
+    i.status,
+    f.status
+) && "{i.title} {i.notes} FR-{i.id}".lower().contains(f.query.trim().lower())

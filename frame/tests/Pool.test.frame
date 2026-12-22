@@ -1,0 +1,12 @@
+import "../examples/Pool.frame"
+
+test "A pure preview and two independent rolls" {
+    mount Pool()
+    expect Text("Maximum 18")
+    expect Title("Total 0")
+    press "Roll dice"
+    expect Title("Total 9")
+    press "Roll dice"
+    expect Title("Total 7")
+    expect Text("Maximum 18")
+}

@@ -1,0 +1,55 @@
+import "../examples/tidepress/Studio.frame"
+
+test "A declined title keeps the editable draft and does not invalidate the shelf" {
+    mount Studio(Study(1, "High tide", "Pacific", 92, 59, 19)) stub react
+    advance 160ms
+    let first = take prints.find("")
+    resolve first with [Study(1, "High tide", "Pacific", 92, 59, 19)]
+    enter "X" into "Title"
+    press "Save changes"
+    let request = take prints.save(Study(1, "X", "Pacific", 92, 59, 19))
+    reject request with InvalidTitle("Choose a longer title.")
+    expect ErrorText("Choose a longer title.")
+    expect state.saved == Study(1, "High tide", "Pacific", 92, 59, 19)
+    expect state.draft == Study(1, "X", "Pacific", 92, 59, 19)
+    expect calls prints.save == 1
+    expect calls prints.find == 1
+}
+
+test "A completed save never overwrites the next draft" {
+    mount Studio(Study(1, "High tide", "Pacific", 92, 59, 19)) stub react
+    advance 160ms
+    let first = take prints.find("")
+    resolve first with [Study(1, "High tide", "Pacific", 92, 59, 19)]
+    enter "Pacific light" into "Title"
+    press "Save changes"
+    let request = take prints.save(Study(1, "Pacific light", "Pacific", 92, 59, 19))
+    enter "Latest" into "Title"
+    resolve request with Study(1, "Pacific light", "Pacific", 92, 59, 19)
+    expect state.draft == Study(1, "Latest", "Pacific", 92, 59, 19)
+    expect state.saved == Study(1, "Pacific light", "Pacific", 92, 59, 19)
+    expect enabled Button("Save changes")
+    advance 160ms
+    let update = take prints.find("")
+    resolve update with [Study(1, "Pacific light", "Pacific", 92, 59, 19)]
+    press "Reset"
+    expect disabled Button("Save changes")
+}
+
+test "A search retries once then waits for a person to try again" {
+    mount Studio(Study(1, "High tide", "Pacific", 92, 59, 19)) stub react
+    enter "Missing" into "Search prints"
+    advance 160ms
+    let first = take prints.find("missing")
+    reject first with Unavailable
+    advance 349ms
+    expect calls prints.find == 1
+    advance 1ms
+    let second = take prints.find("missing")
+    reject second with Unavailable
+    expect ErrorText("Could not load your prints.")
+    press "Try again"
+    let final = take prints.find("missing")
+    reject final with NoResults
+    expect Text("No prints found. Try another title or palette.")
+}

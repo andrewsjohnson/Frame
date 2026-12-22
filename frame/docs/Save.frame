@@ -1,0 +1,38 @@
+type Refusal = Conflict | ReadOnly
+
+server action titles.save(value: String) -> String throws Refusal
+
+client component Editor() {
+    state title = "High tide"
+    state draft = "Blue hour"
+
+    single action save() {
+        let proposed = draft.trim()
+        optimistic {
+            title = proposed
+        }
+        let accepted = try await titles.save(proposed) recover {
+            Conflict => fail "The title changed elsewhere. Your draft is still here."
+            ReadOnly => fail "The document is read only."
+        }
+        edit {
+            title = accepted
+        }
+    }
+
+    view {
+        Title(title)
+        TextField("Draft", bind draft)
+        Button(
+            "Save",
+            onPress: save,
+            enabled: !save.pending && draft.trim() != "" && draft.trim() != title
+        )
+        if save.pending {
+            Text("Waiting for a reply…")
+        }
+        if let message = save.error {
+            ErrorText(message)
+        }
+    }
+}

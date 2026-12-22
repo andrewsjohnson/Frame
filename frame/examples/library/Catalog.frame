@@ -1,0 +1,6 @@
+export record Preset {
+    id: Int, title: String, palette: String
+    ink: Color, trails: Int
+}
+
+export source api.search(query: String) -> List<Preset>

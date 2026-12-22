@@ -1,0 +1,22 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3"
+  },
+  "name": "frame-action-example",
+  "scripts": {
+    "frame": "node ../../bin/frame.mjs build ../Rename.frame --target rsc -o app/frame --force",
+    "dev": "npm run frame && next dev --webpack",
+    "build": "npm run frame && next build --webpack && node verify.mjs",
+    "start": "next start",
+    "test:session": "node verify-session.mjs",
+    "test": "npm run frame && tsc --strict --target ES2022 --module esnext --types react,react-dom --moduleResolution bundler --noEmit --skipLibCheck false contracts.ts && node verify-contracts.mjs"
+  }
+}

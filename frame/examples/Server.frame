@@ -1,0 +1,69 @@
+record Preset {
+    id: Int, title: String, palette: String
+    ink: Color, trails: Int
+}
+
+// Only the server can ask for the current collection.
+server source archive.featured() -> String
+source api.search(query: String) -> List<Preset>
+
+server fn edition(name: String) -> String = "{name} collection"
+
+client component Finder(start: String) {
+    state query = start
+    state details = true
+
+    resource results = api.search(query.trim().lower())
+        .debounce(250ms).cacheFor(5min)
+        .staleAfter(30s).latest()
+
+    view {
+        Row {
+            TextField("Search presets", bind query,
+                      placeholder: "Try ocean, ember or iris")
+            Button("Refresh", onPress: results.retry)
+        }
+        Row {
+            Toggle("Show trail counts", bind details)
+            match results {
+                Loading => Spinner("Searching…")
+                Failed(reason) => ErrorText(reason)
+                Ready(items) => Text("{items.count()} presets")
+            }
+        }
+        match results {
+            Loading => Text("Loading presets…")
+            Failed(message) => Button("Retry", onPress: results.retry)
+            Ready(items) => {
+                if items.count() == 0 { Text("No matching presets") }
+                for p in items key p.id {
+                    Column(gap: 10px, background: #1d222b,
+                           radius: 14px, padding: 14px) {
+                        Row {
+                            Title(p.title, fontSize: 18px, color: #f6f2e8)
+                            if details { Text("{p.trails} trails", color: p.ink) }
+                        }
+                        Plot(trace(p.trails, p.id), ink: p.ink,
+                             height: 112px, radius: 8px)
+                    }
+                }
+            }
+        }
+    }
+}
+
+server component Archive() {
+    resource featured = archive.featured().latest()
+    view {
+        Title("Trail archive")
+        match featured {
+            Loading => Spinner("Opening collection…")
+            Failed(reason) => ErrorText(reason)
+            Ready(name) => {
+                Text(name.edition())
+                Finder(start: name.lower())
+            }
+        }
+    }
+}
+

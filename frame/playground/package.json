@@ -1,0 +1,9 @@
+{
+ "name": "frame-lab",
+ "version": "1.0.0",
+ "type": "module",
+ "private": true,
+ "scripts": {"build": "node build.mjs"},
+ "dependencies": {"react":"19.2.3", "react-dom":"19.2.3"},
+ "devDependencies": {"esbuild":"0.25.12"}
+}

@@ -1,0 +1,42 @@
+import "../examples/Search.frame"
+
+test "The search waits until the last millisecond" {
+    mount Search()
+    enter "sea" into "Search presets"
+    advance 299ms
+    expect calls api.search == 0
+    expect Spinner("Searching presets…")
+    advance 1ms
+    let lookup = take api.search("sea")
+    resolve lookup with []
+    expect Text("No matches. Try ocean, ember or iris.")
+    expect absent Spinner()
+}
+
+test "An older reply cannot replace newer results" {
+    mount Search()
+    enter "ocean" into "Search presets"
+    advance 300ms
+    let old = take api.search("ocean")
+    enter "ember" into "Search presets"
+    advance 300ms
+    let current = take api.search("ember")
+    resolve current with [Preset(3, "Bonfire", "Ember", #cb4826, 38)]
+    resolve old with []
+    expect Title("Bonfire")
+    expect absent ErrorText()
+    expect calls api.search == 2
+}
+
+test "Retry skips the debounce" {
+    mount Search()
+    advance 300ms
+    let first = take api.search("")
+    reject first with "Offline"
+    expect ErrorText("Offline")
+    press "Try again"
+    let retry = take api.search("")
+    resolve retry with []
+    expect absent ErrorText()
+    expect calls api.search == 2
+}

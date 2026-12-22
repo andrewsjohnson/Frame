@@ -1,0 +1,36 @@
+record Preset {
+    trails: Int
+    ink: Color
+}
+
+component TrailEditor() {
+    state draft = Preset(trails: 118, ink: #67e8cb)
+    state saved = Preset(trails: 80, ink: #ae9aff)
+
+    let paths = trace(draft.trails)
+    let dirty = draft != saved
+
+    single action save() {
+        let sent = draft
+        try await store.write(sent)
+        edit { saved = sent }
+    }
+
+    view {
+        Plot(paths, ink: draft.ink)
+        Slider("Trails", bind draft.trails, 24..240)
+        Palette("Ink", bind draft.ink)
+
+        Row {
+            if save.pending {
+                Text("Saving…")
+            } else {
+                if dirty { Text("Unsaved changes") }
+                else { Text("All changes saved") }
+            }
+            Button("Save", onPress: save,
+                   enabled: dirty && !save.pending)
+        }
+        if let e = save.error { ErrorText(e) }
+    }
+}

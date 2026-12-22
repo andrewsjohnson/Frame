@@ -1,0 +1,67 @@
+import "../examples/Arrivals.frame"
+
+test "Only an offline failure retries, and only after the delay" {
+    mount Arrivals()
+    press "Refresh"
+    let first = take transit.arrival("Coastal")
+    reject first with Offline
+    advance 499ms
+    expect calls transit.arrival == 1
+    expect refresh.pending == true
+    expect refresh.error == none
+    advance 1ms
+    let second = take transit.arrival("Coastal")
+    resolve second with "10:42"
+    expect Text("10:42")
+    expect refresh.pending == false
+}
+
+test "Exhausted retries preserve the previous arrival" {
+    mount Arrivals()
+    press "Refresh"
+    let initial = take transit.arrival("Coastal")
+    resolve initial with "10:42"
+    press "Refresh"
+    let first = take transit.arrival("Coastal")
+    reject first with Offline
+    advance 500ms
+    let second = take transit.arrival("Coastal")
+    reject second with Offline
+    advance 500ms
+    let third = take transit.arrival("Coastal")
+    reject third with Offline
+    advance 5s
+    expect calls transit.arrival == 4
+    expect Text("10:42")
+    expect ErrorText("Still offline. Try again later.")
+    expect refresh.pending == false
+}
+
+test "A delay supplies a value while a closure stops the edit" {
+    mount Arrivals()
+    press "Refresh"
+    let first = take transit.arrival("Coastal")
+    reject first with Delayed(12)
+    expect Text("Delayed by 12 minutes")
+    expect refresh.error == none
+    press "Refresh"
+    let second = take transit.arrival("Coastal")
+    reject second with Closed("Track repairs")
+    expect ErrorText("Line closed. Track repairs")
+    expect Text("Delayed by 12 minutes")
+    expect calls transit.arrival == 2
+}
+
+test "Cancel during a retry delay stops the timer" {
+    mount Arrivals()
+    press "Refresh"
+    let pending = take transit.arrival("Coastal")
+    reject pending with Offline
+    advance 100ms
+    press "Cancel"
+    advance 1s
+    expect calls transit.arrival == 1
+    expect refresh.pending == false
+    expect refresh.error == none
+    expect Text("No update yet")
+}

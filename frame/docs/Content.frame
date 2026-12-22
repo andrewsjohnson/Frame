@@ -1,0 +1,43 @@
+fn caption(_ count: Int, unit: String) -> String = "{count} {unit}"
+
+component Card(children: View, header: View?, tools: View?) {
+    view {
+        Column(gap: 8px) {
+            slot header
+            slot children
+            slot tools
+        }
+    }
+}
+
+component Content() {
+    state count = 0
+    let unit = "pts"
+    let status = caption(count, unit:)
+
+    action onPress() {
+        edit {
+            count += 1
+        }
+    }
+
+    view {
+        Card {
+            header {
+                Title("Score")
+            }
+            Card(status)
+            tools {
+                Button(onPress:) {
+                    Row(gap: 8px) {
+                        "+"
+                        Text("Add one")
+                    }
+                }
+            }
+        }
+        Button(onPress:) {
+            "Again"
+        }
+    }
+}

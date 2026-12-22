@@ -1,0 +1,16 @@
+export record Study {
+    id: Int,
+    title: String,
+    palette: String
+    density: Int,
+    swell: Int,
+    seed: Int
+}
+
+export type SearchIssue = Unavailable | NoResults
+
+export type SaveIssue = InvalidTitle(String) | WriteFailed
+
+export source prints.find(query: String) -> List<Study> throws SearchIssue
+
+export server action prints.save(item: Study) -> Study throws SaveIssue invalidates prints.find

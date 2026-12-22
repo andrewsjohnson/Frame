@@ -1,0 +1,249 @@
+:root {
+  color-scheme: dark;
+  --base: #101216;
+  --muted: #a9b3c4;
+  --line: #313740;
+  --mint: #81e5ca;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--base);
+  color: #f0f3f7;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 1050px;
+  padding: clamp(16px, 4vw, 40px);
+  margin: auto;
+}
+header,
+header strong {
+  display: flex;
+  align-items: center;
+}
+header {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 18px;
+  margin-bottom: clamp(24px, 4vw, 42px);
+  gap: 16px;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+header strong {
+  gap: 8px;
+  font-size: 1.25rem;
+  color: #f0f3f7;
+  letter-spacing: -0.035em;
+}
+header svg {
+  color: var(--mint);
+}
+header span {
+  border-left: 1px solid #464b54;
+  padding-left: 16px;
+}
+header small {
+  margin-left: auto;
+  font:
+    14px ui-monospace,
+    monospace;
+}
+h2 {
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+[data-frame='Archive'] {
+  gap: 3px;
+}
+[data-frame='Archive'] > .frame-title {
+  font-size: clamp(2rem, 5vw, 3rem);
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+.library {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: clamp(20px, 4vw, 48px);
+  margin-top: 24px;
+}
+section,
+aside {
+  min-width: 0;
+}
+.frame-textfield,
+.frame-button {
+  border: 1px solid #404858;
+  font: inherit;
+  border-radius: 9px;
+  padding: 10px 14px;
+}
+.frame-textfield {
+  background: #181c23;
+  flex: 1 1 120px;
+  color: #fff;
+}
+.frame-button {
+  background: var(--mint);
+  color: #0b2924;
+  font-weight: 650;
+  border-color: transparent;
+  cursor: pointer;
+  padding-inline: 18px;
+}
+.frame-button:hover {
+  filter: brightness(1.08);
+}
+.frame-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.94rem;
+  flex-direction: row-reverse;
+}
+.frame-toggle:has(:checked) {
+  color: var(--mint);
+}
+.frame-toggle input {
+  accent-color: var(--mint);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.frame-text {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.frame-errortext {
+  color: #ffc3a6;
+}
+.frame-plot {
+  max-width: 100%;
+}
+aside {
+  display: grid;
+  gap: 16px;
+}
+.delivery,
+.wire {
+  border-radius: 14px;
+  padding: clamp(18px, 2.4vw, 26px);
+  background: #171b21;
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+aside h2 {
+  font-size: 1.05rem;
+}
+dl {
+  margin: 12px 0 18px;
+}
+dl div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+dt,
+aside p,
+ul,
+footer {
+  color: var(--muted);
+}
+dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.ready,
+summary {
+  color: var(--mint);
+}
+aside p,
+aside dt,
+ul,
+summary {
+  font-size: 0.94rem;
+}
+aside p {
+  margin: 0;
+  line-height: 1.55;
+}
+ul {
+  padding: 0 0 0 18px;
+  margin: 12px 0 16px;
+}
+li {
+  padding: 2px 0;
+}
+li::marker {
+  color: #7894ad;
+}
+summary {
+  cursor: pointer;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+pre {
+  font:
+    14px/1.55 ui-monospace,
+    monospace;
+  overflow: auto;
+  padding: 14px;
+  background: var(--base);
+  border-radius: 8px;
+  max-height: 280px;
+  margin-bottom: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+footer {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 32px;
+  font-size: 0.875rem;
+}
+@media (max-width: 740px) {
+  main {
+    max-width: 590px;
+  }
+  .library {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  header {
+    gap: 10px;
+  }
+  header span {
+    padding-left: 10px;
+  }
+  .frame-row {
+    gap: 8px;
+  }
+  .frame-button {
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 355px) {
+  header small {
+    display: none;
+  }
+  header span {
+    font-size: 0.875rem;
+  }
+  .frame-toggle {
+    font-size: 0.875rem;
+  }
+}
