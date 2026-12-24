@@ -55,11 +55,69 @@ server component Page(initial: String = "Tidal glass") {
 
 The bodyless declaration is a public contract. Call it directly in a client action. Arguments may be named or positional. The optional `invalidates` list names one or more ordinary read sources separated by commas. The host supplies the implementation separately.
 
-1. Optionally check a condition first. `if name == "" { return }` skips the write without changing the pending status. A write can also sit inside a final `if` with no `else`.
+1. Optionally check a condition first. `if name == "" { return }` skips the write without changing the pending status.
 2. Capture inputs with any number of leading `let` statements. Frame evaluates the call arguments and proposed changes against the values at invocation.
 3. Optionally make provisional changes in `optimistic`. A write without this block can wait to show a result.
 4. Send one `try await` call. Use `let accepted = try await ...` to name the validated result or omit the binding to discard it.
 5. Optionally apply a final `edit`. Its expressions see the captured environment, the proposed changes and the typed reply. Each block evaluates assignments in order. A proposed field without a final assignment keeps its proposed value on success.
+
+### Choose a write, then continue
+
+Any branch can send a write, and steps after the branch still run.
+
+```frame
+type Refusal = Denied
+
+server action notes.create(title: String) -> Int throws Refusal
+
+server action notes.rename(id: Int, title: String) -> String throws Refusal
+
+client component Editor() {
+    state id: Int? = none
+    state title = ""
+    state message = ""
+
+    single action save() {
+        if title == "" {
+            edit {
+                message = "Add a title"
+            }
+            return
+        }
+        if let current = id {
+            try await notes.rename(current, title) recover {
+                Denied => fail "This note is locked."
+            }
+        } else {
+            let created = try await notes.create(title) recover {
+                Denied => fail "You cannot add notes."
+            }
+            edit {
+                id = created
+            }
+        }
+        edit {
+            message = "Saved"
+        }
+    }
+
+    view {
+        TextField("Title", bind title)
+        Button("Save", onPress: save, enabled: !save.pending)
+        Text(save.error ?? message)
+    }
+}
+```
+
+- Each path can send one write. The compiler rejects a path that could send two, because Frame could not roll them back together. It also rejects an `edit` before a write on the same path. Put that change in `optimistic` or after the write.
+- Steps after a write are part of its confirmation. Their edits appear together with the reply, in order, and follow the assignment rules below. If the server refuses the write, none of them run.
+- Conditions and `let` can read the reply. Capture other values before the write.
+- On a path without a write, edits apply at once. Reaching the end also clears an earlier error.
+- `return` after a write skips the remaining edits. The write still succeeded, so `dispatch` resolves to `true`.
+
+The source is [Editor.frame](../tests/fixtures/Editor.frame), with [its tests](../tests/Editor.test.frame).
+
+A `latest action` can read inside branches in the same way. Its edits must follow the last read on their path, and they appear in one update. A name from a branch, including a reply, is available only there. These actions use the general renderer, while a write in one straight line can still use local updates.
 
 Each block may assign each **whole local state field** once with `=`. Replace a record as a unit. Compound assignments, nested paths, derived names, bindings and multiple writes in one action are outside this first version. The compiler infers `Server`, `Async` and `Fail`, plus `State` for either state block. An ordinary `action` permits overlapping writes. Use `single action` to ignore a second invocation while one is in progress. The older `store.write` adapter still requires `single`.
 

@@ -1,4 +1,4 @@
-import { normalize, selectArm } from './values.mjs'
+import { allSteps, normalize, selectArm } from './values.mjs'
 
 // True when an expression reads the named state field itself, such as
 // `rows = put(rows, id)`. A lambda parameter or match binding can shadow it.
@@ -17,14 +17,19 @@ function readsOwnField(x, field, bound) {
 
 // Both production renderers evaluate a write against its invocation-time
 // values. The manager owns ordering, cancellation, validation and rollback.
-export function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
+// The rest of an action after its write is one confirmation. finish evaluates
+// that part and reports each edit it reaches. Without branches there is at most
+// one, which is all that a local renderer sends.
+export function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, path) {
   const decl = ir.sources.find((s) => s.mutation && s.name === step.value.name)
-  const proposed = a.steps.find((s) => s.k === 'optimistic')
-  const accepted = a.steps.find((s) => s.k === 'edit')
+  const proposed = path ? path.proposed : a.steps.find((s) => s.k === 'optimistic')
+  const later = allSteps(path ? path.later : a.steps)
+  const edits = later.filter((s) => s.k === 'edit')
+  const finish = path?.finish ?? ((env, reply, edit) => edits.forEach((s) => edit(s, {})))
+  const accepted = later.length === 1 || !path ? edits[0] : undefined
   const input = {}
   for (const p of step.value.args) input[p.name] = run(p.value, capture)
-  function patch(block, env, checked) {
-    const result = {}
+  function patch(block, env, checked, result = {}) {
     for (const x of block?.changes ?? []) {
       const field = x.target.path[0]
       const value = run(x.value, { ...env, ...result })
@@ -75,7 +80,7 @@ export function dispatchMutation(ir, a, step, capture, types, mutations, reset, 
     input,
     optimistic,
     replay,
-    confirmed: accepted?.changes.map((x) => x.target.path[0]) ?? [],
+    confirmed: edits.flatMap((s) => s.changes.map((x) => x.target.path[0])),
     reject(reason) {
       reset()
       const { arm, block } = selectArm(step.recover, reason, capture)
@@ -85,22 +90,27 @@ export function dispatchMutation(ir, a, step, capture, types, mutations, reset, 
       reset()
       const env = { ...capture, ...optimistic }
       if (step.name) env[step.name] = reply
-      const result = patch(accepted, env, reply)
-      // A final edit that adjusts its own proposal, such as a list rebuilt with
-      // the saved title, is a change to the list too. Keep it replayable.
-      const rebased = {},
-        before = {}
-      for (const x of accepted?.changes ?? []) {
-        const field = x.target.path[0]
-        if (replay?.[field] && readsOwnField(x.value, field)) {
-          const values = { ...env, ...before }
-          rebased[field] = (current) => {
-            const proposal = replay[field](current)
-            return normalize(ir, types[field], run(x.value, { ...values, [field]: proposal }))
+      const result = {},
+        rebased = {},
+        whole = new Set()
+      finish(env, reply, (block, locals) => {
+        for (const x of block.changes) {
+          const field = x.target.path[0]
+          const values = { ...env, ...result, ...locals }
+          // A final edit that adjusts its own proposal, such as a list rebuilt
+          // with the saved title, is a change to the list too. Keep it
+          // replayable. A later edit builds on what this one leaves.
+          const previous = rebased[field] ?? (whole.has(field) ? undefined : replay?.[field])
+          if (previous && readsOwnField(x.value, field))
+            rebased[field] = (current) =>
+              normalize(ir, types[field], run(x.value, { ...values, [field]: previous(current) }))
+          else {
+            delete rebased[field]
+            whole.add(field)
           }
+          patch({ changes: [x] }, { ...env, ...result, ...locals }, reply, result)
         }
-        before[field] = result[field]
-      }
+      })
       return { patch: result, rebased }
     }
   })
@@ -211,7 +221,9 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
       if (!start && !prior.writes) {
         if (id !== prior.id) continue
         owns = true
-        changes[key] = success ? (Object.hasOwn(patch, key) ? patch[key] : prior.value) : prior.base
+        // A branch that was not taken leaves its reserved field unchanged.
+        const value = Object.hasOwn(patch, key) ? patch[key] : prior.value
+        changes[key] = success && value !== undefined ? value : prior.base
         next.delete(key)
         continue
       }
@@ -231,7 +243,8 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
         const write = writes[at]
         const rebased = job.rebased?.[key]
         const explicit = Object.hasOwn(patch, key) && !rebased
-        if (!success) writes = writes.filter((x) => x !== write)
+        const untouched = !explicit && !rebased && write.value === undefined
+        if (!success || untouched) writes = writes.filter((x) => x !== write)
         else if (explicit || !write.replay) {
           // A whole new value replaces everything older on this field.
           base = explicit ? patch[key] : write.value

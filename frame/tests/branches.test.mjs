@@ -118,17 +118,6 @@ test('a latest action can return before or after its read', async () => {
   assert.deepEqual([late.sent, late.state.hits], [false, 0])
 })
 
-test('a server call cannot run from the middle of a branch', () => {
-  assert.throws(
-    () => compile(server(`if name != "" { ${save} }\nedit { hits = 1 }`)),
-    /must be the last step/
-  )
-  assert.throws(
-    () => compile(server(`if name == "" { edit { hits = 1 } } else { ${save} }`)),
-    /cannot have an else/
-  )
-})
-
 test('formatting keeps branches flat', () => {
   const source = `component A() {
     state n = 0

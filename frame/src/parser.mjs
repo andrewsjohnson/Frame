@@ -231,9 +231,9 @@ const precedence = new Map([
   ['/', 7],
   ['%', 7]
 ])
-// The write protocol and interruptible reads expect one straight line of steps.
-// Turn an early return, or a last branch that awaits, into a guard on that line.
-// Branches that remain only capture values and edit state.
+// Turn an early return, or a last branch that awaits, into a guard on one line
+// of steps. Local renderers can only run that shape. Other branches keep their
+// own steps, and an action follows the ones that it takes.
 const awaits = (steps) =>
   steps.some(
     (s) =>
@@ -270,13 +270,6 @@ function lowerSteps(steps, top = false) {
       out.push(guard(false), ...lowerSteps(s.yes, true))
       continue
     }
-    if (awaits(s.yes) || awaits(s.no))
-      fail(
-        s,
-        'An if that awaits must be the last step and cannot have an else block',
-        'E0415',
-        'Return early for the other case, then use try await after the if.'
-      )
     out.push({ ...s, yes: lowerSteps(s.yes), no: lowerSteps(s.no) })
   }
   return out

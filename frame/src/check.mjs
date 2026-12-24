@@ -1,3 +1,4 @@
+import { allSteps } from './values.mjs'
 import { callbackEffects } from './callback-effects.mjs'
 import { designChecker } from './style-check.mjs'
 import { checkPlacement } from './graph.mjs'
@@ -450,15 +451,26 @@ function requirePure(f, node) {
     )
 }
 
+// Follow every path through an action. step returns the next state for one
+// state and one step. A return ends its path, so later steps never see it.
+function followPaths(steps, states, step) {
+  for (const [i, s] of steps.entries()) {
+    if (s.k === 'return') return new Set()
+    if (s.k === 'branch')
+      states = new Set([...followPaths(s.yes, states, step), ...followPaths(s.no, states, step)])
+    else states = new Set([...states].map((state) => step(state, s, steps[i + 1])))
+  }
+  return states
+}
+
 // An interruptible chain can send reads and publish one final local change.
 // Externally visible writes cannot be retracted by aborting a request.
 function checkLatest(action, sources) {
   let reads = 0
-  for (const s of action.steps) {
-    if (s.k === 'let' || s.k === 'guard') continue
-    if (s.k === 'edit' && s === action.steps.at(-1)) continue
+  for (const s of allSteps(action.steps)) {
+    if (['let', 'guard', 'branch', 'return', 'edit'].includes(s.k)) continue
     if (s.k !== 'await' && s.k !== 'parallel')
-      fail(s, 'A latest action can only edit state once at the end', 'E2202')
+      fail(s, 'A latest action can only edit state at the end', 'E2202')
     for (const step of s.k === 'parallel' ? s.reads : [s]) {
       const call = step.value
       const decl = call.k === 'call' && !call.receiver && sources.get(call.name)
@@ -479,10 +491,26 @@ function checkLatest(action, sources) {
       'E2201',
       'Use try await with a source or remove latest.'
     )
+  let edit
+  followPaths(action.steps, new Set(['reading']), (state, s) => {
+    if (s.k === 'edit') {
+      edit ??= s
+      return 'edited'
+    }
+    if (state === 'edited' && (s.k === 'await' || s.k === 'parallel'))
+      fail(
+        edit,
+        'A latest action can only edit state at the end',
+        'E2202',
+        'Another read can follow this edit. Capture values with let and edit after the last read.'
+      )
+    return state
+  })
 }
-function mutationStep(action, sources, foreign) {
-  const { steps } = action
-  const write = steps.find((s) => s.k === 'await' && !foreign.has(s) && s.value.name !== 'store.write')
+function mutationSteps(action, sources, foreign) {
+  const steps = allSteps(action.steps)
+  const awaited = steps.filter((s) => s.k === 'await')
+  const write = awaited.find((s) => !foreign.has(s) && s.value.name !== 'store.write')
   if (!write) {
     const invalid = steps.find(
       (s) => s.k === 'optimistic' || (s.k === 'await' && s.name && !foreign.has(s))
@@ -496,35 +524,53 @@ function mutationStep(action, sources, foreign) {
       )
     return
   }
-  const call = write.value
-  if (sources.has(call.name) && !sources.get(call.name).mutation)
+  const shape = (node, hint) =>
     fail(
-      call,
-      'Awaited source reads require a latest action',
-      'E1204',
-      'Use latest action for interruptible reads or declare a resource.'
+      node,
+      'A server action needs one write with an optional optimistic block and final edit',
+      'E1205',
+      hint ??
+        'Capture values with let, optionally update state in optimistic, then use try await and an optional edit.'
     )
-  if (call.k !== 'call' || call.receiver || !sources.get(call.name)?.mutation)
-    fail(
-      call,
-      'Expected a server action call' + (call.name ? ', found ' + call.name : ''),
-      'E1204',
-      'Declare a server action and call it directly with try await.'
-    )
-  let i = 0
-  while (steps[i]?.k === 'let' || steps[i]?.k === 'guard') i++
-  if (steps[i]?.k === 'optimistic') i++
-  if (steps[i] === write) {
-    i++
-    if (steps[i]?.k === 'edit') i++
-    if (!steps[i]) return write
+  for (const s of awaited) {
+    const call = s.value
+    if (sources.has(call.name) && !sources.get(call.name).mutation && call.name !== 'store.write')
+      fail(
+        call,
+        'Awaited source reads require a latest action',
+        'E1204',
+        'Use latest action for interruptible reads or declare a resource.'
+      )
+    if (foreign.has(s) || call.name === 'store.write')
+      shape(s, 'Keep storage writes and JavaScript calls in a separate single action.')
+    if (call.k !== 'call' || call.receiver || !sources.get(call.name)?.mutation)
+      fail(
+        call,
+        'Expected a server action call' + (call.name ? ', found ' + call.name : ''),
+        'E1204',
+        'Declare a server action and call it directly with try await.'
+      )
   }
-  fail(
-    steps[i] ?? write,
-    'A server action needs one write with an optional optimistic block and final edit',
-    'E1205',
-    'Capture values with let, optionally update state in optimistic, then use try await and an optional edit.'
-  )
+  // Different branches can send different writes. Each path sends at most one,
+  // because a second write could not be rolled back together with the first.
+  followPaths(action.steps, new Set(['start']), (state, s, next) => {
+    if (s.k === 'optimistic' || s.k === 'await') {
+      if (state === 'sent')
+        shape(s, 'Another write has already run on this path. Send one request from each branch.')
+      if (state === 'edited')
+        shape(s, 'An edit runs before this write. Move that change into optimistic or a final edit.')
+    }
+    if (s.k === 'optimistic') {
+      if (next?.k !== 'await') shape(next ?? s, 'Put try await directly after optimistic.')
+      return 'start'
+    }
+    if (s.k === 'await') return 'sent'
+    if (s.k !== 'edit') return state
+    // This edit is part of a confirmation on at least one path.
+    if (state === 'sent') s.confirms = true
+    return state === 'sent' ? 'sent' : 'edited'
+  })
+  return new Set(awaited)
 }
 function validate(ir, probeAt, verifyJS, editor) {
   const eager = prepareJS(ir, verifyJS)
@@ -1775,7 +1821,7 @@ function validate(ir, probeAt, verifyJS, editor) {
         checkLatest(action, sources)
       }
       const foreign = new Map()
-      for (const s of action.steps) {
+      for (const s of allSteps(action.steps)) {
         if (s.k !== 'await' || s.value.k !== 'call' || s.value.receiver) continue
         const f = fns.get(s.value.name)
         if (!f?.js) continue
@@ -1797,20 +1843,31 @@ function validate(ir, probeAt, verifyJS, editor) {
           )
         foreign.set(s, f)
       }
-      const mutation = !action.latest && mutationStep(action, sources, foreign)
+      const mutation = !action.latest && mutationSteps(action, sources, foreign)
       const effects = new Set()
       let phase = 'action'
+      // True when later steps can still run.
       const checkSteps = (steps, local) => {
         for (const s of steps) {
-          if (s.k === 'return') continue
+          if (s.k === 'return') return false
           if (s.k === 'guard') {
             const block = condition(s.present ? { ...s, capture: '$value' } : s, local, phase)
             if (s.capture) local.set(s.capture, block.get(s.capture))
             continue
           }
           if (s.k === 'branch') {
-            checkSteps(s.yes, condition(s, local, phase))
-            checkSteps(s.no, new Map(local))
+            // Each branch starts from the same point. Later steps have resumed
+            // if any branch that reaches them has awaited.
+            const before = phase
+            const ends = [
+              [s.yes, condition(s, local, phase)],
+              [s.no, new Map(local)]
+            ].map(([branch, scope]) => {
+              phase = before
+              return checkSteps(branch, scope) ? phase : null
+            })
+            phase = ends.includes('resumed') ? 'resumed' : before
+            if (ends.every((end) => end === null)) return false
             continue
           }
           if (s.k === 'edit' || s.k === 'optimistic') effects.add('State')
@@ -1845,7 +1902,7 @@ function validate(ir, probeAt, verifyJS, editor) {
             unique(local, s, { kind: 'local', type })
             s.type = type
           } else if (
-            s === mutation ||
+            mutation?.has?.(s) ||
             foreign.has(s) ||
             (action.latest && (s.k === 'await' || s.k === 'parallel'))
           ) {
@@ -1914,7 +1971,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           } else {
             const assigned = new Set()
             for (const x of s.changes) {
-              if (mutation) {
+              if (s.k === 'optimistic' || s.confirms) {
                 const [name] = x.target.path
                 if (
                   x.op !== '=' ||
@@ -1942,6 +1999,7 @@ function validate(ir, probeAt, verifyJS, editor) {
             }
           }
         }
+        return true
       }
       checkSteps(action.steps, local)
       action.effects = [...effects]
@@ -1964,7 +2022,8 @@ function validate(ir, probeAt, verifyJS, editor) {
               'Include ' + name + ' in the effect set or omit the annotation.'
             )
       }
-      if (phase === 'resumed' && !action.single && !action.latest && !mutation)
+      const waits = allSteps(action.steps).some((s) => s.k === 'await' || s.k === 'parallel')
+      if (waits && !action.single && !action.latest && !mutation)
         fail(
           action,
           foreign.size

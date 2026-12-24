@@ -207,9 +207,8 @@ test('an action owns one mutation and at most one optimistic and reconciliation 
     call + ' ' + opt,
     call + ' ' + call,
     edit + ' ' + call,
-    call + ' ' + edit + ' ' + edit,
     opt + ' let x=title ' + call,
-    call + ' let x=1',
+    edit + ' ' + call + ' ' + edit,
     call + ' try await store.write(title)',
     'try await store.write(title) ' + call
   ]) {
