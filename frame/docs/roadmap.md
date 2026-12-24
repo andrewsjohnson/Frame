@@ -1,5 +1,31 @@
 # Frame release record
 
+## Planned work toward 2.0 · external adoption and language completeness
+
+These are proposed work items from the December 24 external review, not verified defects or shipped features. Preserve the 1.x compatibility contract; use a major release only where incompatible changes are necessary. Run the following tracks in parallel with existing performance work.
+
+### P0 — external adoption gates
+
+- [ ] Owner decision: select a license and review dependency licensing before external distribution. Do not change repository visibility or publish packages without owner approval.
+- [ ] Audit existing PR checks and establish CI for compiler/runtime, Frame tests, editor/type checks, React integration, Relay and browser smoke tests. Require successful checks before release.
+- [ ] Automate rebuilding and verifying standalone HTML demos against merged source; detect stale artifacts and publish reproducible release outputs.
+- [ ] Decide distribution and package naming with the owner; test clean installation, CLI scaffolding, Vite integration, version alignment and upgrades before publishing. Existing clone/archive workflows remain supported.
+- [ ] Complete the existing [device checklist](device.md), including real Apple Safari, VoiceOver/screen reader, keyboard, high zoom, native IME, storage and exports. Record evidence and resolve release-blocking findings before encouraging external adoption.
+
+### P0 — compiler and server semantics
+
+- [ ] Reproduce the reported first-error-only behavior across CLI, playground and language server. Frame 1.1 already reports multiple independent diagnostics in eligible declarations; extend recovery for multiple errors within a file/declaration where missing, with precise spans, cascade suppression and regression tests.
+- [ ] Reproduce the reported restriction on server calls in conditional actions. Support checked continuation after conditional awaits, including nested branches, typed recovery, cancellation, rollback, pending state and correct effect ordering. Test both renderer paths where eligible; do not silently weaken effect checks.
+
+### P1 — standard library and native UI
+
+- [ ] Design typed date/time APIs with explicit instant, calendar date, time zone, duration, parsing and formatting semantics; preserve deterministic tests and server/client parity.
+- [ ] Audit text sorting and add explicit locale-aware Unicode collation, with accent/case options and deterministic ordering for existing sort behavior. Test SSR/hydration and incremental collections.
+- [ ] Audit existing web primitives and add first-class Select, Link and Image capabilities where missing, including accessible labels, binding, keyboard behavior, navigation semantics, alternative text and SSR. Demonstrate without React/JS/TS escape hatches.
+- [ ] Add ergonomic indexed iteration where missing; distinguish positional index from stable keys, define behavior under filtering/reordering, and test compiler, formatter, editor and incremental rendering.
+
+Close items only with regression evidence and updated documentation/examples. Priorities are proposed; no license, package publication or breaking syntax decision is implied.
+
 ## Frame 1.3.0 stable · December 23, 2026
 
 This release promotes the verified RC3 compiler and runtime unchanged. Use [the upgrade instructions](compatibility.md) to rebuild client, server and TypeScript outputs together. No Frame source migration is required.
