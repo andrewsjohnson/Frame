@@ -393,6 +393,7 @@ function Inspector({ s, model, tab, setTab, settings, custom, setCustom, onHisto
     ...(model.async ? ['Storage'] : [])
   ]
   const active = tabs.includes(tab) ? tab : 'State'
+  const display = model.debug.inspectSnapshot(s)
   return (
     <div className="inspector">
       <div className="inspect-head">
@@ -415,10 +416,10 @@ function Inspector({ s, model, tab, setTab, settings, custom, setCustom, onHisto
           />
         )}
         {active === 'Styles' && <StylePanel model={model} {...settings} I={I} />}
-        {active === 'Requests' && <Requests lab={model.lab} />}
+        {active === 'Requests' && <Requests lab={model.lab} mask={model.debug.maskHostValue} />}
         {active === 'State' && (
           <>
-            {Object.entries({ ...s.state, ...s.derived }).map(([name, v]) => (
+            {Object.entries({ ...display.state, ...display.derived }).map(([name, v]) => (
               <div className="reading" key={name}>
                 <span>{name.replace('$', '.')}</span>
                 <span className="vartype">
@@ -431,12 +432,12 @@ function Inspector({ s, model, tab, setTab, settings, custom, setCustom, onHisto
               <div className="reading">
                 <span>sent</span>
                 <span className="vartype">pending</span>
-                <Value v={pending.value} />
+                <Value v={model.debug.maskHostValue(pending.value)} />
               </div>
             )}
           </>
         )}
-        {active === 'Updates' && <Updates ir={model.ir} snapshot={s} />}
+        {active === 'Updates' && <Updates ir={model.ir} snapshot={display} />}
         {active === 'Computations' && (
           <>
             {model.projectStats && (
@@ -483,7 +484,7 @@ function Inspector({ s, model, tab, setTab, settings, custom, setCustom, onHisto
         {active === 'Storage' && (
           <>
             <p>{pending ? 'Write in progress' : 'Last successful write in this browser'}</p>
-            <pre>{JSON.stringify(pending ? pending.value : last, null, 2) ?? 'Empty'}</pre>
+            <pre>{JSON.stringify(model.debug.maskHostValue(pending ? pending.value : last), null, 2) ?? 'Empty'}</pre>
           </>
         )}
       </div>

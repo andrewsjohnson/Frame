@@ -10,6 +10,7 @@ const phases = {
 }
 export default function Writes({ model, onHistory, travel }) {
   const lab = model.writes
+  const mask = model.debug.maskHostValue
   const owner = [...model.debug.session.active.values()].find((x) => x.getSnapshot().name === 'Rename')
   const demo = owner && model.id === 'Rename'
   const waiting = lab.rows.filter((r) => r.finish).length
@@ -50,7 +51,7 @@ export default function Writes({ model, onHistory, travel }) {
           ? 'Viewing a recorded state. This log shows the live catalog.'
           : lab.readOnly
             ? 'New writes will fail the permission check.'
-            : lab.message ||
+            : mask(lab.message) ||
               (lab.hold
                 ? 'Rename twice. Approve the newer write, then reject the older one.'
                 : !lab.rows.length
@@ -74,8 +75,8 @@ export default function Writes({ model, onHistory, travel }) {
         {lab.rows.map((r) => (
           <div key={r.id} className="write-row" data-phase={r.phase}>
             <code>#{r.id}</code>
-            <span className="write-value" title={r.title}>
-              {r.title}
+            <span className="write-value" title={mask(r.title)}>
+              {mask(r.title)}
             </span>
             {r.finish && lab.hold && !lab.running ? (
               <div className="write-buttons">
@@ -87,7 +88,7 @@ export default function Writes({ model, onHistory, travel }) {
                 </button>
               </div>
             ) : (
-              <strong title={r.error}>
+              <strong title={mask(r.error)}>
                 {phases[r.phase]}
                 {r.phase === 'ignored' && r.ok === false ? ' · late failure' : ''}
               </strong>

@@ -114,14 +114,14 @@ const labels = {
   aborted: 'Cancelled',
   ignored: 'Ignored'
 }
-function formatCall(row) {
-  const args = Object.values(row.args).map((x) => {
+function formatCall(row, mask) {
+  const args = Object.values(mask(row.args)).map((x) => {
     const value = JSON.stringify(x)
     return value.length > 46 ? value.slice(0, 45) + '…' : value
   })
   return row.source + '(' + args.join(', ') + ')'
 }
-export function Requests({ lab }) {
+export function Requests({ lab, mask = (value) => value }) {
   return (
     <div className="requests">
       <div className="request-options">
@@ -183,7 +183,7 @@ export function Requests({ lab }) {
               : row.peer && ['joined', 'ready'].includes(row.phase)
                 ? 'Shared #' + row.peer
                 : labels[row.phase]
-          const call = formatCall(row)
+          const call = formatCall(row, mask)
           return (
             <div className="request-entry" key={row.n} data-phase={row.phase}>
               <span className="request-no">#{row.n}</span>

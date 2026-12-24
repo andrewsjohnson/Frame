@@ -56,9 +56,17 @@ try {
   await btn('Accept').click()
   await p.locator('#editor').getByText('After the rain', { exact: true }).waitFor()
   await p.locator('nav a[href="#start"]').click()
-  const step = p.getByRole('slider')
+  // Navigation is hash-driven; wait for route() to finish moving focus
+  // before sending keyboard input to the new chapter.
+  await p.locator('nav a[href="#start"][aria-current="page"]').waitFor()
+  const counter = p.locator('#counter')
+  const step = counter.getByRole('slider', { name: 'Step', exact: true })
+  await step.waitFor()
+  assert.equal(await step.inputValue(), '1')
   await step.press('ArrowRight')
+  await counter.getByRole('button', { name: 'Add 2', exact: true }).waitFor()
   await step.press('ArrowRight')
+  await counter.getByRole('button', { name: 'Add 3', exact: true }).waitFor()
   await btn('Add 3').click()
   await btn('Add 3').click()
   await p.getByText('Doubled = 12', { exact: true }).waitFor()

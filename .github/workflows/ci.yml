@@ -243,9 +243,19 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frame/docs/package-lock.json
+          cache-dependency-path: |
+            frame/docs/package-lock.json
+            frame/playground/package-lock.json
       - run: npm ci
       - run: npm run build
+      - name: Install playground dependencies
+        working-directory: frame/playground
+        run: npm ci
+      - name: Build and pack playground from the tested source
+        working-directory: frame/playground
+        run: |
+          npm run build
+          node pack.mjs
       - name: Locate Chrome
         run: |
           chrome="$(command -v google-chrome || command -v google-chrome-stable)"

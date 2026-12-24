@@ -142,6 +142,7 @@ export const frameLayout = `@layer frameBase, frame;
   .frame-row{flex-direction:row;align-items:center;justify-content:space-between}
   .frame-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .frame-textfield{min-width:0}
+  .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
   .frame-component [data-frame-node]{box-sizing:border-box}
   .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}

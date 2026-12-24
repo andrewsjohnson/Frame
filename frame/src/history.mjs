@@ -1,5 +1,6 @@
 import { equal } from './machine.mjs'
 import { createLivePreview } from './react.mjs'
+import { maskFields, maskValue, sensitiveNames } from './sensitive.mjs'
 
 function changes(before, after) {
   const result = []
@@ -12,8 +13,10 @@ function changes(before, after) {
   for (const k of Object.keys(after)) walk(k, before[k], after[k])
   return result
 }
-function describe(s) {
-  const value = Object.values(s.props).find((v) => typeof v === 'string' || v?.title || v?.name)
+function describe(s, hidden) {
+  const value = Object.values(maskFields(s.props, hidden)).find(
+    (v) => typeof v === 'string' || v?.title || v?.name
+  )
   const hint = typeof value === 'string' ? value : (value?.title ?? value?.name)
   return typeof hint === 'string' ? s.name + ' · ' + hint.slice(0, 32) : s.name
 }
@@ -21,6 +24,52 @@ function describe(s) {
 // A branch stores one tip. Prefix snapshots are shared, including when a
 // user pauses on an older branch and forks again. IDs never depend on position.
 export function createDebugSession(React, ir, options = {}, prior) {
+  // Checkpoints keep real values, because rewinding restores them. Everything
+  // that a tool can display goes through this mask.
+  const hidden = sensitiveNames(ir)
+  const hasSensitive = [...hidden.values()].some((names) => names.size > 0)
+  function covers(component, name) {
+    const names = hidden.get(component)
+    if (!names?.size) return false
+    const path = name.replace('$', '.').split(/[.[]/)
+    return names.has(path[0]) || names.has(path.slice(0, 2).join('$'))
+  }
+  function displayName(component, name) {
+    // Row keys are runtime data too. Do not put a sensitive key in the label.
+    const bracket = name.indexOf('[')
+    return bracket >= 0 && covers(component, name)
+      ? name.slice(0, bracket) + '[••••••]'
+      : name
+  }
+  function mask(component, list) {
+    return list.map((x) =>
+      covers(component, x.name)
+        ? { ...x, name: displayName(component, x.name), before: maskValue(x.before), after: maskValue(x.after) }
+        : x
+    )
+  }
+  function displayMutation(component, mutation) {
+    return mutation.error && hidden.get(component)?.has(mutation.action)
+      ? { ...mutation, error: maskValue(mutation.error) }
+      : mutation
+  }
+  // This projection is for debugging displays only. It deliberately excludes
+  // the live view, callbacks and other runtime internals.
+  function inspectSnapshot({ name, props, state, derived, resources, status, types }) {
+    const names = hidden.get(name)
+    return {
+      name, types,
+      props: maskFields(props, names),
+      state: maskFields(state, names),
+      derived: maskFields(derived, names),
+      resources: maskFields(resources, names),
+      status: Object.fromEntries(Object.entries(status).map(([action, value]) => [
+        action, names?.has(action) && value.error
+          ? { ...value, error: maskValue(value.error) }
+          : value
+      ]))
+    }
+  }
   const mutations = new Map(
     ir.components.map((c) => [
       c.name,
@@ -82,19 +131,22 @@ export function createDebugSession(React, ir, options = {}, prior) {
     const info = {
       id,
       kind: event.kind,
-      ...(event.mutation ? { mutation: event.mutation } : {}),
-      component: describe(after),
-      name: event.name.replace('$', '.'),
+      ...(event.mutation ? { mutation: displayMutation(after.name, event.mutation) } : {}),
+      component: describe(after, hidden.get(after.name)),
+      name: displayName(after.name, event.name.replace('$', '.')),
       at: event.at,
-      changes: event.detail
-        ? [
-            {
-              name: event.detail.name ?? event.name,
-              before: merge ? nodes.get(current).info.changes[0].before : event.detail.before,
-              after: event.detail.after
-            }
-          ]
-        : changes(drag?.initial ?? before.state, after.state)
+      changes: mask(
+        after.name,
+        event.detail
+          ? [
+              {
+                name: event.detail.name ?? event.name,
+                before: merge ? nodes.get(current).info.changes[0].before : event.detail.before,
+                after: event.detail.after
+              }
+            ]
+          : changes(drag?.initial ?? before.state, after.state)
+      )
     }
     recording = true
     nodes.set(id, { parent, info, data: checkpoint(session) })
@@ -173,6 +225,19 @@ export function createDebugSession(React, ir, options = {}, prior) {
     },
     get session() {
       return session
+    },
+    // Current values for display, with password text hidden.
+    inspectSnapshot,
+    // A host log entry does not carry Frame field provenance. In a password
+    // program, mask its display conservatively rather than guessing.
+    maskHostValue(value) {
+      return hasSensitive ? maskValue(value) : value
+    },
+    inspect() {
+      return [...session.active.values()].map((instance) => {
+        const { name, state, derived } = inspectSnapshot(instance.getSnapshot())
+        return { name, state, derived }
+      })
     },
     get history() {
       const rows = steps()

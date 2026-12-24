@@ -7,10 +7,27 @@ import { styleProperties } from './style-check.mjs'
 const groups = ['themes', 'sources', 'records', 'functions', 'components', 'unions', 'models']
 const positions = new Set(['at', 'valueAt', 'methodAt', 'end', 'insert'])
 const std = new Map([
-  ['std/text', ['contains', 'lower', 'trim']],
+  [
+    'std/text',
+    [
+      'contains',
+      'endsWith',
+      'length',
+      'lower',
+      'replace',
+      'split',
+      'startsWith',
+      'toFloat',
+      'toInt',
+      'trim',
+      'upper'
+    ]
+  ],
   [
     'std/collections',
-    ['append', 'count', 'filter', 'map', 'reduce', 'remove', 'reverse', 'rotate', 'sortBy']
+    'all any append at count drop filter find first join last lookup map reduce remove reverse rotate sortBy take'.split(
+      ' '
+    )
   ]
 ])
 const reserved = new Set([
@@ -293,6 +310,11 @@ function link(unit, globalNames) {
   }
   function symbol(name, x, allowed) {
     const def = scope.get(name)
+    // Another file can define a function that shares a newer built-in's name.
+    if (!def && yielding.has(name) && allowed.includes('functions')) {
+      x.builtin = true
+      return name
+    }
     if (!def) hidden(name, x)
     if (def && !allowed.includes(def.kind))
       problem(file, x.at, 'Cannot use ' + name + ' here', 'E0202', point(def))
