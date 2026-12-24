@@ -86,7 +86,7 @@ Cart.frame:8:14  E0202  Unknown name coupon
 | Text the scanner cannot read, such as an unclosed string | The first problem in the file |
 | Imports and exports | Each import that fails, and problems in every file that can be read |
 | Functions, parameters and fields | One problem per function, declaration signature, field and `let` |
-| Actions | One problem per action |
+| Actions | One problem per `let`, condition, assignment and branch step. For a call, one in its arguments and one for a missing or wrong `recover` |
 | Views | One problem per control, including controls inside `if`, `for` and layouts |
 
 Types are checked after every file parses and links. Fixing a syntax error can therefore reveal type errors. Checks that need a valid program, including dependency cycles and server placement, run last.
