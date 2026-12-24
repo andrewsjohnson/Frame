@@ -974,6 +974,8 @@ function validate(ir, probeAt, verifyJS, editor) {
           fail(e, 'A host read requires an action capture or an effect declaration', 'E2101')
         if (!Object.hasOwn(hostOperations, e.name)) fail(e, 'Unknown host operation ' + e.name, 'E2001')
         const def = hostOperations[e.name]
+        if (timeTypes.includes(def.result) && types.has(def.result))
+          fail(e, `${e.name} is not available beside a project's own ${def.result} type`, 'E2001')
         e.effect = def.effect
         // Inputs to a single primitive operation are pure.
         effectZone = false
@@ -1107,7 +1109,8 @@ function validate(ir, probeAt, verifyJS, editor) {
           if (typeof part !== 'string') {
             const t = sub(part)
             const temporal = timeTypes.includes(t) && !types.has(t)
-            if (temporal || !basic.includes(t))
+            // A project's own Date is a record, so it is rejected here as well.
+            if (!basic.includes(t) || timeTypes.includes(t))
               fail(
                 part,
                 'Only scalar values can be interpolated',

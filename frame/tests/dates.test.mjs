@@ -112,3 +112,25 @@ test('generated modules carry the date code only when they use it', async () => 
   const plain = await load('export fn twice(n: Int) -> Int = n * 2')
   assert.equal(plain.twice(2), 4)
 })
+
+test('a program with its own Date or Instant still cannot interpolate it', () => {
+  for (const own of ['record Date { s: String }', 'type Date = Soon | Later']) {
+    const value = own.startsWith('record') ? 'Date("x")' : 'Soon'
+    const source = `${own}\ncomponent A() { let d = ${value} view { Text("{d}") } }`
+    assert.match(code(source), /^E0304/)
+  }
+  assert.match(code('record Instant { n: Int }\n' + wrap('view { Text("{Instant(1)}") }')), /^E0304/)
+})
+
+test('clock.instant is refused beside a program type named Instant', () => {
+  const source = `record Instant { n: Int }
+component A() {
+  state at = Instant(1)
+  action go() {
+    let now = perform clock.instant()
+    edit { at = now }
+  }
+  view { Text("{at.n}") }
+}`
+  assert.match(code(source), /^E2001 clock.instant/)
+})
