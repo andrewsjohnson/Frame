@@ -1,0 +1,81 @@
+type Plan = Someday | ThisYear | Visited
+
+type Order = ByName | ByState
+
+record Park {
+    id: Int
+    name: String
+    region: String
+    code: String
+    sky: String
+    land: String
+    plan: Plan
+}
+
+fn planned(plan: Plan) -> String = match plan {
+    Someday => "Someday"
+    ThisYear => "This year"
+    Visited => "Visited"
+}
+
+fn ordered(order: Order) -> String = match order {
+    ByName => "Name"
+    ByState => "State"
+}
+
+fn place(park: Park, order: Order) -> String = match order {
+    ByName => park.name
+    ByState => "{park.region} {park.name}"
+}
+
+/// A small drawing, kept in the page so the guide works offline.
+fn scene(park: Park) -> String = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 3'%3E%3Cpath fill='%23{park.sky}' d='M0 0h8v3H0z'/%3E%3Cpath fill='%23{park.land}' d='M0 3v-.8L2 1.1l1.4 1.1L5.6.9 8 2.2V3z'/%3E%3C/svg%3E"
+
+style photo: Image {
+    height: 120px
+    radius: 8px
+}
+
+component Guide() {
+    state region: String? = none
+    state order = ByName
+    state parks = [
+        Park(1, "Zion", "Utah", "zion", "f4c98b", "a5492a", ThisYear),
+        Park(2, "Acadia", "Maine", "acad", "9cc4e4", "2f5d50", Someday),
+        Park(3, "Olympic", "Washington", "olym", "c9d6df", "27496d", Someday),
+        Park(4, "Arches", "Utah", "arch", "8fb8de", "c8552b", Visited)
+    ]
+    let shown = parks.filter(p => (region ?? p.region) == p.region).sortBy(p => place(p, order))
+
+    view {
+        Title("{count(shown)} parks")
+        Row {
+            Select(
+                "State",
+                bind region,
+                ["Maine", "Utah", "Washington"],
+                placeholder: "Every state",
+                showLabel: true
+            )
+            Select("Sort by", bind order, [ByName, ByState], text: ordered, showLabel: true)
+        }
+        for park in shown key park.id {
+            Column(gap: 8px) {
+                Image(scene(park), alt: "", style: photo)
+                Row {
+                    Link(
+                        "{park.name}, {park.region}",
+                        to: "https://www.nps.gov/{park.code}/",
+                        newTab: true
+                    )
+                    Select(
+                        "Plan for {park.name}",
+                        bind park.plan,
+                        [Someday, ThisYear, Visited],
+                        text: planned
+                    )
+                }
+            }
+        }
+    }
+}

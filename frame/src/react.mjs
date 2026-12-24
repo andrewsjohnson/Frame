@@ -5,6 +5,7 @@ import { paint } from './trails.mjs'
 import { isFragment, checkHosts, checkReactEntry } from './interop.mjs'
 import { createPaletteTabs } from './palette.mjs'
 import { createTextInput } from './text-input.mjs'
+import { drawImage, drawLink, drawSelect } from './controls.mjs'
 
 // React and storage are provided by the application. No global DOM or disk access on import.
 export function createReactHost(React, ir, defaults = {}) {
@@ -271,6 +272,14 @@ export function createReactHost(React, ir, defaults = {}) {
               onChange: (e) => bind(e.target.checked)
             })
           )
+        case 'Select':
+          return drawSelect(h, p, attrs, key, bind)
+        case 'Link':
+          return drawLink(h, v, { key, ...attrs }, config.Link, (child) =>
+            draw(child, owner, base, design, true)
+          )
+        case 'Image':
+          return drawImage(h, p, { key, ...attrs })
         case 'Palette':
           return h(
             'div',
@@ -328,7 +337,11 @@ export function createReactHost(React, ir, defaults = {}) {
         style: host.style
       },
       root && config.stylesheet !== false
-        ? h('style', { 'data-frame-css': s.name }, emitCSS({ components: (config.program?.current ?? ir).components, design }))
+        ? h(
+            'style',
+            { 'data-frame-css': s.name },
+            emitCSS({ components: (config.program?.current ?? ir).components, design })
+          )
         : null,
       s.view.map((v) => draw(v, instance, path))
     )

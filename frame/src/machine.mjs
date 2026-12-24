@@ -1,6 +1,7 @@
 import { scalarBinary, scalarBuiltins, loadScalarModule } from './scalar.mjs'
 import { collectionPass } from './collections.mjs'
 import { allSteps, normalize, listValue, selectArm } from './values.mjs'
+import { settleControl } from './controls.mjs'
 import { styleAtom, styleScalar, mergeStyles, displayArgument } from './design.mjs'
 import { FrameError } from './parser.mjs'
 import { createMutationManager, dispatchMutation } from './mutations.mjs'
@@ -823,6 +824,11 @@ export function mount(ir, options = {}) {
           return [name, data]
         })
       )
+      if (v.settles) {
+        settleControl(v, args, equal)
+        rendered += args.choices?.length ?? 0
+        if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
+      }
       // Evaluate content where it is written. Its bindings and events keep
       // targeting this instance even when several layouts forward the slot.
       for (const slot of v.slots ?? []) {

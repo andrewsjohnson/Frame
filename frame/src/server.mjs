@@ -1,6 +1,7 @@
 import { mount, normalize, recoverResource } from './machine.mjs'
 import { resourceSnapshot, readRecoverable, resourceFailure } from './resources.mjs'
 import { emitCSS, styleAttributes } from './design.mjs'
+import { drawImage, drawLink } from './controls.mjs'
 
 // One request per page render. A key identifies a typed call, never a user
 // or a session. Neither resolved values nor in-flight work survive the request.
@@ -218,7 +219,7 @@ export function createServerPage(React, graph, Island, options = {}) {
   return function FramePage(inputs = {}) {
     const request = createServerRequest(graph, options)
     const design = server.design
-    function draw(v, loading = false) {
+    function draw(v, loading = false, inline = false) {
       const key = v.kind + ':' + v.id + ':' + (v.key ?? '')
       if (v.component) {
         if (loading) return null
@@ -251,13 +252,17 @@ export function createServerPage(React, graph, Island, options = {}) {
           return h('span', { ...attrs, role: 'alert' }, v.args.text)
         case 'Spinner':
           return h('span', { ...attrs, role: 'status' }, v.args.label ?? 'Loading…')
+        case 'Link':
+          return drawLink(h, v, attrs, options.Link, (node) => draw(node, loading, true))
+        case 'Image':
+          return drawImage(h, v.args, attrs)
         case 'Row':
         case 'Grid':
         case 'Column':
           return h(
-            'div',
+            inline ? 'span' : 'div',
             attrs,
-            v.children.map((node) => draw(node, loading))
+            v.children.map((node) => draw(node, loading, inline))
           )
         default:
           throw Error('Unsupported Frame server view ' + v.kind)

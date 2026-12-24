@@ -109,6 +109,8 @@ test('server views support resources, matches, nested calls and keyed client com
     'Column',
     'ErrorText',
     'Grid',
+    'Image',
+    'Link',
     'Row',
     'Spinner',
     'Text',

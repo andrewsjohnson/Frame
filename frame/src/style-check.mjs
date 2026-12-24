@@ -330,7 +330,7 @@ export function designChecker(ir, widgets) {
         if (a.k === 'when') {
           let cond = a.condition
           if (!Object.hasOwn(conditions, cond)) bad(a, 'Unknown style condition ' + cond, 'E0803')
-          if (cond === 'disabled' && !['Button', 'TextField'].includes(target))
+          if (cond === 'disabled' && !['Button', 'TextField', 'Select'].includes(target))
             bad(a, 'disabled is not a state of ' + target, 'E0803')
           if (cond === 'container.width') {
             cond = 'width ' + a.op + ' ' + a.width.value + 'px'

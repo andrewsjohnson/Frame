@@ -339,11 +339,14 @@ export function completeTests(source, offset, { ir, explicit = false } = {}) {
   else if (/\benter\s+@\s+into\s+$/.test(body)) addLabels('TextField')
   else if (/\benter\s+@\s*$/.test(body))
     add('into', 'keyword', 'TextField label', 'into ' + firstLabel('TextField'))
+  else if (/\bchoose\s+@\s+from\s+$/.test(body)) addLabels('Select')
+  else if (/\bchoose\s+@\s*$/.test(body))
+    add('from', 'keyword', 'Select label', 'from ' + firstLabel('Select'))
   else if (assertion) {
     const [, mode, target = ''] = assertion
     if (!target) {
       for (const name of Object.keys(widgets)) {
-        if (mode && mode !== 'absent' && name !== 'Button') continue
+        if (mode && mode !== 'absent' && !['Button', 'Select'].includes(name)) continue
         const value = labels.has(name) ? firstLabel(name) : ''
         add(
           name,
@@ -390,6 +393,7 @@ export function completeTests(source, offset, { ir, explicit = false } = {}) {
   else {
     add('expect', 'keyword', 'Check the current view or state', 'expect ')
     add('enter', 'keyword', 'Edit a TextField', 'enter "" into ' + firstLabel('TextField'), '""')
+    add('choose', 'keyword', 'Choose from a Select', 'choose "" from ' + firstLabel('Select'), '""')
     add('press', 'keyword', 'Press a Button', 'press ' + firstLabel('Button'), firstLabel('Button'))
     add('advance', 'keyword', 'Move virtual time', 'advance 300ms', '300')
     add('let', 'keyword', 'Capture a pending request', 'let request = take ', 'request')
