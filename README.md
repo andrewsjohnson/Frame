@@ -175,3 +175,23 @@ Open [Relay](http://127.0.0.1:8180/Relay.html) twice. Start a new issue in each 
 - **Measure React updates** with the [browser benchmarks](benchmarks/react/README.md). Compare generated code and handwritten TSX on the same interactions, including a quote calculator with multiple dependent values.
 - **Upgrade to 1.3.0** using the [1.x compatibility contract](frame/docs/compatibility.md). Rebuild earlier 1.x projects to use the new renderer. Keep the compiler, generated modules, declarations and runtimes together.
 - **Review release coverage** in the [verification record](frame/docs/roadmap.md). [Manual device checks](frame/docs/device.md) remain for Safari on Apple hardware, VoiceOver, high zoom and native input. Tidepress can pause during PNG encoding if the browser blocks workers.
+
+## Refresh the portable demos
+
+Use Node 22 or 24 from the repository root. Rebuild with the committed lockfiles,
+then commit any changed HTML alongside the source changes.
+
+```sh
+(cd frame/playground && npm ci && npm run build && node pack.mjs --studio)
+(cd frame/docs && npm ci && npm audit --audit-level=high && npm run build)
+(cd Relay && npm ci && npm run build)
+(cd frame/examples/tidepress && npm ci && npm run offline)
+```
+
+CI rebuilds and compares the five checked-in outputs byte-for-byte:
+`frame/demo/Playground.html`, `frame/demo/Tidepress-Playground.html`,
+`frame/demo/Handbook.html`, `Relay/Relay.html` and
+`frame/demo/Tidepress.html`. It also runs the handbook/playground, Relay and
+Tidepress browser checks. To check repeatability locally, run the same commands
+again and verify that the regenerated files have identical SHA-256 digests.
+The optional 1,000-issue Relay demo is generated for browser testing, not tracked.

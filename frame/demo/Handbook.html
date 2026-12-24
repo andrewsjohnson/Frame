@@ -1133,6 +1133,11 @@ component Example(start: Int = 2) {
 <td>Signed 32-bit arithmetic. Overflow wraps. Integer division truncates toward zero.</td>
 </tr>
 <tr>
+<td><code>Float</code></td>
+<td><code>9.99</code></td>
+<td>A finite 64-bit decimal number. Supports <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code> and comparisons. A result that is not finite is a runtime error.</td>
+</tr>
+<tr>
 <td><code>Bool</code></td>
 <td><code>true</code></td>
 <td>Explicit logical values.</td>
@@ -1140,7 +1145,7 @@ component Example(start: Int = 2) {
 <tr>
 <td><code>String</code></td>
 <td><code>&quot;Score {score}&quot;</code></td>
-<td>Double quoted, with interpolation of scalar expressions.</td>
+<td>Double quoted, with interpolation of scalar expressions. An interpolation can contain quoted text. Write <code>\{</code> and <code>\}</code> for literal braces.</td>
 </tr>
 <tr>
 <td><code>Color</code></td>
@@ -1161,6 +1166,11 @@ component Example(start: Int = 2) {
 <td><code>List&lt;Int&gt;</code></td>
 <td><code>[1, 2, 3]</code></td>
 <td>An immutable, ordered collection.</td>
+</tr>
+<tr>
+<td><code>Int?</code></td>
+<td><code>none</code></td>
+<td>An optional value, either present or <code>none</code>. Any data type can be optional.</td>
 </tr>
 <tr>
 <td><code>Focus&lt;String&gt;</code></td>
@@ -1204,7 +1214,148 @@ component Example(start: Int = 2) {
 </tr>
 </tbody>
 </table></div>
-<p>Use ordinary arithmetic, comparisons, <code>==</code>, <code>!=</code>, <code>!</code>, short-circuit <code>&amp;&amp;</code> and <code>||</code>, and parentheses. String addition concatenates. <code>1..10</code> is a closed slider range. A literal like <code>12px</code> has a different type from <code>12</code>. Functions have explicit input and result types, one expression in a block or after <code>=</code>, and no recursion. Pure built-ins include <code>min</code>, <code>max</code>, <code>clamp</code> and <code>trace</code>. Positional arguments precede named arguments.</p>
+<p>Use ordinary arithmetic, comparisons, <code>==</code>, <code>!=</code>, <code>!</code>, short-circuit <code>&amp;&amp;</code> and <code>||</code>, and parentheses. String addition concatenates. <code>1..10</code> is a closed slider range. A literal like <code>12px</code> has a different type from <code>12</code>. Functions have explicit input and result types, one expression in a block or after <code>=</code>, and no recursion. Pure built-ins include <code>min</code>, <code>max</code>, <code>clamp</code> and <code>trace</code>. The first three accept either <code>Int</code> or <code>Float</code> values. <code>Int</code> and <code>Float</code> do not mix. Convert with <code>float(n)</code>, or with <code>round(x)</code>, <code>floor(x)</code> and <code>ceil(x)</code>, which fail if the result does not fit an <code>Int</code>. A whole literal such as <code>2</code> adapts where a <code>Float</code> is expected. <code>fixed(x, 2)</code> formats a <code>Float</code> with a set number of decimal places, for example for prices. Binary floating point is inexact, so <code>0.1 + 0.2 == 0.3</code> is false. Keep exact money in <code>Int</code> cents. A project function named <code>float</code>, <code>round</code>, <code>floor</code>, <code>ceil</code> or <code>fixed</code> takes precedence over the built-in. Positional arguments precede named arguments.</p>
+<h3 id="language--text-and-list-functions">Text and list functions</h3>
+<p>Call these as functions or in a chain, as in <code>name.trim().length()</code>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Text</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>length</code>, <code>upper</code>, <code>lower</code>, <code>trim</code></td>
+<td>The length in UTF-16 units, or the changed text.</td>
+</tr>
+<tr>
+<td><code>contains(part)</code>, <code>startsWith(part)</code>, <code>endsWith(part)</code></td>
+<td>A Bool.</td>
+</tr>
+<tr>
+<td><code>replace(part, other)</code></td>
+<td>Every occurrence replaced.</td>
+</tr>
+<tr>
+<td><code>split(separator)</code>, <code>join(items, separator)</code></td>
+<td>A list of text, or one text.</td>
+</tr>
+<tr>
+<td><code>toInt</code>, <code>toFloat</code></td>
+<td>An optional number, <code>none</code> if the text is not one.</td>
+</tr>
+</tbody>
+</table></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>List</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>first</code>, <code>last</code>, <code>at(index)</code>, <code>find(item =&gt; ...)</code></td>
+<td>An optional item. Indexes start at 0.</td>
+</tr>
+<tr>
+<td><code>any(item =&gt; ...)</code>, <code>all(item =&gt; ...)</code></td>
+<td>A Bool. <code>all</code> is true for an empty list.</td>
+</tr>
+<tr>
+<td><code>take(count)</code>, <code>drop(count)</code></td>
+<td>The start of the list, or the rest.</td>
+</tr>
+<tr>
+<td><code>lookup(item =&gt; item.id, id)</code></td>
+<td>The first item with this key, or <code>none</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use <code>lookup</code> to join two lists. Frame indexes the list once, so it stays fast where a <code>filter</code> or <code>find</code> inside another list function would compare every pair. The key must be an Int or String and can read only its item. Write the key function at the call, as here. A key function passed in as a parameter also works, but compares each item in turn.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Order {
+    id: Int,
+    product: Int
+}
+
+record Product {
+    id: Int,
+    name: String
+}
+
+component Orders(orders: List&lt;Order&gt;, products: List&lt;Product&gt;) {
+    view {
+        for order in orders key order.id {
+            Text(if let product = products.lookup(p =&gt; p.id, order.product) {
+                product.name
+            } else {
+                &quot;Unknown product&quot;
+            })
+        }
+    }
+}</code></pre></div><p>Each update can evaluate up to 200,000 expressions. Beyond that, Frame stops with <code>Work limit reached</code>. Nested list functions are the usual cause.</p>
+<p>To change some fields of a record, copy it with <code>with</code>, as in <code>task.with(done: true)</code>. It works well inside <code>map</code>.</p>
+<p>A project function with the same name takes precedence. The names <code>contains</code>, <code>lower</code> and <code>trim</code> are reserved.</p>
+<p>An <code>if</code> in expression position chooses a value. The condition is a <code>Bool</code>, both branches have one type, and <code>else</code> is required. Chain conditions with <code>else if</code>. Only the chosen branch runs.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Seats(limit: Int = 3) {
+    state count = 1
+    state open = false
+    let label = if open { &quot;Close&quot; } else { &quot;Open&quot; }
+    let price = if count &gt; 10 { 7.5 } else if count &gt; 2 { 9.0 } else { 12.0 }
+
+    action toggle() {
+        edit {
+            open = !open
+        }
+    }
+
+    view {
+        Button(label, onPress: toggle)
+        Text(&quot;{count} of {limit} at {fixed(price, 2)}&quot;)
+    }
+}</code></pre></div><p>An <code>if</code> value also works in edits, lambdas, arguments, style properties and interpolation.</p>
+<h3 id="language--values-that-can-be-missing">Values that can be missing</h3>
+<p>Add <code>?</code> to a type when a value can be missing, such as a nullable database column. Use <code>??</code> for a fallback or <code>if let</code> to work with the value when it is present. The compiler rejects other uses of an optional value until you handle the missing case.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Note {
+    id: Int,
+    title: String?
+}
+
+component Preview(note: Note?) {
+    state picked: Int? = none
+
+    action pick() {
+        if let current = note {
+            edit {
+                picked = current.id
+            }
+        }
+    }
+
+    view {
+        if let current = note {
+            Title(current.title ?? &quot;Untitled&quot;)
+        } else {
+            Text(&quot;Choose a note&quot;)
+        }
+        Text(if let id = picked { &quot;Picked {id}&quot; } else { &quot;Nothing picked&quot; })
+        Button(&quot;Pick&quot;, onPress: pick, enabled: note != none)
+    }
+}</code></pre></div><p>In JavaScript a missing value is <code>null</code>. The host can also leave out an optional component input or record field. Frame ignores record fields that the program does not declare and still checks every declared one.</p>
+<p>Use <code>match</code> for a variant type or for text. A text match compares quoted cases in order and needs <code>else</code>, because any other String can arrive.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Status(phase: String = &quot;open&quot;, owner: String = &quot;&quot;) {
+    view {
+        Title(
+            match phase {
+                &quot;open&quot; =&gt; &quot;In progress&quot;
+                &quot;done&quot; =&gt; &quot;Finished&quot;
+                else =&gt; &quot;Unknown&quot;
+            }
+        )
+        Text(&quot;Owner: {if owner == &quot;&quot; { &quot;nobody&quot; } else { owner }}&quot;)
+    }
+}</code></pre></div><p>An interpolation can also start with a quote, as in <code>&quot;{&quot;Hi &quot; + name}&quot;</code>. Strings joined around a brace, such as <code>&quot;{&quot; + name + &quot;}&quot;</code>, remain separate. Write <code>\{</code> when a literal brace could be read either way.</p>
 <h2 id="language--lists-and-pattern-matching">Lists and pattern matching</h2>
 <div class="block"><div class="codebar"><span>text</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>type Focus&lt;T&gt; = Browsing | Picked(T)
 fn flip&lt;T&gt;(xs: List&lt;T&gt;) -&gt; List&lt;T&gt; = reverse(xs)
@@ -1346,6 +1497,22 @@ component Notebook() {
 <td><code>required: Bool</code></td>
 <td>A blank or whitespace-only value cannot submit. In deferred mode it also cancels the edit.</td>
 </tr>
+<tr>
+<td><code>kind: String</code></td>
+<td><code>&quot;text&quot;</code>, <code>&quot;email&quot;</code>, <code>&quot;password&quot;</code>, <code>&quot;search&quot;</code>, <code>&quot;tel&quot;</code> or <code>&quot;url&quot;</code>. Phones show a matching keyboard. The bound value is always a String. The development state inspector and history mask password fields and statically tracked derived values, including results and error messages of calls receiving them. This is best-effort display redaction, not a security boundary; runtime state, host adapters, logs and application-rendered text can still contain the real values.</td>
+</tr>
+<tr>
+<td><code>autofill: String</code></td>
+<td>An HTML autocomplete value, such as <code>&quot;name&quot;</code> or <code>&quot;new-password&quot;</code>. Email, password, tel and url kinds have a default. Other fields turn autofill off.</td>
+</tr>
+<tr>
+<td><code>lines: Int</code></td>
+<td>Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits.</td>
+</tr>
+<tr>
+<td><code>showLabel: Bool</code></td>
+<td>Show the label above the field. It stays visible while people type. Defaults to false.</td>
+</tr>
 </tbody>
 </table></div>
 <p>Live input writes reach the state owner on each keystroke. The debugger groups a continuous typing session into a single undo step. An uncommitted deferred draft is local to the control and can be lost when the control remounts.</p>
@@ -1365,6 +1532,41 @@ component Game() {
     }
 }</code></pre></div><p>Each <code>own</code> gives the component an independent set of state, derived values and actions. A model has no view. Its inputs can come from the component's parameters or constant expressions. A model cannot own another model in this release.</p>
 <p>Use <code>Action</code> for parameterless callbacks and <code>Action&lt;T&gt;</code> to accept a value from a control. Pass a handler by name, as in <code>onChange: choose</code>. For a typed action, <code>onPress: choose(item.id)</code> captures the argument when the view is built. Pressing the button runs the action against the current component. A host may also call <code>dispatch('choose', 3)</code>.</p>
+<p>An action can branch with <code>if</code>, <code>else if</code> and <code>else</code>, and stop early with <code>return</code>. <code>if let</code> names an optional value inside the first branch.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Seats(limit: Int = 3) {
+    state count = 1
+    state picked: Int? = 2
+
+    action add(extra: Int) {
+        if extra == 0 {
+            return
+        }
+        if count + extra &gt; limit {
+            edit {
+                count = limit
+            }
+        } else {
+            edit {
+                count += extra
+            }
+        }
+    }
+
+    action clear() {
+        if let seat = picked {
+            edit {
+                count -= seat
+                picked = none
+            }
+        }
+    }
+
+    view {
+        Text(&quot;{count} of {limit}&quot;)
+        Button(&quot;Add 1&quot;, onPress: add(1))
+        Button(&quot;Clear&quot;, onPress: clear)
+    }
+}</code></pre></div><p>Conditions use the values from the start of the action, like <code>let</code>, so an earlier <code>edit</code> in the same action does not change them. A name defined inside a branch is available only there. An early return makes <code>dispatch</code> resolve to <code>false</code>.</p>
 <p>Frame infers a set of effects for each action. An optional annotation gives the allowed effects. <code>edit</code> needs <code>State</code>. The operation <code>try await store.write(data)</code> needs <code>Storage</code>, <code>Async</code> and <code>Fail</code>. An action that also edits state can declare <code>!{Storage, Async, Fail, State}</code>. Omitting a required effect gives E0413. This is a fixed set of checked effects. User-defined effects and handlers are future work.</p>
 <p><a href="#effects">JavaScript effects</a> are checked at import and use sites. A JavaScript signature alone gives no purity guarantee. Call an unknown import with <code>try await</code> in a <code>single action</code> with explicit <code>Foreign</code>. Imported effects contribute to the action set alongside <code>Async</code> and <code>Fail</code>. The verified subset and explicit purity assumptions are available in ordinary expressions.</p>
 <p><a href="#capabilities">Time and randomness</a> are available as synchronous <code>let</code> captures using <code>perform</code>. A clock read needs <code>Time</code> and an integer draw needs <code>Random</code>. These operations are confined to actions.</p>
@@ -1494,7 +1696,7 @@ component Lookup() {
 </tr>
 <tr>
 <td><code>if visible { Detail() } else { Text(&quot;Hidden&quot;) }</code></td>
-<td>Conditionally mount a subtree.</td>
+<td>Conditionally mount a subtree. Use <code>else if</code> for further conditions.</td>
 </tr>
 <tr>
 <td><code>for item in items key item.id { ... }</code></td>
@@ -2463,6 +2665,7 @@ server component Page(initial: String = &quot;Tidal glass&quot;) {
     view { Rename(initial) }
 }</code></pre></div><p>The bodyless declaration is a public contract. Call it directly in a client action. Arguments may be named or positional. The optional <code>invalidates</code> list names one or more ordinary read sources separated by commas. The host supplies the implementation separately.</p>
 <ol>
+<li>Optionally check a condition first. <code>if name == &quot;&quot; { return }</code> skips the write without changing the pending status. A write can also sit inside a final <code>if</code> with no <code>else</code>.</li>
 <li>Capture inputs with any number of leading <code>let</code> statements. Frame evaluates the call arguments and proposed changes against the values at invocation.</li>
 <li>Optionally make provisional changes in <code>optimistic</code>. A write without this block can wait to show a result.</li>
 <li>Send one <code>try await</code> call. Use <code>let accepted = try await ...</code> to name the validated result or omit the binding to discard it.</li>
@@ -2471,6 +2674,7 @@ server component Page(initial: String = &quot;Tidal glass&quot;) {
 <p>Each block may assign each <strong>whole local state field</strong> once with <code>=</code>. Replace a record as a unit. Compound assignments, nested paths, derived names, bindings and multiple writes in one action are outside this first version. The compiler infers <code>Server</code>, <code>Async</code> and <code>Fail</code>, plus <code>State</code> for either state block. An ordinary <code>action</code> permits overlapping writes. Use <code>single action</code> to ignore a second invocation while one is in progress. The older <code>store.write</code> adapter still requires <code>single</code>.</p>
 <h2 id="actions--how-replies-are-ordered">How replies are ordered</h2>
 <p>For each field, Frame keeps a confirmed value and the outstanding writes in invocation order. It displays the newest outstanding proposal above that value. Confirmation advances the base and retires earlier writes for that field. Failure removes only its own proposal. A direct local edit that changes a value supersedes the pending writes for that field. An edit touching two fields can therefore still settle one of them after the user changes the other.</p>
+<p>A proposal that reads its own field, such as <code>labels = put(labels, id, title)</code>, is rebuilt when an overlapping write on that field settles. If an older rename is refused, Frame removes only that rename and applies the newer proposal to the confirmed list again. If the newer rename is confirmed first, it stays in place above the older one until the older reply arrives, so two renames of the same row always end with the newest title. A final <code>edit</code> that adjusts its own proposal, such as <code>labels = put(labels, id, saved)</code>, follows the same rule. A proposal that assigns a whole new value, or one computed in a leading <code>let</code>, keeps the ordering above. See <a href="#source-tests-fixtures-labels-frame">Labels.frame</a> and <a href="#source-tests-labels-test-frame">its tests</a>.</p>
 <p><code>save.pending</code> stays true while any invocation of <code>save</code> is outstanding. <code>save.error</code> holds a public failure message for the newest invocation, cleared on the next start. A fully superseded failure goes to History without a stale error on the form. <code>dispatch</code> resolves to a boolean reporting whether the write succeeded. A successful older reply may have no remaining visible changes.</p>
 <p><strong>This ordering is local to the mounted component.</strong> A real database needs its own policy for simultaneous writes, such as checking an expected revision in the update. A client request number is local to a session. It cannot arbitrate edits from different users. Cancellation stops local work and signals the transport. It cannot undo a write that reached storage.</p>
 <h2 id="actions--connect-the-host">Connect the host</h2>
@@ -4001,6 +4205,10 @@ TIDEPRESS_BROWSER=webkit npm run test:hosts</code></pre></div><p>The browser sui
 </table></div>
 <p>Patch releases keep valid source and documented host contracts compatible. Minor releases may add syntax, optional fields and diagnostics. Announce deprecations in release notes, provide a replacement and keep the old form until a major release. Fixes for incorrectly accepted programs may produce new diagnostics. Document those fixes with a minimal migration example.</p>
 <p>Keep the compiler, generated modules, TypeScript declarations, server manifest and client runtime on the same version. Rebuild all of them for each deployment. Generated JavaScript, CSS hashes, IR numbering, internal symbol names, serialized caches and diagnostic wording are implementation details. Do not exchange saved IR or debugger checkpoints between releases. Source and application-owned data are the durable inputs.</p>
+<h2 id="compatibility--quotes-inside-interpolation">Quotes inside interpolation</h2>
+<p>A string can now contain quoted text inside an interpolation, as in <code>&quot;{if open { &quot;Close&quot; } else { &quot;Open&quot; }}&quot;</code>. Strings joined around a brace, such as <code>&quot;{&quot; + name + &quot;}&quot;</code> or <code>&quot;{x == &quot; + name + &quot;}&quot;</code>, keep their meaning. One rare form changes. If a string opens a brace and stops partway through an expression, and only punctuation separates it from the string that closes the brace, the two now read as one. <code>[&quot;{x ==&quot;, &quot;}&quot;]</code> is an example. Write the literal brace as <code>\{</code> to keep them separate.</p>
+<h2 id="compatibility--unknown-record-fields">Unknown record fields</h2>
+<p>Records from a host can now contain fields that the program does not declare. Frame drops them and checks the declared fields as before. Earlier versions rejected the whole record. The top-level input of a server action still has to match its declaration exactly.</p>
 <h2 id="compatibility--upgrading-to-1-3-0">Upgrading to 1.3.0</h2>
 <p>Frame 1.3 includes incremental collections, fixed-row updates and an optional profiling observer. Existing applications can keep their Frame source. The default renderer, language and public host contracts match 1.3 RC3. <a href="#direct">Direct React builds</a> remain experimental and require explicit opt-in. Use the default build for source maps and expression profiling.</p>
 <p>Existing Frame source remains valid. Replace the SDK, confirm that <code>node frame/bin/frame.mjs --version</code> prints <code>1.3.0</code>, regenerate React modules, declarations and server artifacts together, and rerun tests. In a Vite project using an earlier SDK, copy the new tarball into <code>vendor/frame-language-1.3.0.tgz</code> and run <code>npm install -D ./vendor/frame-language-1.3.0.tgz</code>. Keep the updated lockfile with the package. Use <code>npx frame check</code> and update the local VS Code extension.</p>
@@ -4078,6 +4286,40 @@ node tools/release-check.mjs ../Frame-0.7.0/frame
 node tools/verify-rc.mjs
 node --test tests/compatibilityRC2.test.mjs</code></pre></div><p>The second command requires an extracted 0.7.0 SDK. It reads the original ten application sources without importing old runtime code. It emits React and HTML and mounts the programs, then exercises Counter and Styles actions. The third command also checks the original Rename adapter pattern, including rejection and rollback. These checks cover representative migrations. Test the application's own host contracts and data too.</p>
 <a class="next" href="#roadmap">Next &nbsp; · &nbsp; Release record <span>→</span></a></article><article id="roadmap" hidden><p class="eyebrow">Projects &amp; release &nbsp;/&nbsp; Release record</p><h1>Frame release record</h1>
+<h2 id="roadmap--planned-work-toward-2-0">Planned work toward 2.0</h2>
+<p>The <a href="https://github.com/andrewsjohnson/Frame/issues">GitHub issue backlog</a> is the source of truth for actionable work, priority, dependencies, claims and verification. Follow <a href="#source-agents-md">the agent workflow</a>. This roadmap records strategic direction and release history; the historical checklists below are snapshots, not live task status.</p>
+<p>Continue these tracks in parallel where dependencies allow. Preserve the 1.x compatibility contract and use a major release only where incompatible changes are necessary.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Track</th>
+<th>Goals and linked work</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Release engineering</td>
+<td><a href="https://github.com/andrewsjohnson/Frame/issues/4">CI #4</a>, <a href="https://github.com/andrewsjohnson/Frame/issues/5">license decision #5</a>, <a href="https://github.com/andrewsjohnson/Frame/issues/6">stacked PR integration #6</a>, <a href="https://github.com/andrewsjohnson/Frame/issues/7">demo reproducibility #7</a>, <a href="https://github.com/andrewsjohnson/Frame/issues/8">distribution #8</a></td>
+</tr>
+<tr>
+<td>Real-world validation</td>
+<td><a href="https://github.com/andrewsjohnson/Frame/issues/9">Physical Safari and accessibility #9</a></td>
+</tr>
+<tr>
+<td>Language correctness</td>
+<td><a href="https://github.com/andrewsjohnson/Frame/issues/10">Diagnostics #10</a>, <a href="https://github.com/andrewsjohnson/Frame/issues/11">conditional server calls #11</a>, <a href="https://github.com/andrewsjohnson/Frame/issues/15">indexed iteration #15</a></td>
+</tr>
+<tr>
+<td>Standard library and UI</td>
+<td><a href="https://github.com/andrewsjohnson/Frame/issues/12">Date/time #12</a>, <a href="https://github.com/andrewsjohnson/Frame/issues/13">Unicode collation #13</a>, <a href="https://github.com/andrewsjohnson/Frame/issues/14">Select/Link/Image #14</a>, <a href="https://github.com/andrewsjohnson/Frame/issues/18">sensitive input handling #18</a></td>
+</tr>
+<tr>
+<td>Performance</td>
+<td><a href="https://github.com/andrewsjohnson/Frame/issues/16">Direct compilation #16</a>, <a href="https://github.com/andrewsjohnson/Frame/issues/17">Relay/hydration and memory #17</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>External adoption gates include verified CI, reproducible demos, clean installation, licensing and device validation. The reported language gaps need reproductions; they are not all verified defects. Do not change visibility or publish packages without an owner decision. Automatic server placement, a native graphical renderer and full compiler self-hosting remain separate future directions.</p>
 <h2 id="roadmap--frame-1-3-0-stable-december-23-2026">Frame 1.3.0 stable · December 23, 2026</h2>
 <p>This release promotes the verified RC3 compiler and runtime unchanged. Use <a href="#compatibility">the upgrade instructions</a> to rebuild client, server and TypeScript outputs together. No Frame source migration is required.</p>
 <ul>
@@ -4500,7 +4742,7 @@ function update(source) {
 <p><code>complete(source, offset, { ir, explicit })</code> returns a replacement interval <code>[from, to)</code>, a prefix, a signature and active parameter when available, and ranked items. Offsets count UTF-16 code units. An item's <code>text</code> replaces the interval. Add <code>from</code> to each element of <code>select</code> to get the subsequent selection. The optional <code>ir</code> is the last valid typed program for this document. The editor recovers context from the current text as well as this tree. The scope scan is a best effort on incomplete code. Generated placeholders can still need names from your application.</p>
 <p><code>diagnostics(source, { ir })</code> returns a list of compiler problems with <code>at</code>, <code>end</code>, one-based line and column, code, message, hint and an optional fix. The checker stops at the first error. When it finds one clear spelling candidate, the editor can recheck a temporary copy and map further issues back to the original offsets. It reports at most five issues per pass and stops when a repair would be ambiguous. Fixes are applied individually in the UI. Use the compiler as the final check.</p>
 <h2 id="implementation--debug-sessions">Debug sessions</h2>
-<p><code>createDebugSession(React, ir, options, prior)</code> wraps a live preview. Access the current host through <code>debug.session</code> and use <code>debug.history</code> to read the selected branch, steps, position and busy flag. Pass <code>onHistory</code> to refresh your UI. Call <code>debug.seek(step.id, branch.id)</code> to stage and switch to a checkpoint, then render the replacement host. When the build changes or closes, call <code>debug.dispose()</code>.</p>
+<p><code>createDebugSession(React, ir, options, prior)</code> wraps a live preview. Access the current host through <code>debug.session</code> and use <code>debug.history</code> to read the selected branch, steps, position and busy flag. Pass <code>onHistory</code> to refresh your UI. Call <code>debug.seek(step.id, branch.id)</code> to stage and switch to a checkpoint, then render the replacement host. Use <code>debug.inspect()</code> to display current values. For an individual snapshot, use <code>debug.inspectSnapshot(snapshot)</code> to get display-only state, props, derived values, status and resources. These projections and <code>debug.history</code> mask password fields and values tracked through expressions and async calls, including public errors. Use <code>debug.maskHostValue(value)</code> for a display that cannot link a host value to its Frame field; it masks the value conservatively if the program has password fields. Masking is conservative, name-based, and not a security boundary; arbitrary host adapters, logs, application-rendered text and <code>debug.session</code> can still contain real values. When the build changes or closes, call <code>debug.dispose()</code>.</p>
 <div class="block"><div class="codebar"><span>js</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { readFileSync } from 'node:fs'
 import { compile, createDebugSession } from './src/index.mjs'
 
@@ -6342,6 +6584,125 @@ client component Rename(initial: String) {
 
 server component Page(initial: String = &quot;Tidal glass&quot;) {
     view { Rename(initial) }
+}</code></pre></div></article><article id="source-tests-fixtures-labels-frame" hidden><p class="eyebrow">Archive file</p><h1>tests/fixtures/Labels.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>type Refusal = Denied
+
+record Label {
+    id: Int,
+    title: String
+}
+
+fn put(xs: List&lt;Label&gt;, id: Int, to: String) -&gt; List&lt;Label&gt; = xs.filter(l =&gt; l.id != id)
+    .append(Label(id, to))
+
+server action labels.rename(id: Int, title: String) -&gt; String throws Refusal
+
+/// Two renames can be open at once. Each one edits the same list.
+client component Labels() {
+    state labels = [Label(1, &quot;one&quot;), Label(2, &quot;two&quot;)]
+
+    action rename(id: Int, to: String) {
+        optimistic {
+            labels = put(labels, id, to)
+        }
+        try await labels.rename(id, to) recover {
+            Denied =&gt; fail &quot;Label {id} is locked.&quot;
+        }
+    }
+
+    view {
+        Button(&quot;First&quot;, onPress: rename(1, &quot;ONE&quot;))
+        Button(&quot;First again&quot;, onPress: rename(1, &quot;UNO&quot;))
+        Button(&quot;Second&quot;, onPress: rename(2, &quot;TWO&quot;))
+        for label in labels key label.id {
+            Text(&quot;{label.id}:{label.title}&quot;)
+        }
+        if let message = rename.error {
+            ErrorText(message)
+        }
+    }
+}</code></pre></div></article><article id="source-tests-labels-test-frame" hidden><p class="eyebrow">Archive file</p><h1>tests/Labels.test.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import &quot;./fixtures/Labels.frame&quot;
+
+test &quot;A rejected rename leaves a newer rename of another row alone&quot; {
+    mount Labels()
+    press &quot;First&quot;
+    let first = take labels.rename(1, &quot;ONE&quot;)
+    press &quot;Second&quot;
+    let second = take labels.rename(2, &quot;TWO&quot;)
+    expect Text(&quot;1:ONE&quot;)
+    expect Text(&quot;2:TWO&quot;)
+    reject first with Denied
+    expect Text(&quot;1:one&quot;)
+    expect Text(&quot;2:TWO&quot;)
+    resolve second with &quot;TWO&quot;
+    expect Text(&quot;1:one&quot;)
+    expect Text(&quot;2:TWO&quot;)
+    expect rename.pending == false
+}
+
+test &quot;A late refusal still rolls back after the newer rename is confirmed&quot; {
+    mount Labels()
+    press &quot;First&quot;
+    let first = take labels.rename(1, &quot;ONE&quot;)
+    press &quot;Second&quot;
+    let second = take labels.rename(2, &quot;TWO&quot;)
+    resolve second with &quot;TWO&quot;
+    expect Text(&quot;1:ONE&quot;)
+    expect Text(&quot;2:TWO&quot;)
+    reject first with Denied
+    expect Text(&quot;1:one&quot;)
+    expect Text(&quot;2:TWO&quot;)
+}
+
+test &quot;Replies in order keep both renames&quot; {
+    mount Labels()
+    press &quot;First&quot;
+    let first = take labels.rename(1, &quot;ONE&quot;)
+    press &quot;Second&quot;
+    let second = take labels.rename(2, &quot;TWO&quot;)
+    resolve first with &quot;ONE&quot;
+    reject second with Denied
+    expect Text(&quot;1:ONE&quot;)
+    expect Text(&quot;2:two&quot;)
+    expect rename.error == &quot;Label 2 is locked.&quot;
+}
+
+test &quot;Both refusals restore the original list&quot; {
+    mount Labels()
+    press &quot;First&quot;
+    let first = take labels.rename(1, &quot;ONE&quot;)
+    press &quot;Second&quot;
+    let second = take labels.rename(2, &quot;TWO&quot;)
+    reject second with Denied
+    expect Text(&quot;1:ONE&quot;)
+    expect Text(&quot;2:two&quot;)
+    reject first with Denied
+    expect Text(&quot;1:one&quot;)
+    expect Text(&quot;2:two&quot;)
+}
+
+test &quot;Two renames of one row keep the newest title when it is confirmed first&quot; {
+    mount Labels()
+    press &quot;First&quot;
+    let first = take labels.rename(1, &quot;ONE&quot;)
+    press &quot;First again&quot;
+    let second = take labels.rename(1, &quot;UNO&quot;)
+    expect Text(&quot;1:UNO&quot;)
+    resolve second with &quot;UNO&quot;
+    expect Text(&quot;1:UNO&quot;)
+    resolve first with &quot;ONE&quot;
+    expect Text(&quot;1:UNO&quot;)
+}
+
+test &quot;Two renames of one row keep the newest title when replies are in order&quot; {
+    mount Labels()
+    press &quot;First&quot;
+    let first = take labels.rename(1, &quot;ONE&quot;)
+    press &quot;First again&quot;
+    let second = take labels.rename(1, &quot;UNO&quot;)
+    resolve first with &quot;ONE&quot;
+    expect Text(&quot;1:UNO&quot;)
+    resolve second with &quot;UNO&quot;
+    expect Text(&quot;1:UNO&quot;)
 }</code></pre></div></article><article id="source-examples-actions-app-editor-tsx" hidden><p class="eyebrow">Archive file</p><h1>examples/actions/app/Editor.tsx</h1><div class="block"><div class="codebar"><span>tsx</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>'use client'
 
 import { configure } from './frame/Frame.client.mjs'
@@ -9020,7 +9381,32 @@ test('undefined selects defaults on mount and update, with matching exact option
     ts.getPreEmitDiagnostics(program).map((d) =&gt; ts.flattenDiagnosticMessageText(d.messageText, '\n')),
     []
   )
-})</code></pre></div></article><article id="source-examples-checkout-frame" hidden><p class="eyebrow">Archive file</p><h1>examples/Checkout.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Breakdown(seats: Int, subtotal: Int, tax: Int) {
+})</code></pre></div></article><article id="source-agents-md" hidden><p class="eyebrow">Archive file</p><h1>AGENTS.md</h1><div class="block"><div class="codebar"><span>md</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code># Frame development workflow
+
+Frame is a typed UI language targeting React. Read [README](README.md), [release record and roadmap](frame/docs/roadmap.md), [compatibility](frame/docs/compatibility.md), and the closest scoped AGENTS.md (notably [frame/AGENTS.md](frame/AGENTS.md)) before changing code. Scoped instructions remain authoritative for that area.
+
+## Sources of truth
+
+- [GitHub Issues](https://github.com/andrewsjohnson/Frame/issues) is the actionable backlog. The roadmap holds direction and release history, not a second task-status list.
+- An issue records objective, scope, acceptance criteria, priority (P0–P3), area, dependencies and status. Use issue numbers in branches, commits and PRs.
+- P0 is release-blocking/correctness; P1 is important; P2 is improvement; P3 is exploration. Verify actual state before starting: descriptions of proposed gaps are not proof.
+- Do not change licensing, publish packages, change repository visibility, or introduce an incompatible public contract without owner approval.
+
+## Pick up and coordinate work
+
+1. Fetch current main, inspect open issues, PRs, comments and relevant code. Respect dependencies and existing stacked PRs. Search before opening issues.
+2. Select highest-priority unblocked work. If unclear, propose a bounded reproduction/design issue first. Do not treat owner decisions or physical-device checks as runnable automated tasks.
+3. Record a claim in the issue (session/worker identifier, scope, branch and UTC time); check for competing claims and PRs before editing. Use status metadata/labels if available. A comment or label is not a lock: a single coordinator must allocate exclusive work and reconcile concurrent claims. Without a coordinator, avoid overlapping concurrent changes. Resume stale claims only after checking the existing work and documenting handoff.
+4. Make a dedicated branch (e.g. issue-11/conditional-await) and use a separate worktree for each concurrent change. Keep unrelated changes and generated artifacts out of the branch. Avoid rewriting other agents' branches.
+5. Implement the smallest coherent change; update tests, docs and examples. Include issue references and evidence in the PR. If not complete, open a draft or leave a progress comment with exact remaining tasks.
+6. Review the diff independently and verify acceptance criteria. Merge only when authorized by the owner or an explicit task to merge, with required checks passing and conflicts resolved. Do not bypass required checks; record any unavailable/manual checks and keep affected criteria open.
+7. Use `Fixes #N` only when a PR fully satisfies the issue; otherwise use `Refs #N`. Document test commands/results and known limitations. Close only after merge and verification (or an explicit evidence-backed decision not to pursue). Report newly discovered work as a separate linked issue.
+
+## Validation
+
+At minimum run relevant checks; compiler/runtime changes require `cd frame &amp;&amp; npm test`, `npm run test:node` and `node tools/verify-rc.mjs`; editor changes use `cd editors/vscode &amp;&amp; npm ci &amp;&amp; npm test`; Relay changes use `cd Relay &amp;&amp; npm ci &amp;&amp; npm test`. Use the release record for full browser, host and release checks. Rebuild affected standalone HTML outputs and confirm the generated artifacts match source. Treat measurements as evidence, not universal speed guarantees. Never claim CI or manual hardware coverage until observed.
+
+Maintain the 1.x compatibility contract unless an approved major-release decision says otherwise. Keep public issues and PRs free of credentials and private user data.</code></pre></div></article><article id="source-examples-checkout-frame" hidden><p class="eyebrow">Archive file</p><h1>examples/Checkout.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Breakdown(seats: Int, subtotal: Int, tax: Int) {
     view {
         Text(&quot;{seats} seats&quot;)
         Text(&quot;Subtotal: {subtotal}&quot;)
@@ -9941,10 +10327,25 @@ Error generating stack: `+a.message+`
 </script>
 <script type="module">const {React,createRoot}=FrameVendor
 const Score = (()=>{
+// An optional type is stored as ?<T>, which no program can spell. Values are
+// either null or a plain T. Show people the T? that they wrote.
+function showType(text) {
+  let shown = text
+  for (let at; (at = shown.lastIndexOf('?<')) >= 0;) {
+    let depth = 0,
+      i = at + 1
+    for (; i < shown.length; i++) {
+      if (shown[i] === '<') depth++
+      if (shown[i] === '>' && shown[i - 1] !== '-' && !--depth) break
+    }
+    shown = shown.slice(0, at) + shown.slice(at + 2, i) + '?' + shown.slice(i + 1)
+  }
+  return shown
+}
 // All offsets refer to UTF-16 positions in the original source, including within interpolations.
 class FrameError extends Error {
   constructor(code, message, at = 0, hint = '') {
-    super(message)
+    super(typeof message === 'string' ? showType(message) : message)
     this.name = 'FrameError'
     Object.assign(this, { code, at, hint })
   }
@@ -10625,6 +11026,8 @@ function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
     const url = new URL(endpoint, globalThis.location?.href)
     if (!['http:', 'https:'].includes(url.protocol)) throw Error('Expected an HTTP or HTTPS endpoint')
     for (const [name, value] of Object.entries(args)) {
+      // A missing optional argument has no spelling in a URL, so leave it out.
+      if (value === null) continue
       if (!['string', 'number', 'boolean'].includes(typeof value))
         throw Error('A GET parameter must be scalar: ' + name)
       url.searchParams.set(name, String(value))
@@ -10809,6 +11212,7 @@ const frameLayout = `@layer frameBase, frame;
   .frame-row{flex-direction:row;align-items:center;justify-content:space-between}
   .frame-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .frame-textfield{min-width:0}
+  .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
   .frame-component [data-frame-node]{box-sizing:border-box}
   .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
@@ -10921,6 +11325,21 @@ function checkReactEntry(ir) {
 
 
 
+// True when an expression reads the named state field itself, such as
+// `rows = put(rows, id)`. A lambda parameter or match binding can shadow it.
+function readsOwnField(x, field, bound) {
+  if (!x || typeof x !== 'object') return false
+  if (Array.isArray(x)) return x.some((child) => readsOwnField(child, field, bound))
+  if (x.k === 'ref' && x.path?.[0] === field) return !bound?.has(field)
+  let inner = bound
+  if (x.k === 'lambda') inner = new Set([...(bound ?? []), ...x.params.map((p) => p.name)])
+  else if (x.k === 'choose' && x.capture) inner = new Set([...(bound ?? []), x.capture])
+  else if (Array.isArray(x.names) && x.names.every((n) => typeof n === 'string'))
+    inner = new Set([...(bound ?? []), ...x.names])
+  for (const key in x) if (key !== 'type' && readsOwnField(x[key], field, inner)) return true
+  return false
+}
+
 // Both production renderers evaluate a write against its invocation-time
 // values. The manager owns ordering, cancellation, validation and rollback.
 function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
@@ -10944,6 +11363,22 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
     return result
   }
   const optimistic = proposed ? patch(proposed, capture) : undefined
+  // A proposal derived from the field's previous value, such as an edited
+  // list, can be rebuilt when an overlapping write on that field settles.
+  // Other captured values keep their invocation-time meaning.
+  let replay
+  const earlier = {}
+  for (const x of proposed?.changes ?? []) {
+    const field = x.target.path[0]
+    if (readsOwnField(x.value, field)) {
+      const env = { ...capture, ...earlier }
+      ;(replay ??= {})[field] = (current) => {
+        reset()
+        return normalize(ir, types[field], run(x.value, { ...env, [field]: current }))
+      }
+    }
+    earlier[field] = optimistic[field]
+  }
   // Only use this transaction's own validated optimistic value as a hint.
   // Never reuse the latest state for a reply to an older, overlapping write.
   const direct =
@@ -10964,6 +11399,7 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
     decl,
     input,
     optimistic,
+    replay,
     confirmed: accepted?.changes.map((x) => x.target.path[0]) ?? [],
     reject(reason) {
       reset()
@@ -10974,7 +11410,23 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
       reset()
       const env = { ...capture, ...optimistic }
       if (step.name) env[step.name] = reply
-      return patch(accepted, env, reply)
+      const result = patch(accepted, env, reply)
+      // A final edit that adjusts its own proposal, such as a list rebuilt with
+      // the saved title, is a change to the list too. Keep it replayable.
+      const rebased = {},
+        before = {}
+      for (const x of accepted?.changes ?? []) {
+        const field = x.target.path[0]
+        if (replay?.[field] && readsOwnField(x.value, field)) {
+          const values = { ...env, ...before }
+          rebased[field] = (current) => {
+            const proposal = replay[field](current)
+            return normalize(ir, types[field], run(x.value, { ...values, [field]: proposal }))
+          }
+        }
+        before[field] = result[field]
+      }
+      return { patch: result, rebased }
     }
   })
 }
@@ -11014,6 +11466,32 @@ function writeContext(job) {
 // Keep a confirmed value and the outstanding writes for each touched field.
 // A success retires older writes on that field. A rejection removes only its
 // own contribution. Ordinary local edits always supersede earlier requests.
+// A proposal computed from the field's previous value carries a replay
+// function. Overlapping writes stay in invocation order, including confirmed
+// ones that still have an older write open below them. When one settles, the
+// changes above it are rebuilt. The visible value is always the confirmed base
+// plus every write that has not been refused, in the order they were made.
+function rebuild(base, writes) {
+  let current = base
+  return writes.map((write) => {
+    let next = write
+    if (write.replay && write.input !== current) {
+      let value = write.value
+      try {
+        value = write.replay(current)
+      } catch {
+        // Keep the earlier proposal if it cannot be rebuilt.
+      }
+      next = { ...write, input: current, value }
+    }
+    if (next.value !== undefined) current = next.value
+    return next
+  })
+}
+// Never equal to a field value, so the next rebuild always runs.
+const unbuilt = Symbol()
+const shown = (base, writes) =>
+  writes.reduce((value, x) => (x.value === undefined ? value : x.value), base)
 function createMutationManager(options, { snapshot, publish, invalidate, check, update }) {
   let serial = 0,
     closed = false,
@@ -11051,35 +11529,50 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
         if (!start) continue
         const base = before.state[key]
         const value = Object.hasOwn(patch, key) ? patch[key] : undefined
-        next.set(key, { base, id, value })
+        next.set(key, { base, id, value, replay: job.replay?.[key] })
         changes[key] = value === undefined ? base : value
         continue
       }
-      if (!start && !prior.pending) {
+      if (!start && !prior.writes) {
         if (id !== prior.id) continue
         owns = true
         changes[key] = success ? (Object.hasOwn(patch, key) ? patch[key] : prior.value) : prior.base
         next.delete(key)
         continue
       }
-      const pending = prior.pending ? new Map(prior.pending) : new Map([[prior.id, prior.value]])
       let base = prior.base
+      let writes = prior.writes ?? [
+        { id: prior.id, value: prior.value, replay: prior.replay, input: base, open: true }
+      ]
       if (start) {
         // A final-only field reserves its place without hiding older values.
-        pending.set(id, Object.hasOwn(patch, key) ? patch[key] : undefined)
+        const value = Object.hasOwn(patch, key) ? patch[key] : undefined
+        const input = shown(base, writes)
+        writes = [...writes, { id, value, replay: job.replay?.[key], input, open: true }]
       } else {
-        if (!pending.has(id)) continue
+        const at = writes.findIndex((x) => x.id === id && x.open)
+        if (at < 0) continue
         owns = true
-        if (success) {
-          base = Object.hasOwn(patch, key) ? patch[key] : pending.get(id)
-          for (const earlier of pending.keys()) if (earlier <= id) pending.delete(earlier)
-        } else pending.delete(id)
+        const write = writes[at]
+        const rebased = job.rebased?.[key]
+        const explicit = Object.hasOwn(patch, key) && !rebased
+        if (!success) writes = writes.filter((x) => x !== write)
+        else if (explicit || !write.replay) {
+          // A whole new value replaces everything older on this field.
+          base = explicit ? patch[key] : write.value
+          writes = writes.slice(at + 1)
+        } else {
+          const settled = { ...write, open: false }
+          if (rebased) Object.assign(settled, { replay: rebased, input: unbuilt, value: patch[key] })
+          writes = writes.map((x) => (x === write ? settled : x))
+        }
+        writes = rebuild(base, writes)
+        // Nothing older can change these any more.
+        while (writes.length && !writes[0].open) base = writes.shift().value
       }
-      if (pending.size) next.set(key, { base, pending })
+      if (writes.length) next.set(key, { base, writes })
       else next.delete(key)
-      let visible = base
-      for (const value of pending.values()) if (value !== undefined) visible = value
-      changes[key] = visible
+      changes[key] = shown(base, writes)
     }
     const newest = start || latest.get(action) === id
     const pending =
@@ -11138,7 +11631,18 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       )
     notify(event)
   }
-  async function dispatch({ action, decl, input, at, optimistic, confirmed, resolve, reject, prior }) {
+  async function dispatch({
+    action,
+    decl,
+    input,
+    at,
+    optimistic,
+    replay,
+    confirmed,
+    resolve,
+    reject,
+    prior
+  }) {
     if (closed) return false
     const id = options.nextMutationId?.() ?? ++serial
     const job = {
@@ -11150,6 +11654,7 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       aborted: false,
       cancel: null,
       optimistic: !!optimistic,
+      replay,
       fields: new Set([...Object.keys(optimistic ?? {}), ...confirmed])
     }
     const args = actionArguments(decl, input, check)
@@ -11174,8 +11679,11 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
           options.actions[decl.name](args, writeContext(job))
         ])
         if (closed) return false
-        if (reply?.ok === true) patch = resolve(check(decl.result, reply.value, prior))
-        else if (reply?.ok === false && decl.failureType && Object.hasOwn(reply, 'failure')) {
+        if (reply?.ok === true) {
+          const result = resolve(check(decl.result, reply.value, prior))
+          job.rebased = result.rebased
+          patch = result.patch
+        } else if (reply?.ok === false && decl.failureType && Object.hasOwn(reply, 'failure')) {
           // A typed refusal can only supply an error. Never reconcile,
           // invalidate or repeat a write after a server rejection.
           const message = reject(check(decl.failureType, reply.failure))
@@ -11214,7 +11722,12 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       if (!layers.size) return state
       return Object.freeze({
         ...state,
-        ...Object.fromEntries([...layers].map(([name, v]) => [name, v.base]))
+        ...Object.fromEntries(
+          [...layers].map(([name, { base, writes = [] }]) => {
+            const settled = writes.filter((x) => !x.open)
+            return [name, shown(base, rebuild(base, settled))]
+          })
+        )
       })
     },
     dispose() {
@@ -11232,7 +11745,28 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
 
 // Both evaluators use the same scalar semantics. The general evaluator
 // additionally supplies structural equality for records, lists and variants.
-function scalarBinary(op, a, b, compare) {
+// Float arithmetic is IEEE 754 double precision. A result must stay finite.
+function finite(x) {
+  if (!Number.isFinite(x)) throw Error('Float result is not finite')
+  return x
+}
+function toInt(x) {
+  if (x < -2147483648 || x > 2147483647) throw Error('Float does not fit in Int')
+  return x | 0
+}
+function scalarBinary(op, a, b, compare, float) {
+  if (float)
+    switch (op) {
+      case '+':
+        return finite(a + b)
+      case '-':
+        return finite(a - b)
+      case '*':
+        return finite(a * b)
+      case '/':
+        if (!b) throw Error('Division by zero')
+        return finite(a / b)
+    }
   switch (op) {
     case '+':
       return typeof a === 'number' ? (a + b) | 0 : a + b
@@ -11264,17 +11798,43 @@ function scalarBinary(op, a, b, compare) {
   }
 }
 
+function limited(text) {
+  if (text === undefined || text.length > 65536) throw Error('Text exceeds 65536 characters')
+  return text
+}
 const scalarBuiltins = {
   contains: (text, part) => text.includes(part),
   trim: (text) => text.trim(),
-  lower: (text) => {
-    const s = text.toLowerCase()
-    if (s.length > 65536) throw Error('Text exceeds 65536 characters')
-    return s
-  },
+  lower: (text) => limited(text.toLowerCase()),
   min: Math.min,
   max: Math.max,
-  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x))
+  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x)),
+  float: (n) => n,
+  round: (x) => toInt(Math.round(x)),
+  floor: (x) => toInt(Math.floor(x)),
+  ceil: (x) => toInt(Math.ceil(x)),
+  length: (text) => text.length,
+  upper: (text) => limited(text.toUpperCase()),
+  startsWith: (text, part) => text.startsWith(part),
+  endsWith: (text, part) => text.endsWith(part),
+  replace: (text, part, other) => {
+    if (!part) return text
+    const pieces = text.split(part)
+    if (text.length + (pieces.length - 1) * (other.length - part.length) > 65536) limited()
+    return pieces.join(other)
+  },
+  toInt: (text) => {
+    const n = /^\s*[+-]?\d+\s*$/.test(text) ? Number(text) : NaN
+    return n >= -2147483648 && n <= 2147483647 ? n | 0 : null
+  },
+  toFloat: (text) => {
+    const n = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(text) ? Number(text) : NaN
+    return Number.isFinite(n) ? n : null
+  },
+  fixed: (x, digits) => {
+    if (digits < 0 || digits > 20) throw Error('fixed needs 0 to 20 digits')
+    return x.toFixed(digits)
+  }
 }
 
 const scalarModules = new WeakMap()
@@ -11294,6 +11854,7 @@ function loadScalarModule(ir) {
 
 function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
+  if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
@@ -11307,6 +11868,8 @@ function listValue(xs) {
 }
 
 function normalize(program, t, v, prior) {
+  if (t.startsWith('?<'))
+    return v == null ? null : normalize(program, t.slice(2, -1), v, prior ?? undefined)
   // Prior values of this same field have already passed this validation.
   if (prior !== undefined && v === prior) return prior
   const scalar = scalarValue(t, v)
@@ -11345,14 +11908,16 @@ function normalize(program, t, v, prior) {
     v &&
     typeof v === 'object' &&
     !Array.isArray(v) &&
-    Object.keys(v).length === def.params.length &&
-    def.params.every((f) => Object.hasOwn(v, f.name))
+    def.params.every((f) => Object.hasOwn(v, f.name) || f.type.startsWith('?<'))
   ) {
-    // Preserve identity only after checking every incoming field. A server
-    // can change a record even when it echoes the same ID and revision.
+    // Keep only declared fields, so a server can add a field before its clients
+    // know about it. Preserve identity only after checking every incoming field.
+    // A server can change a record even when it echoes the same ID and revision.
     let out = prior === undefined ? {} : prior
     for (const { name, type } of def.params) {
-      const next = normalize(program, type, v[name], prior?.[name])
+      // An optional field can be absent. Never read an inherited member, such as
+      // toString, in its place.
+      const next = normalize(program, type, Object.hasOwn(v, name) ? v[name] : undefined, prior?.[name])
       if (out === prior) {
         if (Object.is(next, prior[name])) continue
         out = { ...prior }
@@ -11369,6 +11934,11 @@ function normalize(program, t, v, prior) {
     return out === prior ? prior : Object.freeze(out)
   }
   throw TypeError('Expected a ' + t + ' value')
+}
+
+// Action branches hold steps of their own. Visit all of them in source order.
+function allSteps(steps) {
+  return steps.flatMap((s) => (s.k === 'branch' ? [s, ...allSteps(s.yes), ...allSteps(s.no)] : [s]))
 }
 
 function selectArm(node, value, env) {
@@ -11388,7 +11958,8 @@ function selectArm(node, value, env) {
 function collectionPlan(ir, e) {
   const callback = e.args[1].value
   if (callback.k !== 'function' && (callback.k !== 'lambda' || !callback.captures)) return null
-  const scalar = (type) => ['Int', 'String', 'Color', 'Bool', 'Length'].includes(type)
+  const scalar = (type) =>
+    ['Int', 'Float', 'String', 'Color', 'Bool', 'Length'].includes(type?.replace(/^\?<(\w+)>$/, '$1'))
   const t = e.type?.slice(5, -1)
   const fields = ir.records?.find((r) => r.name === t)?.params
   if (!scalar(t) && !fields?.every((f) => scalar(f.type))) return null
@@ -11705,8 +12276,25 @@ function pathName(path) {
   for (const k of path) name += k?.[rowKey] ? '[' + JSON.stringify(k.key) + ']' : (name ? '.' : '') + k
   return name
 }
-function binary(op, a, b) {
-  return scalarBinary(op, a, b, equal)
+function binary(op, a, b, float) {
+  return scalarBinary(op, a, b, equal, float)
+}
+// Lists never change in place, so an index stays valid for as long as its list.
+// Joining two lists then reads each item once instead of once per pair.
+const indexes = new WeakMap()
+function indexed(site, items, key, value) {
+  let sites = indexes.get(items)
+  if (!sites) indexes.set(items, (sites = new WeakMap()))
+  let index = sites.get(site)
+  if (!index) {
+    index = new Map()
+    for (const item of items) {
+      const k = key(item)
+      if (!index.has(k)) index.set(k, item)
+    }
+    sites.set(site, index)
+  }
+  return index.get(value) ?? null
 }
 const lib = {
   filter: (xs, keep) => listValue(xs.filter((x) => keep(x))),
@@ -11723,6 +12311,21 @@ const lib = {
   append: (xs, x) => listValue([...xs, x]),
   count: (xs) => xs.length,
   remove: (xs, x) => freeze(xs.filter((v) => !equal(v, x))),
+  split: (text, separator) => listValue(text.split(separator)),
+  join: (xs, separator) => {
+    const size = xs.reduce((n, x) => n + x.length + separator.length, -separator.length)
+    if (size > 65536) throw Error('Text exceeds 65536 characters')
+    return xs.join(separator)
+  },
+  first: (xs) => xs[0] ?? null,
+  last: (xs) => xs.at(-1) ?? null,
+  at: (xs, i) => (i < 0 ? null : (xs[i] ?? null)),
+  take: (xs, n) => freeze(xs.slice(0, Math.max(0, n))),
+  drop: (xs, n) => freeze(xs.slice(Math.max(0, n))),
+  find: (xs, matches) => xs.find((x) => matches(x)) ?? null,
+  any: (xs, matches) => xs.some((x) => matches(x)),
+  all: (xs, matches) => xs.every((x) => matches(x)),
+  lookup: (xs, key, value) => xs.find((x) => key(x) === value) ?? null,
   trace
 }
 // This interpreter only accepts the first-order data emitted by the local
@@ -11821,7 +12424,7 @@ function engine(ir, extensions, useWasm, readHost, observer) {
     }
   }
   function compute(e, env, onRead) {
-    if (--fuel < 0) throw Error('Work limit reached during this update')
+    if (--fuel < 0) throw Error('Work limit reached during this update. To join two lists, use lookup.')
     const run = (x) => evaluate(x, env, onRead)
     switch (e.k) {
       case 'perform':
@@ -11852,7 +12455,8 @@ function engine(ir, extensions, useWasm, readHost, observer) {
           const key = ref.path[1]
           return (item) => {
             fuel -= negate ? 2 : 1
-            if (fuel < 0) throw Error('Work limit reached during this update')
+            if (fuel < 0)
+              throw Error('Work limit reached during this update. To join two lists, use lookup.')
             return negate ? !item[key] : item[key]
           }
         }
@@ -11871,6 +12475,14 @@ function engine(ir, extensions, useWasm, readHost, observer) {
       }
       case 'project':
         return run(e.base)[e.field]
+      case 'with': {
+        const base = run(e.base)
+        const changes = e.args.map((a) => [a.name, run(a.value)])
+        // Keep the same record when nothing differs, so its row can be reused.
+        return changes.every(([name, value]) => Object.is(base[name], value))
+          ? base
+          : freeze({ ...base, ...Object.fromEntries(changes) })
+      }
       case 'invoke':
         return run(e.callee)(...e.args.map((a) => run(a.value)))
       case 'styleAtom':
@@ -11898,6 +12510,16 @@ function engine(ir, extensions, useWasm, readHost, observer) {
             })
         )
       }
+      case 'choose': {
+        const test = run(e.test)
+        if (!e.capture) return run(test ? e.yes : e.no)
+        if (test === null) return run(e.no)
+        return evaluate(
+          e.yes,
+          { ...env, [e.capture]: test },
+          onRead && ((path, value) => path[0] !== e.capture && onRead(path, value))
+        )
+      }
       case 'literal':
         return e.value
       case 'ref': {
@@ -11923,12 +12545,13 @@ function engine(ir, extensions, useWasm, readHost, observer) {
         return { path: freeze(path), value: run(e.ref) }
       }
       case 'unary':
-        return e.op === '!' ? !run(e.a) : -run(e.a) | 0
+        return e.op === '!' ? !run(e.a) : e.float ? -run(e.a) : -run(e.a) | 0
       case 'binary': {
         const a = run(e.a)
+        if (e.op === '??') return a ?? run(e.b)
         if (e.op === '&&') return a && run(e.b)
         if (e.op === '||') return a || run(e.b)
-        const result = binary(e.op, a, run(e.b))
+        const result = binary(e.op, a, run(e.b), e.float)
         if (typeof result === 'string' && result.length > 65536)
           throw Error('Text exceeds 65536 characters')
         return result
@@ -11952,6 +12575,10 @@ function engine(ir, extensions, useWasm, readHost, observer) {
               pass = current
             }
           }
+          // An inline key reads only its item, so it is the same at every call.
+          // A key passed in as a parameter can differ, so compare each item.
+          if (e.name === 'lookup' && e.args[1].value.k === 'lambda' && pure.lookup === lib.lookup)
+            return indexed(e, ...args)
           return pure[e.name](...args)
         }
         if (e.target === 'fn') return apply(fns.get(e.name), args)
@@ -12066,7 +12693,7 @@ function mount(ir, options = {}) {
   // Resolve permissions once per instance, without sampling during render.
   const providers = {}
   for (const action of c.actions)
-    for (const step of action.steps) {
+    for (const step of allSteps(action.steps)) {
       const reads = step.hostReads ?? (step.value?.k === 'perform' ? [step.value] : [])
       for (const op of reads) {
         const key = op.effect === 'Time' ? 'time' : 'random'
@@ -12690,9 +13317,47 @@ function mount(ir, options = {}) {
     const reads = s.hostReads ?? (s.value.k === 'perform' ? [s.value] : [])
     return run(s.value, { ...start, ...locals }, undefined, reads)
   }
+  // A guard names an unwrapped value, or stops the action before later steps.
+  function passes(s, start, locals) {
+    const value = run(s.test, { ...start, ...locals })
+    const held = s.capture || s.present ? value !== null : value
+    if (s.stop) return !held
+    if (held && s.capture) locals[s.capture] = value
+    return held
+  }
+  // Branches that stay in an action are synchronous. False means it returned.
+  function runBranch(a, s, start, locals) {
+    const inner = { ...locals }
+    const held = passes({ ...s, stop: false }, start, inner)
+    for (const step of held ? s.yes : s.no) {
+      if (step.k === 'return' || disposed) return false
+      reset()
+      if (step.k === 'let') inner[step.name] = captureLocal(step, start, inner)
+      else if (step.k === 'edit') applyEdit(a, step, inner)
+      else if (!runBranch(a, step, start, inner)) return false
+    }
+    return true
+  }
+  function applyEdit(a, s, locals, finish) {
+    let next = state
+    for (const x of s.changes) {
+      const path = x.target.path
+      const env = { ...values(props, true), ...status, ...next, ...locals }
+      const right = run(x.value, env)
+      const v = x.op === '=' ? right : binary(x.op[0], read(env, path), right, x.float)
+      if (x.target.origin === 'binding') bind(path, v)
+      else next = setPath(next, path, v)
+    }
+    const event = !equal(next, state) ? { kind: 'action', name: a.name, at: a.at } : undefined
+    if (finish) finish(next, event)
+    else if (event && !disposed) commit(next, status, props, event)
+  }
   function sendMutation(a, step, start, locals) {
     reset()
-    for (const s of a.steps) if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
+    for (const s of a.steps) {
+      if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
+      if (s.k === 'guard' && !passes(s, start, locals)) return false
+    }
     return dispatchMutation(ir, a, step, { ...start, ...locals }, types, mutations, reset, run)
   }
   // One owner per action per instance. Abort is advisory for a host. The
@@ -12835,31 +13500,33 @@ function mount(ir, options = {}) {
         if (!current()) return false
         reset()
         if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
-        else if (s.k === 'edit') {
-          let next = state
-          for (const x of s.changes) {
-            const path = x.target.path
-            const env = { ...values(props, true), ...status, ...next, ...locals }
-            const right = run(x.value, env)
-            const v = x.op === '=' ? right : binary(x.op[0], read(env, path), right)
-            if (x.target.origin === 'binding') bind(path, v)
-            else next = setPath(next, path, v)
-          }
-          if (!current()) return false
-          const event = !equal(next, state) ? { kind: 'action', name, at: a.at } : undefined
+        else if (s.k === 'guard' || s.k === 'branch') {
+          if (s.k === 'guard' ? passes(s, start, locals) : runBranch(a, s, start, locals)) continue
+          if (asyncAction && current())
+            commit(state, setPath(status, [name], initialStatus), props, undefined, undefined, retire)
+          return false
+        } else if (s.k === 'edit') {
           if (a.latest) {
             // The last edit and completed status are one observable snapshot.
-            commit(
-              event ? next : state,
-              setPath(status, [name], initialStatus),
-              props,
-              event,
-              undefined,
-              retire
-            )
-            return true
+            let done = false
+            applyEdit(a, s, locals, (next, event) => {
+              if (!current()) return
+              done = true
+              commit(
+                event ? next : state,
+                setPath(status, [name], initialStatus),
+                props,
+                event,
+                undefined,
+                retire
+              )
+            })
+            return done
           }
-          if (event) commit(next, status, props, event)
+          applyEdit(a, s, locals, (next, event) => {
+            if (event && current()) commit(next, status, props, event)
+          })
+          if (!current()) return false
         } else if (s.k === 'parallel' || s.value.target === 'read') {
           const group = s.k === 'parallel' ? s.reads : [s]
           const env = { ...start, ...locals }
@@ -13011,6 +13678,8 @@ function createPaletteTabs(React) {
 
 // Both React paths use the same controlled input, composition guard and
 // deferred draft semantics. The adapter supplies a checked Frame binding.
+// Let password managers and browsers fill the kinds that they recognize.
+const autofill = { email: 'email', password: 'current-password', tel: 'tel', url: 'url' }
 function createTextInput(React) {
   const { createElement: h, useState, useRef } = React
   const layout = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect
@@ -13043,19 +13712,27 @@ function createTextInput(React) {
       setDraft(null)
       session.current = null
     }
-    return h(p.commitOnBlur ? 'textarea' : 'input', {
+    // A deferred field is a one-line textarea. lines asks for real paragraphs.
+    const paragraphs = p.lines != null
+    const input = h(p.commitOnBlur || paragraphs ? 'textarea' : 'input', {
       ref: field,
-      ...(p.commitOnBlur ? { rows: 1, 'aria-multiline': false } : { type: 'text' }),
+      ...(paragraphs
+        ? { rows: Math.min(50, Math.max(1, p.lines)) }
+        : p.commitOnBlur
+          ? { rows: 1, 'aria-multiline': false }
+          : { type: p.kind ?? 'text' }),
       ...attrs,
       'data-commit': p.commitOnBlur ? 'blur' : 'input',
-      'aria-label': p.label,
-      placeholder: p.placeholder ?? p.label,
+      'data-lines': paragraphs || undefined,
+      'aria-label': p.showLabel ? undefined : p.label,
+      placeholder: p.placeholder ?? (p.showLabel ? undefined : p.label),
       value: shown,
-      autoComplete: 'off',
+      autoComplete: p.autofill ?? autofill[p.kind] ?? 'off',
       maxLength: 65536,
       required: p.required ?? false,
       onChange: (e) => {
-        if (p.commitOnBlur) setDraft(e.currentTarget.value.replace(/[\r\n]+/g, ' '))
+        if (p.commitOnBlur)
+          setDraft(paragraphs ? e.currentTarget.value : e.currentTarget.value.replace(/[\r\n]+/g, ' '))
         else bind(e.currentTarget.value, start())
       },
       onBlur: (e) => finish(e.currentTarget.value),
@@ -13067,7 +13744,8 @@ function createTextInput(React) {
           e.preventDefault()
           setDraft(null)
         }
-        if (e.key === 'Enter') {
+        // Enter starts a new line in a paragraph field. Add Ctrl or Cmd to submit.
+        if (e.key === 'Enter' && (!paragraphs || e.ctrlKey || e.metaKey)) {
           e.preventDefault()
           const value = e.currentTarget.value
           finish(value)
@@ -13075,6 +13753,7 @@ function createTextInput(React) {
         }
       }
     })
+    return p.showLabel ? h('label', { className: 'frame-field' }, h('span', {}, p.label), input) : input
   }
 }
 
@@ -13547,10 +14226,25 @@ function configure(options={}) {return createReactHost(React,program,options).Ap
 
 return configure})()()
 const Step = (()=>{
+// An optional type is stored as ?<T>, which no program can spell. Values are
+// either null or a plain T. Show people the T? that they wrote.
+function showType(text) {
+  let shown = text
+  for (let at; (at = shown.lastIndexOf('?<')) >= 0;) {
+    let depth = 0,
+      i = at + 1
+    for (; i < shown.length; i++) {
+      if (shown[i] === '<') depth++
+      if (shown[i] === '>' && shown[i - 1] !== '-' && !--depth) break
+    }
+    shown = shown.slice(0, at) + shown.slice(at + 2, i) + '?' + shown.slice(i + 1)
+  }
+  return shown
+}
 // All offsets refer to UTF-16 positions in the original source, including within interpolations.
 class FrameError extends Error {
   constructor(code, message, at = 0, hint = '') {
-    super(message)
+    super(typeof message === 'string' ? showType(message) : message)
     this.name = 'FrameError'
     Object.assign(this, { code, at, hint })
   }
@@ -13577,7 +14271,28 @@ function fail(node, message, code = 'E0100', hint = '') {
 
 // Both evaluators use the same scalar semantics. The general evaluator
 // additionally supplies structural equality for records, lists and variants.
-function scalarBinary(op, a, b, compare) {
+// Float arithmetic is IEEE 754 double precision. A result must stay finite.
+function finite(x) {
+  if (!Number.isFinite(x)) throw Error('Float result is not finite')
+  return x
+}
+function toInt(x) {
+  if (x < -2147483648 || x > 2147483647) throw Error('Float does not fit in Int')
+  return x | 0
+}
+function scalarBinary(op, a, b, compare, float) {
+  if (float)
+    switch (op) {
+      case '+':
+        return finite(a + b)
+      case '-':
+        return finite(a - b)
+      case '*':
+        return finite(a * b)
+      case '/':
+        if (!b) throw Error('Division by zero')
+        return finite(a / b)
+    }
   switch (op) {
     case '+':
       return typeof a === 'number' ? (a + b) | 0 : a + b
@@ -13609,17 +14324,43 @@ function scalarBinary(op, a, b, compare) {
   }
 }
 
+function limited(text) {
+  if (text === undefined || text.length > 65536) throw Error('Text exceeds 65536 characters')
+  return text
+}
 const scalarBuiltins = {
   contains: (text, part) => text.includes(part),
   trim: (text) => text.trim(),
-  lower: (text) => {
-    const s = text.toLowerCase()
-    if (s.length > 65536) throw Error('Text exceeds 65536 characters')
-    return s
-  },
+  lower: (text) => limited(text.toLowerCase()),
   min: Math.min,
   max: Math.max,
-  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x))
+  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x)),
+  float: (n) => n,
+  round: (x) => toInt(Math.round(x)),
+  floor: (x) => toInt(Math.floor(x)),
+  ceil: (x) => toInt(Math.ceil(x)),
+  length: (text) => text.length,
+  upper: (text) => limited(text.toUpperCase()),
+  startsWith: (text, part) => text.startsWith(part),
+  endsWith: (text, part) => text.endsWith(part),
+  replace: (text, part, other) => {
+    if (!part) return text
+    const pieces = text.split(part)
+    if (text.length + (pieces.length - 1) * (other.length - part.length) > 65536) limited()
+    return pieces.join(other)
+  },
+  toInt: (text) => {
+    const n = /^\s*[+-]?\d+\s*$/.test(text) ? Number(text) : NaN
+    return n >= -2147483648 && n <= 2147483647 ? n | 0 : null
+  },
+  toFloat: (text) => {
+    const n = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(text) ? Number(text) : NaN
+    return Number.isFinite(n) ? n : null
+  },
+  fixed: (x, digits) => {
+    if (digits < 0 || digits > 20) throw Error('fixed needs 0 to 20 digits')
+    return x.toFixed(digits)
+  }
 }
 
 const scalarModules = new WeakMap()
@@ -13639,6 +14380,7 @@ function loadScalarModule(ir) {
 
 function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
+  if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
@@ -13788,6 +14530,7 @@ const frameLayout = `@layer frameBase, frame;
   .frame-row{flex-direction:row;align-items:center;justify-content:space-between}
   .frame-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .frame-textfield{min-width:0}
+  .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
   .frame-component [data-frame-node]{box-sizing:border-box}
   .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
@@ -13818,7 +14561,7 @@ function localEngine(ir, wasm, observer) {
     return value
   }
   function compute(e, env) {
-    if (--fuel < 0) throw Error('Work limit reached during this update')
+    if (--fuel < 0) throw Error('Work limit reached during this update.')
     switch (e.k) {
       case 'literal':
         return e.value
@@ -13826,13 +14569,20 @@ function localEngine(ir, wasm, observer) {
         const value = env[e.path[0]]
         return e.path.length === 1 ? value : value[e.path[1]]
       }
+      case 'choose':
+        return evaluate(evaluate(e.test, env) ? e.yes : e.no, env)
       case 'unary':
-        return e.op === '!' ? !evaluate(e.a, env) : -evaluate(e.a, env) | 0
+        return e.op === '!'
+          ? !evaluate(e.a, env)
+          : e.float
+            ? -evaluate(e.a, env)
+            : -evaluate(e.a, env) | 0
       case 'binary': {
         const a = evaluate(e.a, env)
+        if (e.op === '??') return a ?? evaluate(e.b, env)
         if (e.op === '&&') return a && evaluate(e.b, env)
         if (e.op === '||') return a || evaluate(e.b, env)
-        const result = scalarBinary(e.op, a, evaluate(e.b, env))
+        const result = scalarBinary(e.op, a, evaluate(e.b, env), undefined, e.float)
         return typeof result === 'string' ? text(result) : result
       }
       case 'format': {
@@ -14106,6 +14856,8 @@ function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
     const url = new URL(endpoint, globalThis.location?.href)
     if (!['http:', 'https:'].includes(url.protocol)) throw Error('Expected an HTTP or HTTPS endpoint')
     for (const [name, value] of Object.entries(args)) {
+      // A missing optional argument has no spelling in a URL, so leave it out.
+      if (value === null) continue
       if (!['string', 'number', 'boolean'].includes(typeof value))
         throw Error('A GET parameter must be scalar: ' + name)
       url.searchParams.set(name, String(value))
@@ -14214,7 +14966,10 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
         for (const change of edits) {
           const key = change.target.path[0]
           const right = run(change.value, next)
-          const value = change.op === '=' ? right : scalarBinary(change.op[0], next[key], right)
+          const value =
+            change.op === '='
+              ? right
+              : scalarBinary(change.op[0], next[key], right, undefined, change.float)
           next[key] = value
           if (value !== env[key]) dirty |= bits.get(key)
           else dirty &= ~bits.get(key)
@@ -14787,10 +15542,25 @@ function configure(options={}) {return createLocalComponent(React,program,{"deri
 
 return configure})()()
 const Counter = (()=>{
+// An optional type is stored as ?<T>, which no program can spell. Values are
+// either null or a plain T. Show people the T? that they wrote.
+function showType(text) {
+  let shown = text
+  for (let at; (at = shown.lastIndexOf('?<')) >= 0;) {
+    let depth = 0,
+      i = at + 1
+    for (; i < shown.length; i++) {
+      if (shown[i] === '<') depth++
+      if (shown[i] === '>' && shown[i - 1] !== '-' && !--depth) break
+    }
+    shown = shown.slice(0, at) + shown.slice(at + 2, i) + '?' + shown.slice(i + 1)
+  }
+  return shown
+}
 // All offsets refer to UTF-16 positions in the original source, including within interpolations.
 class FrameError extends Error {
   constructor(code, message, at = 0, hint = '') {
-    super(message)
+    super(typeof message === 'string' ? showType(message) : message)
     this.name = 'FrameError'
     Object.assign(this, { code, at, hint })
   }
@@ -14817,7 +15587,28 @@ function fail(node, message, code = 'E0100', hint = '') {
 
 // Both evaluators use the same scalar semantics. The general evaluator
 // additionally supplies structural equality for records, lists and variants.
-function scalarBinary(op, a, b, compare) {
+// Float arithmetic is IEEE 754 double precision. A result must stay finite.
+function finite(x) {
+  if (!Number.isFinite(x)) throw Error('Float result is not finite')
+  return x
+}
+function toInt(x) {
+  if (x < -2147483648 || x > 2147483647) throw Error('Float does not fit in Int')
+  return x | 0
+}
+function scalarBinary(op, a, b, compare, float) {
+  if (float)
+    switch (op) {
+      case '+':
+        return finite(a + b)
+      case '-':
+        return finite(a - b)
+      case '*':
+        return finite(a * b)
+      case '/':
+        if (!b) throw Error('Division by zero')
+        return finite(a / b)
+    }
   switch (op) {
     case '+':
       return typeof a === 'number' ? (a + b) | 0 : a + b
@@ -14849,17 +15640,43 @@ function scalarBinary(op, a, b, compare) {
   }
 }
 
+function limited(text) {
+  if (text === undefined || text.length > 65536) throw Error('Text exceeds 65536 characters')
+  return text
+}
 const scalarBuiltins = {
   contains: (text, part) => text.includes(part),
   trim: (text) => text.trim(),
-  lower: (text) => {
-    const s = text.toLowerCase()
-    if (s.length > 65536) throw Error('Text exceeds 65536 characters')
-    return s
-  },
+  lower: (text) => limited(text.toLowerCase()),
   min: Math.min,
   max: Math.max,
-  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x))
+  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x)),
+  float: (n) => n,
+  round: (x) => toInt(Math.round(x)),
+  floor: (x) => toInt(Math.floor(x)),
+  ceil: (x) => toInt(Math.ceil(x)),
+  length: (text) => text.length,
+  upper: (text) => limited(text.toUpperCase()),
+  startsWith: (text, part) => text.startsWith(part),
+  endsWith: (text, part) => text.endsWith(part),
+  replace: (text, part, other) => {
+    if (!part) return text
+    const pieces = text.split(part)
+    if (text.length + (pieces.length - 1) * (other.length - part.length) > 65536) limited()
+    return pieces.join(other)
+  },
+  toInt: (text) => {
+    const n = /^\s*[+-]?\d+\s*$/.test(text) ? Number(text) : NaN
+    return n >= -2147483648 && n <= 2147483647 ? n | 0 : null
+  },
+  toFloat: (text) => {
+    const n = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(text) ? Number(text) : NaN
+    return Number.isFinite(n) ? n : null
+  },
+  fixed: (x, digits) => {
+    if (digits < 0 || digits > 20) throw Error('fixed needs 0 to 20 digits')
+    return x.toFixed(digits)
+  }
 }
 
 const scalarModules = new WeakMap()
@@ -14879,6 +15696,7 @@ function loadScalarModule(ir) {
 
 function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
+  if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
@@ -15028,6 +15846,7 @@ const frameLayout = `@layer frameBase, frame;
   .frame-row{flex-direction:row;align-items:center;justify-content:space-between}
   .frame-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .frame-textfield{min-width:0}
+  .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
   .frame-component [data-frame-node]{box-sizing:border-box}
   .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
@@ -15058,7 +15877,7 @@ function localEngine(ir, wasm, observer) {
     return value
   }
   function compute(e, env) {
-    if (--fuel < 0) throw Error('Work limit reached during this update')
+    if (--fuel < 0) throw Error('Work limit reached during this update.')
     switch (e.k) {
       case 'literal':
         return e.value
@@ -15066,13 +15885,20 @@ function localEngine(ir, wasm, observer) {
         const value = env[e.path[0]]
         return e.path.length === 1 ? value : value[e.path[1]]
       }
+      case 'choose':
+        return evaluate(evaluate(e.test, env) ? e.yes : e.no, env)
       case 'unary':
-        return e.op === '!' ? !evaluate(e.a, env) : -evaluate(e.a, env) | 0
+        return e.op === '!'
+          ? !evaluate(e.a, env)
+          : e.float
+            ? -evaluate(e.a, env)
+            : -evaluate(e.a, env) | 0
       case 'binary': {
         const a = evaluate(e.a, env)
+        if (e.op === '??') return a ?? evaluate(e.b, env)
         if (e.op === '&&') return a && evaluate(e.b, env)
         if (e.op === '||') return a || evaluate(e.b, env)
-        const result = scalarBinary(e.op, a, evaluate(e.b, env))
+        const result = scalarBinary(e.op, a, evaluate(e.b, env), undefined, e.float)
         return typeof result === 'string' ? text(result) : result
       }
       case 'format': {
@@ -15346,6 +16172,8 @@ function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
     const url = new URL(endpoint, globalThis.location?.href)
     if (!['http:', 'https:'].includes(url.protocol)) throw Error('Expected an HTTP or HTTPS endpoint')
     for (const [name, value] of Object.entries(args)) {
+      // A missing optional argument has no spelling in a URL, so leave it out.
+      if (value === null) continue
       if (!['string', 'number', 'boolean'].includes(typeof value))
         throw Error('A GET parameter must be scalar: ' + name)
       url.searchParams.set(name, String(value))
@@ -15454,7 +16282,10 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
         for (const change of edits) {
           const key = change.target.path[0]
           const right = run(change.value, next)
-          const value = change.op === '=' ? right : scalarBinary(change.op[0], next[key], right)
+          const value =
+            change.op === '='
+              ? right
+              : scalarBinary(change.op[0], next[key], right, undefined, change.float)
           next[key] = value
           if (value !== env[key]) dirty |= bits.get(key)
           else dirty &= ~bits.get(key)
@@ -16027,10 +16858,25 @@ function configure(options={}) {return createLocalComponent(React,program,{"deri
 
 return configure})()()
 const editor = (()=>{
+// An optional type is stored as ?<T>, which no program can spell. Values are
+// either null or a plain T. Show people the T? that they wrote.
+function showType(text) {
+  let shown = text
+  for (let at; (at = shown.lastIndexOf('?<')) >= 0;) {
+    let depth = 0,
+      i = at + 1
+    for (; i < shown.length; i++) {
+      if (shown[i] === '<') depth++
+      if (shown[i] === '>' && shown[i - 1] !== '-' && !--depth) break
+    }
+    shown = shown.slice(0, at) + shown.slice(at + 2, i) + '?' + shown.slice(i + 1)
+  }
+  return shown
+}
 // All offsets refer to UTF-16 positions in the original source, including within interpolations.
 class FrameError extends Error {
   constructor(code, message, at = 0, hint = '') {
-    super(message)
+    super(typeof message === 'string' ? showType(message) : message)
     this.name = 'FrameError'
     Object.assign(this, { code, at, hint })
   }
@@ -16057,7 +16903,28 @@ function fail(node, message, code = 'E0100', hint = '') {
 
 // Both evaluators use the same scalar semantics. The general evaluator
 // additionally supplies structural equality for records, lists and variants.
-function scalarBinary(op, a, b, compare) {
+// Float arithmetic is IEEE 754 double precision. A result must stay finite.
+function finite(x) {
+  if (!Number.isFinite(x)) throw Error('Float result is not finite')
+  return x
+}
+function toInt(x) {
+  if (x < -2147483648 || x > 2147483647) throw Error('Float does not fit in Int')
+  return x | 0
+}
+function scalarBinary(op, a, b, compare, float) {
+  if (float)
+    switch (op) {
+      case '+':
+        return finite(a + b)
+      case '-':
+        return finite(a - b)
+      case '*':
+        return finite(a * b)
+      case '/':
+        if (!b) throw Error('Division by zero')
+        return finite(a / b)
+    }
   switch (op) {
     case '+':
       return typeof a === 'number' ? (a + b) | 0 : a + b
@@ -16089,17 +16956,43 @@ function scalarBinary(op, a, b, compare) {
   }
 }
 
+function limited(text) {
+  if (text === undefined || text.length > 65536) throw Error('Text exceeds 65536 characters')
+  return text
+}
 const scalarBuiltins = {
   contains: (text, part) => text.includes(part),
   trim: (text) => text.trim(),
-  lower: (text) => {
-    const s = text.toLowerCase()
-    if (s.length > 65536) throw Error('Text exceeds 65536 characters')
-    return s
-  },
+  lower: (text) => limited(text.toLowerCase()),
   min: Math.min,
   max: Math.max,
-  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x))
+  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x)),
+  float: (n) => n,
+  round: (x) => toInt(Math.round(x)),
+  floor: (x) => toInt(Math.floor(x)),
+  ceil: (x) => toInt(Math.ceil(x)),
+  length: (text) => text.length,
+  upper: (text) => limited(text.toUpperCase()),
+  startsWith: (text, part) => text.startsWith(part),
+  endsWith: (text, part) => text.endsWith(part),
+  replace: (text, part, other) => {
+    if (!part) return text
+    const pieces = text.split(part)
+    if (text.length + (pieces.length - 1) * (other.length - part.length) > 65536) limited()
+    return pieces.join(other)
+  },
+  toInt: (text) => {
+    const n = /^\s*[+-]?\d+\s*$/.test(text) ? Number(text) : NaN
+    return n >= -2147483648 && n <= 2147483647 ? n | 0 : null
+  },
+  toFloat: (text) => {
+    const n = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(text) ? Number(text) : NaN
+    return Number.isFinite(n) ? n : null
+  },
+  fixed: (x, digits) => {
+    if (digits < 0 || digits > 20) throw Error('fixed needs 0 to 20 digits')
+    return x.toFixed(digits)
+  }
 }
 
 const scalarModules = new WeakMap()
@@ -16119,6 +17012,7 @@ function loadScalarModule(ir) {
 
 function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
+  if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
@@ -16268,6 +17162,7 @@ const frameLayout = `@layer frameBase, frame;
   .frame-row{flex-direction:row;align-items:center;justify-content:space-between}
   .frame-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .frame-textfield{min-width:0}
+  .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
   .frame-component [data-frame-node]{box-sizing:border-box}
   .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
@@ -16298,7 +17193,7 @@ function localEngine(ir, wasm, observer) {
     return value
   }
   function compute(e, env) {
-    if (--fuel < 0) throw Error('Work limit reached during this update')
+    if (--fuel < 0) throw Error('Work limit reached during this update.')
     switch (e.k) {
       case 'literal':
         return e.value
@@ -16306,13 +17201,20 @@ function localEngine(ir, wasm, observer) {
         const value = env[e.path[0]]
         return e.path.length === 1 ? value : value[e.path[1]]
       }
+      case 'choose':
+        return evaluate(evaluate(e.test, env) ? e.yes : e.no, env)
       case 'unary':
-        return e.op === '!' ? !evaluate(e.a, env) : -evaluate(e.a, env) | 0
+        return e.op === '!'
+          ? !evaluate(e.a, env)
+          : e.float
+            ? -evaluate(e.a, env)
+            : -evaluate(e.a, env) | 0
       case 'binary': {
         const a = evaluate(e.a, env)
+        if (e.op === '??') return a ?? evaluate(e.b, env)
         if (e.op === '&&') return a && evaluate(e.b, env)
         if (e.op === '||') return a || evaluate(e.b, env)
-        const result = scalarBinary(e.op, a, evaluate(e.b, env))
+        const result = scalarBinary(e.op, a, evaluate(e.b, env), undefined, e.float)
         return typeof result === 'string' ? text(result) : result
       }
       case 'format': {
@@ -16586,6 +17488,8 @@ function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
     const url = new URL(endpoint, globalThis.location?.href)
     if (!['http:', 'https:'].includes(url.protocol)) throw Error('Expected an HTTP or HTTPS endpoint')
     for (const [name, value] of Object.entries(args)) {
+      // A missing optional argument has no spelling in a URL, so leave it out.
+      if (value === null) continue
       if (!['string', 'number', 'boolean'].includes(typeof value))
         throw Error('A GET parameter must be scalar: ' + name)
       url.searchParams.set(name, String(value))
@@ -16702,6 +17606,8 @@ function listValue(xs) {
 }
 
 function normalize(program, t, v, prior) {
+  if (t.startsWith('?<'))
+    return v == null ? null : normalize(program, t.slice(2, -1), v, prior ?? undefined)
   // Prior values of this same field have already passed this validation.
   if (prior !== undefined && v === prior) return prior
   const scalar = scalarValue(t, v)
@@ -16740,14 +17646,16 @@ function normalize(program, t, v, prior) {
     v &&
     typeof v === 'object' &&
     !Array.isArray(v) &&
-    Object.keys(v).length === def.params.length &&
-    def.params.every((f) => Object.hasOwn(v, f.name))
+    def.params.every((f) => Object.hasOwn(v, f.name) || f.type.startsWith('?<'))
   ) {
-    // Preserve identity only after checking every incoming field. A server
-    // can change a record even when it echoes the same ID and revision.
+    // Keep only declared fields, so a server can add a field before its clients
+    // know about it. Preserve identity only after checking every incoming field.
+    // A server can change a record even when it echoes the same ID and revision.
     let out = prior === undefined ? {} : prior
     for (const { name, type } of def.params) {
-      const next = normalize(program, type, v[name], prior?.[name])
+      // An optional field can be absent. Never read an inherited member, such as
+      // toString, in its place.
+      const next = normalize(program, type, Object.hasOwn(v, name) ? v[name] : undefined, prior?.[name])
       if (out === prior) {
         if (Object.is(next, prior[name])) continue
         out = { ...prior }
@@ -16766,6 +17674,11 @@ function normalize(program, t, v, prior) {
   throw TypeError('Expected a ' + t + ' value')
 }
 
+// Action branches hold steps of their own. Visit all of them in source order.
+function allSteps(steps) {
+  return steps.flatMap((s) => (s.k === 'branch' ? [s, ...allSteps(s.yes), ...allSteps(s.no)] : [s]))
+}
+
 function selectArm(node, value, env) {
   const arm = node.arms.find((a) => a.name === value.tag)
   const block = { ...env }
@@ -16776,6 +17689,21 @@ function selectArm(node, value, env) {
 }
 
 
+
+// True when an expression reads the named state field itself, such as
+// `rows = put(rows, id)`. A lambda parameter or match binding can shadow it.
+function readsOwnField(x, field, bound) {
+  if (!x || typeof x !== 'object') return false
+  if (Array.isArray(x)) return x.some((child) => readsOwnField(child, field, bound))
+  if (x.k === 'ref' && x.path?.[0] === field) return !bound?.has(field)
+  let inner = bound
+  if (x.k === 'lambda') inner = new Set([...(bound ?? []), ...x.params.map((p) => p.name)])
+  else if (x.k === 'choose' && x.capture) inner = new Set([...(bound ?? []), x.capture])
+  else if (Array.isArray(x.names) && x.names.every((n) => typeof n === 'string'))
+    inner = new Set([...(bound ?? []), ...x.names])
+  for (const key in x) if (key !== 'type' && readsOwnField(x[key], field, inner)) return true
+  return false
+}
 
 // Both production renderers evaluate a write against its invocation-time
 // values. The manager owns ordering, cancellation, validation and rollback.
@@ -16800,6 +17728,22 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
     return result
   }
   const optimistic = proposed ? patch(proposed, capture) : undefined
+  // A proposal derived from the field's previous value, such as an edited
+  // list, can be rebuilt when an overlapping write on that field settles.
+  // Other captured values keep their invocation-time meaning.
+  let replay
+  const earlier = {}
+  for (const x of proposed?.changes ?? []) {
+    const field = x.target.path[0]
+    if (readsOwnField(x.value, field)) {
+      const env = { ...capture, ...earlier }
+      ;(replay ??= {})[field] = (current) => {
+        reset()
+        return normalize(ir, types[field], run(x.value, { ...env, [field]: current }))
+      }
+    }
+    earlier[field] = optimistic[field]
+  }
   // Only use this transaction's own validated optimistic value as a hint.
   // Never reuse the latest state for a reply to an older, overlapping write.
   const direct =
@@ -16820,6 +17764,7 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
     decl,
     input,
     optimistic,
+    replay,
     confirmed: accepted?.changes.map((x) => x.target.path[0]) ?? [],
     reject(reason) {
       reset()
@@ -16830,7 +17775,23 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
       reset()
       const env = { ...capture, ...optimistic }
       if (step.name) env[step.name] = reply
-      return patch(accepted, env, reply)
+      const result = patch(accepted, env, reply)
+      // A final edit that adjusts its own proposal, such as a list rebuilt with
+      // the saved title, is a change to the list too. Keep it replayable.
+      const rebased = {},
+        before = {}
+      for (const x of accepted?.changes ?? []) {
+        const field = x.target.path[0]
+        if (replay?.[field] && readsOwnField(x.value, field)) {
+          const values = { ...env, ...before }
+          rebased[field] = (current) => {
+            const proposal = replay[field](current)
+            return normalize(ir, types[field], run(x.value, { ...values, [field]: proposal }))
+          }
+        }
+        before[field] = result[field]
+      }
+      return { patch: result, rebased }
     }
   })
 }
@@ -16870,6 +17831,32 @@ function writeContext(job) {
 // Keep a confirmed value and the outstanding writes for each touched field.
 // A success retires older writes on that field. A rejection removes only its
 // own contribution. Ordinary local edits always supersede earlier requests.
+// A proposal computed from the field's previous value carries a replay
+// function. Overlapping writes stay in invocation order, including confirmed
+// ones that still have an older write open below them. When one settles, the
+// changes above it are rebuilt. The visible value is always the confirmed base
+// plus every write that has not been refused, in the order they were made.
+function rebuild(base, writes) {
+  let current = base
+  return writes.map((write) => {
+    let next = write
+    if (write.replay && write.input !== current) {
+      let value = write.value
+      try {
+        value = write.replay(current)
+      } catch {
+        // Keep the earlier proposal if it cannot be rebuilt.
+      }
+      next = { ...write, input: current, value }
+    }
+    if (next.value !== undefined) current = next.value
+    return next
+  })
+}
+// Never equal to a field value, so the next rebuild always runs.
+const unbuilt = Symbol()
+const shown = (base, writes) =>
+  writes.reduce((value, x) => (x.value === undefined ? value : x.value), base)
 function createMutationManager(options, { snapshot, publish, invalidate, check, update }) {
   let serial = 0,
     closed = false,
@@ -16907,35 +17894,50 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
         if (!start) continue
         const base = before.state[key]
         const value = Object.hasOwn(patch, key) ? patch[key] : undefined
-        next.set(key, { base, id, value })
+        next.set(key, { base, id, value, replay: job.replay?.[key] })
         changes[key] = value === undefined ? base : value
         continue
       }
-      if (!start && !prior.pending) {
+      if (!start && !prior.writes) {
         if (id !== prior.id) continue
         owns = true
         changes[key] = success ? (Object.hasOwn(patch, key) ? patch[key] : prior.value) : prior.base
         next.delete(key)
         continue
       }
-      const pending = prior.pending ? new Map(prior.pending) : new Map([[prior.id, prior.value]])
       let base = prior.base
+      let writes = prior.writes ?? [
+        { id: prior.id, value: prior.value, replay: prior.replay, input: base, open: true }
+      ]
       if (start) {
         // A final-only field reserves its place without hiding older values.
-        pending.set(id, Object.hasOwn(patch, key) ? patch[key] : undefined)
+        const value = Object.hasOwn(patch, key) ? patch[key] : undefined
+        const input = shown(base, writes)
+        writes = [...writes, { id, value, replay: job.replay?.[key], input, open: true }]
       } else {
-        if (!pending.has(id)) continue
+        const at = writes.findIndex((x) => x.id === id && x.open)
+        if (at < 0) continue
         owns = true
-        if (success) {
-          base = Object.hasOwn(patch, key) ? patch[key] : pending.get(id)
-          for (const earlier of pending.keys()) if (earlier <= id) pending.delete(earlier)
-        } else pending.delete(id)
+        const write = writes[at]
+        const rebased = job.rebased?.[key]
+        const explicit = Object.hasOwn(patch, key) && !rebased
+        if (!success) writes = writes.filter((x) => x !== write)
+        else if (explicit || !write.replay) {
+          // A whole new value replaces everything older on this field.
+          base = explicit ? patch[key] : write.value
+          writes = writes.slice(at + 1)
+        } else {
+          const settled = { ...write, open: false }
+          if (rebased) Object.assign(settled, { replay: rebased, input: unbuilt, value: patch[key] })
+          writes = writes.map((x) => (x === write ? settled : x))
+        }
+        writes = rebuild(base, writes)
+        // Nothing older can change these any more.
+        while (writes.length && !writes[0].open) base = writes.shift().value
       }
-      if (pending.size) next.set(key, { base, pending })
+      if (writes.length) next.set(key, { base, writes })
       else next.delete(key)
-      let visible = base
-      for (const value of pending.values()) if (value !== undefined) visible = value
-      changes[key] = visible
+      changes[key] = shown(base, writes)
     }
     const newest = start || latest.get(action) === id
     const pending =
@@ -16994,7 +17996,18 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       )
     notify(event)
   }
-  async function dispatch({ action, decl, input, at, optimistic, confirmed, resolve, reject, prior }) {
+  async function dispatch({
+    action,
+    decl,
+    input,
+    at,
+    optimistic,
+    replay,
+    confirmed,
+    resolve,
+    reject,
+    prior
+  }) {
     if (closed) return false
     const id = options.nextMutationId?.() ?? ++serial
     const job = {
@@ -17006,6 +18019,7 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       aborted: false,
       cancel: null,
       optimistic: !!optimistic,
+      replay,
       fields: new Set([...Object.keys(optimistic ?? {}), ...confirmed])
     }
     const args = actionArguments(decl, input, check)
@@ -17030,8 +18044,11 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
           options.actions[decl.name](args, writeContext(job))
         ])
         if (closed) return false
-        if (reply?.ok === true) patch = resolve(check(decl.result, reply.value, prior))
-        else if (reply?.ok === false && decl.failureType && Object.hasOwn(reply, 'failure')) {
+        if (reply?.ok === true) {
+          const result = resolve(check(decl.result, reply.value, prior))
+          job.rebased = result.rebased
+          patch = result.patch
+        } else if (reply?.ok === false && decl.failureType && Object.hasOwn(reply, 'failure')) {
           // A typed refusal can only supply an error. Never reconcile,
           // invalidate or repeat a write after a server rejection.
           const message = reject(check(decl.failureType, reply.failure))
@@ -17070,7 +18087,12 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       if (!layers.size) return state
       return Object.freeze({
         ...state,
-        ...Object.fromEntries([...layers].map(([name, v]) => [name, v.base]))
+        ...Object.fromEntries(
+          [...layers].map(([name, { base, writes = [] }]) => {
+            const settled = writes.filter((x) => !x.open)
+            return [name, shown(base, rebuild(base, settled))]
+          })
+        )
       })
     },
     dispose() {
@@ -17206,7 +18228,10 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
         for (const change of edits) {
           const key = change.target.path[0]
           const right = run(change.value, next)
-          const value = change.op === '=' ? right : scalarBinary(change.op[0], next[key], right)
+          const value =
+            change.op === '='
+              ? right
+              : scalarBinary(change.op[0], next[key], right, undefined, change.float)
           next[key] = value
           if (value !== env[key]) dirty |= bits.get(key)
           else dirty &= ~bits.get(key)
@@ -17768,7 +18793,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
   }
 }
 
-const program = {"entry":"Editor","components":[{"at":103,"name":"Editor","params":[],"fields":[{"at":135,"name":"title","k":"state","value":{"k":"format","parts":["High tide"],"at":149,"type":"String"},"type":"String"},{"at":165,"name":"draft","k":"state","value":{"k":"format","parts":["Blue hour"],"at":179,"type":"String"},"type":"String"}],"actions":[{"at":196,"name":"save","params":[],"single":true,"steps":[{"k":"let","at":227,"name":"proposed","value":{"k":"call","at":248,"name":"trim","args":[{"at":242,"name":"text","value":{"k":"ref","path":["draft"],"at":242,"type":"String"}}],"target":"builtin","type":"String"},"type":"String"},{"k":"optimistic","at":263,"changes":[{"at":288,"target":{"k":"ref","at":288,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":296,"path":["proposed"],"type":"String"}}]},{"k":"await","at":323,"name":"accepted","value":{"k":"call","at":348,"name":"titles.save","args":[{"at":360,"name":"value","value":{"k":"ref","at":360,"path":["proposed"],"type":"String"}}],"target":"mutation","type":"String"},"recover":{"k":"recover","at":370,"arms":[{"name":"Conflict","names":[],"body":{"k":"format","parts":["The title changed elsewhere. Your draft is still here."],"at":409,"type":"String"},"at":392,"fail":true},{"name":"ReadOnly","names":[],"body":{"k":"format","parts":["The document is read only."],"at":495,"type":"String"},"at":478,"fail":true}],"failureType":"Refusal"},"type":"String"},{"k":"edit","at":542,"changes":[{"at":561,"target":{"k":"ref","at":561,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":569,"path":["accepted"],"type":"String"}}]}]}],"views":[{"k":"widget","at":614,"name":"Title","args":[{"at":620,"name":"text","value":{"k":"ref","at":620,"path":["title"],"type":"String"}}]},{"k":"widget","at":635,"name":"TextField","args":[{"at":645,"name":"label","value":{"k":"format","parts":["Draft"],"at":645,"type":"String"}},{"at":654,"name":"value","value":{"k":"bind","at":654,"ref":{"k":"ref","at":659,"path":["draft"],"type":"String"},"type":"Binding\u003cString>"}}]},{"k":"widget","at":674,"name":"Button","args":[{"at":694,"name":"label","value":{"k":"format","parts":["Save"],"at":694,"type":"String"}},{"at":714,"name":"onPress","value":{"k":"ref","at":723,"path":["save"],"type":"Action"}},{"at":741,"name":"enabled","value":{"k":"binary","at":786,"op":"&&","a":{"k":"binary","at":764,"op":"&&","a":{"k":"unary","at":750,"op":"!","a":{"k":"ref","at":751,"path":["save","pending"],"type":"Bool"},"type":"Bool"},"b":{"k":"binary","at":780,"op":"!=","a":{"k":"call","at":773,"name":"trim","args":[{"at":767,"name":"text","value":{"k":"ref","path":["draft"],"at":767,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"format","parts":[],"at":783,"type":"String"},"type":"Bool"},"type":"Bool"},"b":{"k":"binary","at":802,"op":"!=","a":{"k":"call","at":795,"name":"trim","args":[{"at":789,"name":"text","value":{"k":"ref","path":["draft"],"at":789,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"ref","at":805,"path":["title"],"type":"String"},"type":"Bool"},"type":"Bool"}}]},{"k":"if","at":829,"test":{"k":"ref","at":832,"path":["save","pending"],"type":"Bool"},"yes":[{"k":"widget","at":859,"name":"Text","args":[{"at":864,"name":"text","value":{"k":"format","parts":["Waiting for a reply…"],"at":864,"type":"String"}}]}],"no":[]},{"k":"if","at":906,"capture":"message","test":{"k":"ref","at":923,"path":["save","error"],"type":"String?"},"yes":[{"k":"widget","at":948,"name":"ErrorText","args":[{"at":958,"name":"text","value":{"k":"ref","at":958,"path":["message"],"type":"String"}}]}],"no":[]}],"owns":[],"placement":"client"}],"functions":[],"sources":[{"at":36,"name":"titles.save","params":[{"at":62,"name":"value","type":"String","init":null}],"result":"String","mutation":true,"invalidates":[],"failureType":"Refusal"}],"records":[],"unions":[{"name":"Refusal","param":null,"at":0,"variants":[{"at":15,"name":"Conflict","types":[]},{"at":26,"name":"ReadOnly","types":[]}]}]}
+const program = {"entry":"Editor","components":[{"at":103,"name":"Editor","params":[],"fields":[{"at":135,"name":"title","k":"state","value":{"k":"format","parts":["High tide"],"at":149,"type":"String"},"type":"String"},{"at":165,"name":"draft","k":"state","value":{"k":"format","parts":["Blue hour"],"at":179,"type":"String"},"type":"String"}],"actions":[{"at":196,"name":"save","params":[],"single":true,"steps":[{"k":"let","at":227,"name":"proposed","value":{"k":"call","at":248,"name":"trim","args":[{"at":242,"name":"text","value":{"k":"ref","path":["draft"],"at":242,"type":"String"}}],"target":"builtin","type":"String"},"type":"String"},{"k":"optimistic","at":263,"changes":[{"at":288,"target":{"k":"ref","at":288,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":296,"path":["proposed"],"type":"String"}}]},{"k":"await","at":323,"name":"accepted","value":{"k":"call","at":348,"name":"titles.save","args":[{"at":360,"name":"value","value":{"k":"ref","at":360,"path":["proposed"],"type":"String"}}],"target":"mutation","type":"String"},"recover":{"k":"recover","at":370,"arms":[{"name":"Conflict","names":[],"body":{"k":"format","parts":["The title changed elsewhere. Your draft is still here."],"at":409,"type":"String"},"at":392,"fail":true},{"name":"ReadOnly","names":[],"body":{"k":"format","parts":["The document is read only."],"at":495,"type":"String"},"at":478,"fail":true}],"failureType":"Refusal"},"type":"String"},{"k":"edit","at":542,"changes":[{"at":561,"target":{"k":"ref","at":561,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":569,"path":["accepted"],"type":"String"}}]}]}],"views":[{"k":"widget","at":614,"name":"Title","args":[{"at":620,"name":"text","value":{"k":"ref","at":620,"path":["title"],"type":"String"}}]},{"k":"widget","at":635,"name":"TextField","args":[{"at":645,"name":"label","value":{"k":"format","parts":["Draft"],"at":645,"type":"String"}},{"at":654,"name":"value","value":{"k":"bind","at":654,"ref":{"k":"ref","at":659,"path":["draft"],"type":"String"},"type":"Binding\u003cString>"}}]},{"k":"widget","at":674,"name":"Button","args":[{"at":694,"name":"label","value":{"k":"format","parts":["Save"],"at":694,"type":"String"}},{"at":714,"name":"onPress","value":{"k":"ref","at":723,"path":["save"],"type":"Action"}},{"at":741,"name":"enabled","value":{"k":"binary","at":786,"op":"&&","a":{"k":"binary","at":764,"op":"&&","a":{"k":"unary","at":750,"op":"!","a":{"k":"ref","at":751,"path":["save","pending"],"type":"Bool"},"type":"Bool"},"b":{"k":"binary","at":780,"op":"!=","a":{"k":"call","at":773,"name":"trim","args":[{"at":767,"name":"text","value":{"k":"ref","path":["draft"],"at":767,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"format","parts":[],"at":783,"type":"String"},"type":"Bool"},"type":"Bool"},"b":{"k":"binary","at":802,"op":"!=","a":{"k":"call","at":795,"name":"trim","args":[{"at":789,"name":"text","value":{"k":"ref","path":["draft"],"at":789,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"ref","at":805,"path":["title"],"type":"String"},"type":"Bool"},"type":"Bool"}}]},{"k":"if","at":829,"test":{"k":"ref","at":832,"path":["save","pending"],"type":"Bool"},"yes":[{"k":"widget","at":859,"name":"Text","args":[{"at":864,"name":"text","value":{"k":"format","parts":["Waiting for a reply…"],"at":864,"type":"String"}}]}],"no":[]},{"k":"if","at":906,"capture":"message","test":{"k":"ref","at":923,"path":["save","error"],"type":"?\u003cString>"},"yes":[{"k":"widget","at":948,"name":"ErrorText","args":[{"at":958,"name":"text","value":{"k":"ref","at":958,"path":["message"],"type":"String"}}]}],"no":[]}],"owns":[],"placement":"client"}],"functions":[],"sources":[{"at":36,"name":"titles.save","params":[{"at":62,"name":"value","type":"String","init":null}],"result":"String","mutation":true,"invalidates":[],"failureType":"Refusal"}],"records":[],"unions":[{"name":"Refusal","param":null,"at":0,"variants":[{"at":15,"name":"Conflict","types":[]},{"at":26,"name":"ReadOnly","types":[]}]}]}
 
 
 
