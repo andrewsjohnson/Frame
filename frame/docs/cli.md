@@ -13,7 +13,7 @@ Run project commands from the project directory. For the starter, substitute `no
 | `frame sync App.frame Badge.frame` | Generate types for specific entries |
 | `frame check` | Sync the package's Frame imports and check configured TypeScript sources |
 | `frame inspect Counter App.frame` | [Production renderer, possible updates and reasons for fallback](updates.md) |
-| `frame check App.frame` | Type checks, imports and effect errors |
+| `frame check App.frame` | Type checks, imports and effect errors, with [up to twelve problems per run](editor.md#several-problems-at-once) |
 | `frame dev App.frame --port 4141` | A local URL and a live preview |
 | `frame fmt App.frame` | Formatted text on stdout with no file changes |
 | `frame fmt --check App.frame` | A nonzero exit if formatting differs |

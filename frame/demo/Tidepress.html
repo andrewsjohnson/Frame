@@ -907,6 +907,42 @@ class FrameError extends Error {
       .join('\n')
   }
 }
+// One compile can report several independent problems. The first is thrown and
+// carries the rest, so a caller that shows one error keeps working.
+const maxErrors = 12
+const allErrors = (error) => [error, ...(error?.additional ?? [])]
+function collectErrors() {
+  const found = []
+  let depended = null
+  return {
+    get failed() {
+      return !!(found.length || depended)
+    },
+    get full() {
+      return found.length >= maxErrors
+    },
+    add(error) {
+      // This problem follows from another one that is already listed.
+      if (error.code === 'E_DEPENDS') {
+        depended ??= error
+        return
+      }
+      for (const e of allErrors(error))
+        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
+          found.push(e)
+      delete error.additional
+    },
+    finish() {
+      const [first, ...more] = found
+      if (!first) {
+        if (depended) throw depended
+        return
+      }
+      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      throw first
+    }
+  }
+}
 function fail(node, message, code = 'E0100', hint = '') {
   throw new FrameError(code, message, node.at, hint)
 }

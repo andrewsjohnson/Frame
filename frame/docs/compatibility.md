@@ -17,6 +17,10 @@ Patch releases keep valid source and documented host contracts compatible. Minor
 
 Keep the compiler, generated modules, TypeScript declarations, server manifest and client runtime on the same version. Rebuild all of them for each deployment. Generated JavaScript, CSS hashes, IR numbering, internal symbol names, serialized caches and diagnostic wording are implementation details. Do not exchange saved IR or debugger checkpoints between releases. Source and application-owned data are the durable inputs.
 
+## Several problems in one check
+
+A failed check can now print more than one problem, up to twelve. Each keeps its code and its `file:line:column` heading, and the exit status is unchanged. A script that expects one heading per run should read them all. A caught compiler error is still the first problem. Its optional `additional` list holds the others. See [the editor guide](editor.md#several-problems-at-once).
+
 ## Quotes inside interpolation
 
 A string can now contain quoted text inside an interpolation, as in `"{if open { "Close" } else { "Open" }}"`. Strings joined around a brace, such as `"{" + name + "}"` or `"{x == " + name + "}"`, keep their meaning. One rare form changes. If a string opens a brace and stops partway through an expression, and only punctuation separates it from the string that closes the brace, the two now read as one. `["{x ==", "}"]` is an example. Write the literal brace as `\{` to keep them separate.

@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { formatFrame } from '../src/format.mjs'
-import { FrameError } from '../src/parser.mjs'
+import { allErrors, FrameError } from '../src/parser.mjs'
 import { auditEffects, printEffects } from '../tools/effects.mjs'
 import { openProject } from '../src/project-node.mjs'
 import { openTestProject, testSummary } from '../tools/test-project.mjs'
@@ -92,7 +92,12 @@ function formatFiles(args) {
     try {
       formatted = formatFrame(source, { test: path.endsWith('.test.frame') })
     } catch (error) {
-      if (error instanceof FrameError) throw Error(error.format(source, path))
+      if (error instanceof FrameError)
+        throw Error(
+          allErrors(error)
+            .map((e) => e.format(source, path))
+            .join('\n\n')
+        )
       throw error
     }
     if (!mode) return process.stdout.write(formatted)

@@ -37,6 +37,42 @@ export class FrameError extends Error {
       .join('\n')
   }
 }
+// One compile can report several independent problems. The first is thrown and
+// carries the rest, so a caller that shows one error keeps working.
+export const maxErrors = 12
+export const allErrors = (error) => [error, ...(error?.additional ?? [])]
+export function collectErrors() {
+  const found = []
+  let depended = null
+  return {
+    get failed() {
+      return !!(found.length || depended)
+    },
+    get full() {
+      return found.length >= maxErrors
+    },
+    add(error) {
+      // This problem follows from another one that is already listed.
+      if (error.code === 'E_DEPENDS') {
+        depended ??= error
+        return
+      }
+      for (const e of allErrors(error))
+        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
+          found.push(e)
+      delete error.additional
+    },
+    finish() {
+      const [first, ...more] = found
+      if (!first) {
+        if (depended) throw depended
+        return
+      }
+      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      throw first
+    }
+  }
+}
 export function fail(node, message, code = 'E0100', hint = '') {
   throw new FrameError(code, message, node.at, hint)
 }
@@ -274,10 +310,13 @@ function lowerSteps(steps, top = false) {
   }
   return out
 }
+const declarationStart = /^(?:component|server|client|react|style|theme|model|type|source|js|fn|record)$/
 export class Parser {
   constructor(source, offset = 0) {
     this.ts = scan(source, offset)
     this.i = 0
+    this.source = source
+    this.offset = offset
   }
   get t() {
     return this.ts[this.i]
@@ -1074,6 +1113,29 @@ export class Parser {
     })
     return { at, name, values }
   }
+  // Resume at the next declaration that starts its own line. A missing brace
+  // is noticed there, so look again at the whole line that failed. The module
+  // reader blanks a leading export, which leaves seven spaces.
+  skipDeclaration(start) {
+    const lineOf = (token) => this.source.lastIndexOf('\n', token.at - this.offset - 1) + 1
+    const failed = lineOf(this.t)
+    const initial = this.source.slice(lineOf(this.ts[start]), this.ts[start].at - this.offset)
+    let i = Math.max(this.i, start + 1)
+    while (i > start + 1 && lineOf(this.ts[i - 1]) === failed) i--
+    for (; this.ts[i].k !== 'end'; i++) {
+      const token = this.ts[i],
+        line = lineOf(token)
+      const indent = this.source.slice(line, token.at - this.offset)
+      // Indented top-level declarations are legal too; recover at a peer.
+      if (
+        (/^(?: {7})?$/.test(indent) ||
+          (/^[ \t]*$/.test(initial) && (indent === initial || indent === initial + '       '))) &&
+        declarationStart.test(token.v)
+      )
+        break
+    }
+    this.i = i
+  }
   program(module = false) {
     const themes = [],
       records = [],
@@ -1082,7 +1144,7 @@ export class Parser {
       components = [],
       unions = [],
       models = []
-    while (this.t.k !== 'end') {
+    const declaration = () => {
       const { at, v } = this.t
       // Placement is contextual, so existing fields and parameters named
       // "client" or "server" retain their meaning.
@@ -1230,6 +1292,18 @@ export class Parser {
           'Expected component, server, client, react component, style, theme, model, type, source, fn or record'
         )
     }
+    const errors = collectErrors()
+    while (this.t.k !== 'end' && !errors.full) {
+      const start = this.i
+      try {
+        declaration()
+      } catch (error) {
+        if (!(error instanceof FrameError)) throw error
+        errors.add(error)
+        this.skipDeclaration(start)
+      }
+    }
+    errors.finish()
     const entry = components.findLast((c) => !c.react)?.name
     if (!module && !entry) fail(this.t, 'Define a component to run')
     return {
