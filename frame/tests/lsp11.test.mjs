@@ -239,3 +239,13 @@ test('resolves TypeScript once per unchanged dependency graph and refreshes only
   })
   assert.deepEqual(app.diagnostics(), [])
 })
+
+test('signature help exposes separate map callback overloads', (t) => {
+  const { open } = setup(t)
+  const { at, call } = open('component A(names: List<String>) { let labels = names.map((name, i) => "{i}:{name}") view {} }')
+  const result = call('signatureHelp', at('names.map(', 'names.map('.length)).result
+  assert.equal(result.signatures.length, 2)
+  assert.match(result.signatures[0].label, /transform: \(String\) -> U/)
+  assert.match(result.signatures[1].label, /transform: \(String, Int\) -> U/)
+  assert.deepEqual(result.signatures.map((x) => x.parameters), [[{ label: 'transform' }], [{ label: 'transform' }]])
+})
