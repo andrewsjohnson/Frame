@@ -1710,6 +1710,18 @@ component Lookup() {
 <td>Bind Bool state.</td>
 </tr>
 <tr>
+<td><code>Select(&quot;Size&quot;, bind size, [&quot;S&quot;, &quot;M&quot;, &quot;L&quot;])</code></td>
+<td>Bind one <a href="#language--select-link-and-image">choice from a list</a>.</td>
+</tr>
+<tr>
+<td><code>Link(&quot;Docs&quot;, to: &quot;/docs&quot;)</code></td>
+<td>Go to an address.</td>
+</tr>
+<tr>
+<td><code>Image(&quot;/canyon.jpg&quot;, alt: &quot;A red canyon&quot;)</code></td>
+<td>Show a picture with its description.</td>
+</tr>
+<tr>
 <td><code>Palette(&quot;Ink&quot;, bind ink)</code></td>
 <td>Bind Color state.</td>
 </tr>
@@ -1740,6 +1752,56 @@ component Lookup() {
 </tbody>
 </table></div>
 <p>The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.</p>
+<h3 id="language--select-link-and-image">Select, Link and Image</h3>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Person { id: Int, name: String }
+
+component Assign(people: List&lt;Person&gt;) {
+    state size = &quot;M&quot;
+    state owner: Int? = none
+
+    view {
+        Select(&quot;Size&quot;, bind size, [&quot;S&quot;, &quot;M&quot;, &quot;L&quot;], showLabel: true)
+        Select(&quot;Owner&quot;, bind owner, people, key: p =&gt; p.id, text: p =&gt; p.name,
+               placeholder: &quot;Nobody&quot;)
+        Link(&quot;Team handbook&quot;, to: &quot;/handbook&quot;)
+        Image(&quot;/team.jpg&quot;, alt: &quot;The team at lunch&quot;, width: 320px, height: 200px)
+    }
+}</code></pre></div><p><code>Select</code> keeps the type of its options. They can be text, numbers, records or variants.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>key: x =&gt; x.id</code></td>
+<td>Turn an option into the value to bind. Leave it out when the options are the values.</td>
+</tr>
+<tr>
+<td><code>text: x =&gt; x.name</code></td>
+<td>Label each option. Required unless the options are String or Int.</td>
+</tr>
+<tr>
+<td><code>placeholder: String</code></td>
+<td>Shown while nothing is chosen. An optional field, such as <code>Int?</code>, can always be cleared by choosing it again. Its default is <code>None</code>.</td>
+</tr>
+<tr>
+<td><code>enabled: Bool</code></td>
+<td>Defaults to true.</td>
+</tr>
+<tr>
+<td><code>showLabel: Bool</code></td>
+<td>Show the label above the control. Defaults to false. The label is always the accessible name.</td>
+</tr>
+</tbody>
+</table></div>
+<p>If the bound value is not among the options, no option is shown as chosen. Two options with the same value are an error.</p>
+<p><code>Link</code> takes its text first, or a block of inline content such as an <code>Image</code>. Use <code>newTab: true</code> to open a new tab and <code>current: true</code> to mark the page the reader is on. <code>Link</code> accepts a path or an <code>http</code>, <code>https</code>, <code>mailto</code>, <code>tel</code> or <code>sms</code> address. A fixed address with another scheme, such as <code>javascript:</code>, is a compile error. An address computed while running that uses one becomes a link that cannot be followed.</p>
+<p>Links are ordinary page links by default. To use a router, pass its component to <code>configure({ Link })</code>. It receives <code>href</code> and the rest of the attributes. A server page and each client entry are configured separately.</p>
+<p><code>Image</code> always needs <code>alt</code>. Describe the picture, or write <code>alt: &quot;&quot;</code> when it is only decoration. Give it a <code>width</code> and <code>height</code> to keep the page from moving while it loads. It fills that space and crops the edges. Use <code>contain: true</code> to show the whole picture. Images load as they come near the screen. Add <code>eager: true</code> to one that is visible at the start.</p>
+<p><code>Link</code> and <code>Image</code> work in server components. <code>Select</code> needs a client component. If your program already declares its own <code>Select</code>, <code>Link</code> or <code>Image</code> component, yours is used. <a href="#source-examples-guide-frame">Guide.frame</a> is a small app that uses all three with no JavaScript or TypeScript.</p>
 <h2 id="language--styles-and-themes">Styles and themes</h2>
 <p>A style is a typed value applied to a built-in control. Inline properties are convenient for one-off values. Use a named style to share declarations or a pure function to choose them from the data.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>theme Studio {
@@ -2937,7 +2999,7 @@ npm run dev</code></pre></div><p>Open the local address printed by Next.js. The 
 </tr>
 </tbody>
 </table></div>
-<p>The last component with a body in the entry file is the page. A server view supports <code>Row</code>, <code>Column</code>, <code>Grid</code>, <code>Title</code>, <code>Text</code>, <code>ErrorText</code>, <code>Spinner</code>, styles, conditional branches, matches and keyed lists. Put interactive widgets, plots and React controls in client components. A client component cannot import and render a server component. Imports, aliases, function values and chained calls retain the restriction.</p>
+<p>The last component with a body in the entry file is the page. A server view supports <code>Row</code>, <code>Column</code>, <code>Grid</code>, <code>Title</code>, <code>Text</code>, <code>ErrorText</code>, <code>Spinner</code>, <code>Link</code>, <code>Image</code>, styles, conditional branches, matches and keyed lists. Put interactive widgets, plots and React controls in client components. A client component cannot import and render a server component. Imports, aliases, function values and chained calls retain the restriction.</p>
 <p>Pass <code>Int</code>, <code>Bool</code>, <code>String</code>, <code>Color</code>, <code>Length</code>, records, variants or lists across the boundary. The data restriction applies recursively. Build slots, actions, bindings, function values and <code>Paths</code> on the receiving side. Omitted defaults run locally. Values passed as props or rendered as text are visible to the user, even when a private provider produced them. Select only the fields you intend to display. Keep credentials and authorization logic in server providers.</p>
 <h2 id="server--configure-the-host">Configure the host</h2>
 <p>The <a href="#source-examples-next-app-archive-tsx">server wrapper</a> imports a <a href="#source-examples-next-app-library-tsx">client wrapper</a> that also displays the counters. A minimal server page for the full example can use the same wrapper.</p>
@@ -3906,6 +3968,10 @@ node bin/frame.mjs catalog tests/Quick.test.frame</code></pre></div><p>The last 
 <td>Replace and commit one text field, including a field configured to commit on blur.</td>
 </tr>
 <tr>
+<td><code>choose &quot;Utah&quot; from &quot;State&quot;</code></td>
+<td>Choose one option of a <code>Select</code> by its visible text. Use the placeholder text to clear an optional field.</td>
+</tr>
+<tr>
 <td><code>advance 300ms</code></td>
 <td>Move the clock forward. Use a whole duration from 0ms to 24h in ms, s, min or h.</td>
 </tr>
@@ -4346,6 +4412,8 @@ TIDEPRESS_BROWSER=webkit npm run test:hosts</code></pre></div><p>The browser sui
 </table></div>
 <p>Patch releases keep valid source and documented host contracts compatible. Minor releases may add syntax, optional fields and diagnostics. Announce deprecations in release notes, provide a replacement and keep the old form until a major release. Fixes for incorrectly accepted programs may produce new diagnostics. Document those fixes with a minimal migration example.</p>
 <p>Keep the compiler, generated modules, TypeScript declarations, server manifest and client runtime on the same version. Rebuild all of them for each deployment. Generated JavaScript, CSS hashes, IR numbering, internal symbol names, serialized caches and diagnostic wording are implementation details. Do not exchange saved IR or debugger checkpoints between releases. Source and application-owned data are the durable inputs.</p>
+<h2 id="compatibility--select-link-and-image">Select, Link and Image</h2>
+<p>These controls are new. A program that already declares a component with one of these names keeps using its own, in single files and in linked projects. Records and other types can keep these names too.</p>
 <h2 id="compatibility--several-problems-in-one-check">Several problems in one check</h2>
 <p>A failed check can now print more than one problem, up to twelve. Each keeps its code and its <code>file:line:column</code> heading, and the exit status is unchanged. A script that expects one heading per run should read them all. A caught compiler error is still the first problem. Its optional <code>additional</code> list holds the others. See <a href="#editor--several-problems-at-once">the editor guide</a>.</p>
 <h2 id="compatibility--quotes-inside-interpolation">Quotes inside interpolation</h2>
@@ -5091,6 +5159,86 @@ component Chains() {
                         Plot(trace(p.trails, p.id),
                              ink: p.ink, height: 84px, radius: 8px)
                     }
+                }
+            }
+        }
+    }
+}</code></pre></div></article><article id="source-examples-guide-frame" hidden><p class="eyebrow">Archive file</p><h1>examples/Guide.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>type Plan = Someday | ThisYear | Visited
+
+type Order = ByName | ByState
+
+record Park {
+    id: Int
+    name: String
+    region: String
+    code: String
+    sky: String
+    land: String
+    plan: Plan
+}
+
+fn planned(plan: Plan) -&gt; String = match plan {
+    Someday =&gt; &quot;Someday&quot;
+    ThisYear =&gt; &quot;This year&quot;
+    Visited =&gt; &quot;Visited&quot;
+}
+
+fn ordered(order: Order) -&gt; String = match order {
+    ByName =&gt; &quot;Name&quot;
+    ByState =&gt; &quot;State&quot;
+}
+
+fn place(park: Park, order: Order) -&gt; String = match order {
+    ByName =&gt; park.name
+    ByState =&gt; &quot;{park.region} {park.name}&quot;
+}
+
+/// A small drawing, kept in the page so the guide works offline.
+fn scene(park: Park) -&gt; String = &quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 3'%3E%3Cpath fill='%23{park.sky}' d='M0 0h8v3H0z'/%3E%3Cpath fill='%23{park.land}' d='M0 3v-.8L2 1.1l1.4 1.1L5.6.9 8 2.2V3z'/%3E%3C/svg%3E&quot;
+
+style photo: Image {
+    height: 120px
+    radius: 8px
+}
+
+component Guide() {
+    state region: String? = none
+    state order = ByName
+    state parks = [
+        Park(1, &quot;Zion&quot;, &quot;Utah&quot;, &quot;zion&quot;, &quot;f4c98b&quot;, &quot;a5492a&quot;, ThisYear),
+        Park(2, &quot;Acadia&quot;, &quot;Maine&quot;, &quot;acad&quot;, &quot;9cc4e4&quot;, &quot;2f5d50&quot;, Someday),
+        Park(3, &quot;Olympic&quot;, &quot;Washington&quot;, &quot;olym&quot;, &quot;c9d6df&quot;, &quot;27496d&quot;, Someday),
+        Park(4, &quot;Arches&quot;, &quot;Utah&quot;, &quot;arch&quot;, &quot;8fb8de&quot;, &quot;c8552b&quot;, Visited)
+    ]
+    let shown = parks.filter(p =&gt; (region ?? p.region) == p.region).sortBy(p =&gt; place(p, order))
+
+    view {
+        Title(&quot;{count(shown)} parks&quot;)
+        Row {
+            Select(
+                &quot;State&quot;,
+                bind region,
+                [&quot;Maine&quot;, &quot;Utah&quot;, &quot;Washington&quot;],
+                placeholder: &quot;Every state&quot;,
+                showLabel: true
+            )
+            Select(&quot;Sort by&quot;, bind order, [ByName, ByState], text: ordered, showLabel: true)
+        }
+        for park in shown key park.id {
+            Column(gap: 8px) {
+                Image(scene(park), alt: &quot;&quot;, style: photo)
+                Row {
+                    Link(
+                        &quot;{park.name}, {park.region}&quot;,
+                        to: &quot;https://www.nps.gov/{park.code}/&quot;,
+                        newTab: true
+                    )
+                    Select(
+                        &quot;Plan for {park.name}&quot;,
+                        bind park.plan,
+                        [Someday, ThisYear, Visited],
+                        text: planned
+                    )
                 }
             }
         }
@@ -11463,11 +11611,14 @@ const frameLayout = `@layer frameBase, frame;
   .frame-column,.frame-row{flex-wrap:wrap}
   .frame-row{flex-direction:row;align-items:center;justify-content:space-between}
   .frame-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  .frame-textfield{min-width:0}
+  .frame-textfield,.frame-select{min-width:0}
+  .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
+  .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
   .frame-component [data-frame-node]{box-sizing:border-box}
-  .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-component :where(a,button,input,select,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
 }
 `
 const paletteLayout = `@layer frame {
@@ -12496,6 +12647,7 @@ function createUpdateTrace(options, renderer, component) {
 
 
 
+
 const freeze = Object.freeze
 function equal(a, b) {
   if (a === b) return true
@@ -13307,6 +13459,11 @@ function mount(ir, options = {}) {
           return [name, data]
         })
       )
+      if (v.settles) {
+        settleControl(v, args, equal)
+        rendered += args.choices?.length ?? 0
+        if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
+      }
       // Evaluate content where it is written. Its bindings and events keep
       // targeting this instance even when several layouts forward the slot.
       for (const slot of v.slots ?? []) {
@@ -14069,6 +14226,7 @@ function createTextInput(React) {
 
 
 
+
 // React and storage are provided by the application. No global DOM or disk access on import.
 function createReactHost(React, ir, defaults = {}) {
   const { createElement: h, useState, useEffect, useLayoutEffect, useSyncExternalStore, useRef } = React
@@ -14334,6 +14492,14 @@ function createReactHost(React, ir, defaults = {}) {
               onChange: (e) => bind(e.target.checked)
             })
           )
+        case 'Select':
+          return drawSelect(h, p, attrs, key, bind)
+        case 'Link':
+          return drawLink(h, v, { key, ...attrs }, config.Link, (child) =>
+            draw(child, owner, base, design, true)
+          )
+        case 'Image':
+          return drawImage(h, p, { key, ...attrs })
         case 'Palette':
           return h(
             'div',
@@ -14391,7 +14557,11 @@ function createReactHost(React, ir, defaults = {}) {
         style: host.style
       },
       root && config.stylesheet !== false
-        ? h('style', { 'data-frame-css': s.name }, emitCSS({ components: (config.program?.current ?? ir).components, design }))
+        ? h(
+            'style',
+            { 'data-frame-css': s.name },
+            emitCSS({ components: (config.program?.current ?? ir).components, design })
+          )
         : null,
       s.view.map((v) => draw(v, instance, path))
     )
@@ -14869,11 +15039,14 @@ const frameLayout = `@layer frameBase, frame;
   .frame-column,.frame-row{flex-wrap:wrap}
   .frame-row{flex-direction:row;align-items:center;justify-content:space-between}
   .frame-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  .frame-textfield{min-width:0}
+  .frame-textfield,.frame-select{min-width:0}
+  .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
+  .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
   .frame-component [data-frame-node]{box-sizing:border-box}
-  .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-component :where(a,button,input,select,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
 }
 `
 const paletteLayout = `@layer frame {
@@ -16221,11 +16394,14 @@ const frameLayout = `@layer frameBase, frame;
   .frame-column,.frame-row{flex-wrap:wrap}
   .frame-row{flex-direction:row;align-items:center;justify-content:space-between}
   .frame-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  .frame-textfield{min-width:0}
+  .frame-textfield,.frame-select{min-width:0}
+  .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
+  .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
   .frame-component [data-frame-node]{box-sizing:border-box}
-  .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-component :where(a,button,input,select,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
 }
 `
 const paletteLayout = `@layer frame {
@@ -17573,11 +17749,14 @@ const frameLayout = `@layer frameBase, frame;
   .frame-column,.frame-row{flex-wrap:wrap}
   .frame-row{flex-direction:row;align-items:center;justify-content:space-between}
   .frame-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  .frame-textfield{min-width:0}
+  .frame-textfield,.frame-select{min-width:0}
+  .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
+  .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
   .frame-component [data-frame-node]{box-sizing:border-box}
-  .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-component :where(a,button,input,select,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
 }
 `
 const paletteLayout = `@layer frame {
