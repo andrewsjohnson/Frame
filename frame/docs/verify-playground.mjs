@@ -53,6 +53,26 @@ try {
   await page.getByRole('button', { name: 'Updates', exact: true }).click()
   await report.getByText(/row reuse in 1 of 1 keyed loop/).waitFor()
   console.log('production update plans and live values passed')
+  await page.goto('about:blank')
+  await page.goto(playground + '#Counter')
+  await field.fill(
+    'component App() {\n    state count = one\n    let shown = count + 1\n    view {\n        Text("{shown}")\n        Text(two)\n    }\n}\n'
+  )
+  await page.getByText('2 issues', { exact: true }).waitFor()
+  await page.getByRole('button', { name: /Line 2, column 19/ }).waitFor()
+  await page.getByRole('button', { name: /^Next/ }).click()
+  await page.getByRole('button', { name: /Line 6, column 14/ }).waitFor()
+  // Projects have their own path to the problem list, as does the Tidepress studio.
+  const studio = new URL('../demo/Tidepress-Playground.html', import.meta.url).href
+  for (const url of [playground + '#Library', studio]) {
+    await page.goto('about:blank')
+    await page.goto(url)
+    await field.fill(
+      (await field.inputValue()) + '\nfn firstExtra() -> Int = one\nfn secondExtra() -> Int = two\n'
+    )
+    await page.getByText('2 issues', { exact: true }).waitFor()
+  }
+  console.log('independent problems and navigation passed')
   assert.deepEqual(errors, [])
   console.log('completion and live update passed')
 } finally {

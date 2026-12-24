@@ -7,6 +7,7 @@
   "local-rows.test.mjs":{"inputs":["src","vite/index.mjs"]},
   "production12.test.mjs":{"inputs":["src","docs/Save.frame"]},
   "regions11.test.mjs":{"inputs":["src","bin/frame.mjs","tools","vendor/typescript","examples/Tasks.frame","examples/Counter.frame","examples/library"]},
+  "multi-error.test.mjs":{"inputs":["src","bin/frame.mjs","tools","vendor/typescript"]},
   "lsp11.test.mjs":{"inputs":["src","tools/lsp.mjs","tools/local-symbols.mjs","tools/editor-cache.mjs","vendor/typescript","examples/Counter.frame","examples/Tasks.frame"]},
   "project-types.test.mjs":{"inputs":["src","bin/frame.mjs","tools","vendor/typescript","vite/starter/package.json"]},
   "vite-runtime.test.mjs":{"inputs":["src","vite/index.mjs","tools/sync-types.mjs","vendor/typescript","examples/Counter.frame"]},

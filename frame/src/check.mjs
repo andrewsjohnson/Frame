@@ -2,7 +2,7 @@ import { callbackEffects } from './callback-effects.mjs'
 import { designChecker } from './style-check.mjs'
 import { checkPlacement } from './graph.mjs'
 import { linkScalars } from './wasm.mjs'
-import { parse, fail, FrameError } from './parser.mjs'
+import { collectErrors, parse, fail, FrameError } from './parser.mjs'
 
 // These signatures are shared by the checker, editor and hosts. '?' here means an optional argument.
 const controls = {
@@ -526,12 +526,27 @@ function mutationStep(action, sources, foreign) {
     'Capture values with let, optionally update state in optimistic, then use try await and an optional edit.'
   )
 }
+// A name whose own declaration failed has no type. Stop checking whatever uses
+// it, without reporting a second problem.
+const dependsOn = (node, name) => fail(node, 'Depends on ' + name, 'E_DEPENDS')
 function validate(ir, probeAt, verifyJS, editor) {
+  // A completion probe needs the first answer. Everything else can continue
+  // past a problem to the next independent one.
+  const recover = probeAt == null
   const eager = prepareJS(ir, verifyJS)
   let usesRecovery = false,
     usesHost = false,
     effectZone = false,
-    usesCallbacks = false
+    usesCallbacks = false,
+    owner = null
+  const closures = [],
+    missingTypes = new Set()
+  // A misspelled type is one problem, not one for every value that uses it.
+  function relate(e) {
+    if (e.code !== 'E0203' && [...missingTypes].some((name) => e.message.split(/\W+/).includes(name)))
+      e.code = 'E_DEPENDS'
+    return e
+  }
   function checkReference(f, e) {
     requirePure(f, e)
     if (f?.hostEffects && !effectZone)
@@ -616,8 +631,10 @@ function validate(ir, probeAt, verifyJS, editor) {
       return typeExists(arg, node, param, container || { links: [] })
     }
     const generic = name === 'List' || sums.get(name)?.param
-    if (!dataTypes.has(name) && !types.has(name) && !variables(param).includes(name) && !generic)
+    if (!dataTypes.has(name) && !types.has(name) && !variables(param).includes(name) && !generic) {
+      missingTypes.add(name)
       fail(node, 'Unknown type ' + name, 'E0203')
+    }
     if (!!arg !== !!generic) fail(node, 'Wrong number of type arguments for ' + name, 'E0305')
     if (container && type === 'Paths') fail(node, 'Paths cannot be stored inside a data type', 'E0305')
     if (container && types.has(name)) container.links.push(name)
@@ -628,7 +645,7 @@ function validate(ir, probeAt, verifyJS, editor) {
     if (!c.react)
       for (const p of c.params)
         if (isOptional(p.type) && !p.init) p.init = { k: 'literal', at: p.at, type: p.type, value: null }
-  for (const def of [...ir.unions, ...ir.records, ...ir.functions, ...ir.components, ...ir.models]) {
+  const checkSignature = (def) => {
     const seen = new Set()
     for (const p of variables(def.param)) {
       if (globalNames.has(p) || seen.has(p)) fail(def, 'Type parameter conflicts with ' + p, 'E0201')
@@ -688,9 +705,11 @@ function validate(ir, probeAt, verifyJS, editor) {
           fail(p, 'Pass styles to built-in controls or pure functions', 'E0802')
     }
   }
+  const signatures = [...ir.unions, ...ir.records, ...ir.functions, ...ir.components, ...ir.models]
+  independent(signatures, checkSignature)
   const sources = new Map(),
     contracts = new Map()
-  for (const src of ir.sources) {
+  const checkSource = (src) => {
     unique(globalNames, src)
     sources.set(src.name, src)
     boundScope(src)
@@ -708,6 +727,7 @@ function validate(ir, probeAt, verifyJS, editor) {
       typeExists(src.failureType, src, null, { links: [] })
     }
   }
+  independent(ir.sources, checkSource)
   // Resolve invalidations after collecting signatures so forward references
   // work. The browser must never receive a private source identifier.
   for (const src of ir.sources)
@@ -770,8 +790,6 @@ function validate(ir, probeAt, verifyJS, editor) {
       )
     return result
   }
-  let owner = null
-  const closures = []
   // Preserve a writable root only for operations that retain each input row.
   // The key is resolved against the current source at write time.
   function rowSource(e, scope) {
@@ -1029,6 +1047,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           return sub(e, hint)
         }
         if (!b) fail(e, 'Unknown name ' + root, 'E0202')
+        if (b.kind === 'broken') dependsOn(e, root)
         if (
           phase === 'resumed' &&
           ['state', 'let', 'param', 'binding', 'action', 'resource'].includes(b.kind)
@@ -1467,36 +1486,49 @@ function validate(ir, probeAt, verifyJS, editor) {
     v.children = null
     for (const block of v.slots) views(block.children, scope)
   }
-  // Editor analysis can recover at independent sibling boundaries. Stop at
-  // the end of the group: none of the partial IR may reach later passes.
-  function independent(nodes, check, declarations = false) {
-    const errors = []
+  // Continue at independent sibling boundaries. Stop at the end of the group:
+  // none of the partial IR may reach later passes.
+  function independent(nodes, check, declarations = false, broken) {
+    const errors = collectErrors()
     for (const node of nodes) {
-      if (!editor) {
+      if (!recover) {
         check(node)
         continue
       }
       const depth = closures.length,
-        zone = effectZone
+        zone = effectZone,
+        parent = owner
       try {
-        if (declarations) editor.check(node, check)
+        if (declarations && editor) editor.check(node, check)
         else check(node)
       } catch (e) {
         if (!(e instanceof FrameError) || e.code === 'E_PROBE') throw e
         closures.length = depth
         effectZone = zone
-        errors.push(e, ...(e.additional ?? []))
-        if (errors.length >= 12) break
+        owner = parent
+        errors.add(relate(e))
+        broken?.(node)
+        if (errors.full) break
       }
     }
-    if (errors.length) {
-      const [first, ...more] = errors
-      if (more.length) first.additional = more.slice(0, 11)
-      throw first
+    errors.finish()
+  }
+  // Functions, models and components have declared signatures, so a problem in
+  // one group does not hide problems in the next.
+  const problems = collectErrors()
+  function stage(run) {
+    if (!recover) return run()
+    if (problems.full) return
+    try {
+      run()
+    } catch (e) {
+      // An internal failure on a tree that is already invalid adds nothing.
+      if (e instanceof FrameError) problems.add(e)
+      else if (!problems.failed || e instanceof RangeError) throw e
     }
   }
   function views(nodes, scope) {
-    if (editor && nodes.length > 1) return independent(nodes, (v) => views([v], scope))
+    if (recover && nodes.length > 1) return independent(nodes, (v) => views([v], scope))
     for (const v of nodes) {
       if (v.k === 'slot') {
         if (v.children) fail(v, 'Supply named content directly inside a component call', 'E1004')
@@ -1678,8 +1710,11 @@ function validate(ir, probeAt, verifyJS, editor) {
     expect(f.value, infer(f.value, boundScope(f), 'render', f.result), f.result)
     effectZone = false
   }
-  independent(ir.functions, checkFunction, true)
-  const readsFor = callbackEffects(fns)
+  stage(() => independent(ir.functions, checkFunction, true))
+  let readsFor = () => []
+  stage(() => {
+    readsFor = callbackEffects(fns)
+  })
   let usesLatest = false,
     usesParallel = false
   function checkComponent(c) {
@@ -1700,7 +1735,7 @@ function validate(ir, probeAt, verifyJS, editor) {
     for (const p of c.params) if (p.init) expect(p, infer(p.init, new Map(), 'render', p.type), p.type)
     if (c.owns.length) expandModels(c, models, scope, infer)
     for (const a of c.actions) unique(scope, a, { type: 'Action', kind: 'action', decl: a })
-    for (const d of c.fields) {
+    const checkField = (d) => {
       if (d.k === 'resource') {
         if (d.shared) extended = true
         const src = sources.get(d.value.name)
@@ -1740,7 +1775,7 @@ function validate(ir, probeAt, verifyJS, editor) {
         d.result = src.result
         d.type = 'Resource<' + d.result + '>'
         unique(scope, d, { kind: 'resource', type: d.type, resource: d })
-        continue
+        return
       }
       const initEnv =
         d.k === 'state'
@@ -1760,7 +1795,7 @@ function validate(ir, probeAt, verifyJS, editor) {
         source: d.k === 'let' && outer(t) === 'List' ? rowSource(d.value, scope) : undefined
       })
     }
-    for (const action of c.actions) {
+    const checkAction = (action) => {
       // Expanded model actions still have their original lexical scope.
       // Their parameters, let captures and replies may share a spelling
       // with a field on the component that owns them.
@@ -1973,10 +2008,39 @@ function validate(ir, probeAt, verifyJS, editor) {
           'E0501'
         )
     }
-    if (c.views) views(c.views, scope)
+    // An annotated field still has a known type when its value is wrong.
+    const keepName = (d) => {
+      if (scope.has(d.name)) return
+      let type = d.annotation
+      try {
+        if (type) typeExists(type, d)
+      } catch {
+        type = null
+      }
+      scope.set(d.name, type ? { kind: d.k, type } : { kind: 'broken' })
+    }
+    const errors = collectErrors()
+    for (const check of [
+      () => independent(c.fields, checkField, false, keepName),
+      () => independent(c.actions, checkAction),
+      () => c.views && views(c.views, scope)
+    ]) {
+      if (!recover) {
+        check()
+        continue
+      }
+      try {
+        check()
+      } catch (e) {
+        if (!(e instanceof FrameError) || e.code === 'E_PROBE') throw e
+        errors.add(relate(e))
+      }
+    }
+    errors.finish()
   }
-  independent(ir.models, checkComponent)
-  independent(ir.components, checkComponent, true)
+  stage(() => independent(ir.models, checkComponent))
+  stage(() => independent(ir.components, checkComponent, true))
+  problems.finish()
   for (const map of [types, fns, comps]) {
     const done = new Set(),
       inStack = new Set()

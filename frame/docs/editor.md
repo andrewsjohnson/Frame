@@ -39,7 +39,57 @@ If the SDK bin directory is on PATH, use the executable `frame` with the single 
 
 ## Editor scope
 
-The server provides completions, signature help, hover, definitions, references to local bindings and quick fixes for unambiguous spelling errors and missing delimiters. It can report up to twelve independent problems in sibling views or declarations. Parser errors and errors in prerequisites may stop the check earlier. The CLI still stops at the first compiler error.
+The server provides completions, signature help, hover, definitions, references to local bindings and quick fixes for unambiguous spelling errors and missing delimiters. It reports up to twelve independent problems, the same ones as the CLI and playground. See [Several problems at once](#several-problems-at-once).
+
+### Several problems at once
+
+A check continues past a problem to the next independent one. This file has four:
+
+```text
+fn total(price: Int) -> Int = price * quantity
+
+component Cart() {
+    state count: Int = "2"
+    let shown = total(cuont)
+    view {
+        Text("{shown}")
+        Text(coupon)
+    }
+}
+```
+
+```text
+Cart.frame:1:39  E0202  Unknown name quantity
+  fn total(price: Int) -> Int = price * quantity
+                                        ^
+
+Cart.frame:4:24  E0301  Expected Int, found String
+      state count: Int = "2"
+                         ^
+
+Cart.frame:5:23  E0202  Unknown name cuont
+      let shown = total(cuont)
+                        ^
+
+Cart.frame:8:14  E0202  Unknown name coupon
+          Text(coupon)
+               ^
+
+4 errors
+```
+
+`Text("{shown}")` is not listed. Its value depends on a `let` that already failed, so it is likely to be correct once that line is fixed. A field with a type annotation keeps its type after a bad value, and later uses of it are still checked.
+
+| Where | What is reported |
+| --- | --- |
+| Syntax | One problem per top-level declaration. Checking resumes at the next declaration that starts a line |
+| Text the scanner cannot read, such as an unclosed string | The first problem in the file |
+| Imports and exports | Each import that fails, and problems in every file that can be read |
+| Functions, parameters and fields | One problem per function, declaration signature, field and `let` |
+| Actions | One problem per action |
+| Views | One problem per control, including controls inside `if`, `for` and layouts |
+
+Types are checked after every file parses and links. Fixing a syntax error can therefore reveal type errors. Checks that need a valid program, including dependency cycles and server placement, run last.
 
 Local rename covers lambda parameters, loop variables, action captures, and bindings in `if let` and match cases. It checks a temporary copy to catch invalid names and accidental capture. State, actions, parameters and top-level declarations can affect callers or test files. Use the VS Code project command for supported prop renames. The server leaves all edits to the client.
 
