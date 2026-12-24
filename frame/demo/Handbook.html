@@ -1456,6 +1456,10 @@ component Totals() {
 <td>Build a new list with the expression’s element type.</td>
 </tr>
 <tr>
+<td><code>map(xs, (x, i) =&gt; expression)</code></td>
+<td>Also read the item's position in that list, from 0.</td>
+</tr>
+<tr>
 <td><code>reduce(xs, initial, (acc, x) =&gt; expression)</code></td>
 <td>Fold from the left. The callback returns the accumulator type. Empty input returns the initial value.</td>
 </tr>
@@ -1477,6 +1481,7 @@ component Totals() {
 </tr>
 </tbody>
 </table></div>
+<p><code>names.map((name, i) =&gt; &quot;{i + 1}. {name}&quot;)</code> numbers a list. The position counts the items <code>map</code> receives, so <code>names.filter(...).map(...)</code> numbers the filtered list. A named function or a function value with a second Int parameter works too. Other list functions do not pass a position. To refer to one item later, keep its id and use <code>find</code> or <code>lookup</code>, because positions change with the list.</p>
 <h2 id="language--typed-chains">Typed chains</h2>
 <p>Write <code>value.f(x)</code> for <code>f(value, x)</code>. Frame passes the receiver once as the first argument. Remaining arguments can use the normal names. The result type determines what the next dot offers. Autocomplete uses the same type checker, including inside an inferred callback.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>fn descending(xs: List&lt;Int&gt;) -&gt; List&lt;Int&gt; = xs.sortBy(n =&gt; n).reverse()
@@ -12583,7 +12588,8 @@ function indexed(site, items, key, value) {
 }
 const lib = {
   filter: (xs, keep) => listValue(xs.filter((x) => keep(x))),
-  map: (xs, transform) => listValue(xs.map((x) => transform(x))),
+  map: (xs, transform, indexed) =>
+    listValue(xs.map(indexed ? (x, i) => transform(x, i) : (x) => transform(x))),
   reduce: (xs, initial, combine) => xs.reduce((acc, x) => combine(acc, x), initial),
   sortBy: (xs, key) => {
     const indexed = xs.map((value) => ({ value, k: key(value) }))
@@ -12852,6 +12858,7 @@ function engine(ir, extensions, useWasm, readHost, observer) {
             const table = ir.collations[e.locale]
             args.splice(0, 3, items, (item) => collationKey(table, key(item)))
           }
+          if (e.indexed) args.push(true)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           // Collection operations in a callback can execute thousands of
           // times per field. Only track the outer pipeline, after its input

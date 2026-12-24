@@ -507,7 +507,14 @@ function symbolTable(source, code, from, ir) {
       }
     } else {
       const lambda = rest.match(/^\s*\(?\s*(\w+)\s*(?::\s*([\w<>]+))?\s*\)?\s*=>/)
+      const placed =
+        name === 'map' &&
+        rest.match(/^\s*\(\s*(\w+)\s*(?::\s*([\w<>]+)\s*)?,\s*(\w+)\s*(?::\s*Int\s*)?\)\s*=>/)
       if (lambda) declare(lambda[1], lambda[2] || type || '?', 'local')
+      else if (placed) {
+        declare(placed[1], placed[2] || type || '?', 'local')
+        declare(placed[3], 'Int', 'local')
+      }
     }
   }
   const loopKey = before.match(/\bfor\s+(\w+)(?:\s*,\s*\w+)?\s+in\s+(\w+)\s+key\s+[^{}]*$/)
@@ -873,7 +880,15 @@ function getCall(info) {
   }
   if (!def?.params) return null
   const boundary = info.server && index.components.includes(def) && !isServer(def)
-  const hint = signature(boundary ? { ...def, params: def.params.filter(wireInput) } : def)
+  let hint = signature(boundary ? { ...def, params: def.params.filter(wireInput) } : def)
+  const transform = def.name === 'map' && def.params.find((p) => p.name === 'transform')
+  const transformType = transform && callableSignature(transform.type)
+  if (transformType?.args?.length === 1) {
+    const indexed = { ...def, params: def.params.map((p) =>
+      p === transform ? { ...p, type: '(' + transformType.args[0] + ', Int) -> ' + transformType.result } : p
+    ) }
+    hint += '  |  ' + signature(indexed)
+  }
   if (index.components.includes(def)) def = { ...def, params: def.params.filter((p) => !isSlot(p)) }
   const used = new Set()
   let text = '',
@@ -933,8 +948,13 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
     if (lambda)
       (lambda[1] ?? lambda[2]).split(',').forEach((param, i) => {
         const [name, annotation] = param.trim().split(/\s*:\s*/)
-        if (name && !scope.has(name))
-          scope.set(name, { name, type: annotation || callback.args[i] || '?', kind: 'local' })
+        const position = i === 1 && call.def.name === 'map' && 'Int'
+        if (name && (position || !scope.has(name)))
+          scope.set(name, {
+            name,
+            type: annotation || callback.args[i] || position || '?',
+            kind: 'local'
+          })
       })
   }
   const payload = payloadOf(target)

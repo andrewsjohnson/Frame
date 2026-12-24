@@ -153,7 +153,8 @@ test('callback argument members complete in an unfinished expression', () => {
 })
 for (const [description, code, body, prefix] of [
   ['untyped standalone lambda', 'E0310', 'let y=x=>x+2'],
-  ['bad callback arity', 'E0310', 'let y=map([1],(x,y)=>x+y)'],
+  ['bad callback arity', 'E0310', 'let y=filter([1],(x,y)=>x>y)'],
+  ['too many map parameters', 'E0310', 'let y=map([1],(x,y,z)=>x+y+z)'],
   ['non-boolean predicate', 'E0301', 'let y=filter([1], x=>x+1)'],
   ['wrong reducer type', 'E0301', 'let y=reduce([1],0,(a,x)=>true)'],
   ['non-sortable key', 'E0312', 'let y=sortBy([1],x=>x>0)'],
