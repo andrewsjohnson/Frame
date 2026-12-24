@@ -623,6 +623,8 @@ Read [the language guide](docs/language.md) for the implemented grammar and boun
 
 ## Distribution
 
+Frame is available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Bundled third-party code keeps its own license.
+
 The SDK includes TypeScript 5.9.3 for declaration inference. The compiler and standard declarations are under vendor/typescript alongside the [license](vendor/typescript/LICENSE.txt) and [third-party notices](vendor/typescript/ThirdPartyNoticeText.txt). The compiler loads only when inference is requested. Generated JavaScript does not include TypeScript.
 
 `vendor/react.js` contains production builds of React, React DOM and Scheduler for the offline HTML target. Their license notices are included in `vendor/NOTICE.txt` and in HTML builds. `tools/vendor.mjs` is an optional rebuild tool. The compiler and examples have no install-time scripts.
