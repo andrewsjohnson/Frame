@@ -254,3 +254,17 @@ test('spelling fixes still reveal what they hide, in original positions', () => 
   assert.equal(found[0].at, source.indexOf('titel'))
   assert.equal(found[1].at, source.lastIndexOf('titel'))
 })
+
+test('missing types do not suppress unrelated missing value names', () => {
+  const source = 'component A() { state p: Foo = 1 view { Text(Foo) Text(abc) } }'
+  const expected = ['Unknown type Foo', 'Unknown name Foo', 'Unknown name abc']
+  assert.deepEqual(failures(() => compile(source)).map((e) => e.message), expected)
+  assert.deepEqual(diagnostics(source).map((e) => e.message), expected)
+})
+
+test('parser resumes at indented peer declarations', () => {
+  const { source, at } = marked(`    fn first() -> Int = ^= 1
+    fn second() -> Int = ^* 2
+    component A() { view { Text("ok") } }`)
+  assert.deepEqual(failures(() => compile(source)).map((e) => e.at), at)
+})

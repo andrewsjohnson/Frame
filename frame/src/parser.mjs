@@ -267,9 +267,9 @@ const precedence = new Map([
   ['/', 7],
   ['%', 7]
 ])
-// The write protocol and interruptible reads expect one straight line of steps.
-// Turn an early return, or a last branch that awaits, into a guard on that line.
-// Branches that remain only capture values and edit state.
+// Turn an early return, or a last branch that awaits, into a guard on one line
+// of steps. Local renderers can only run that shape. Other branches keep their
+// own steps, and an action follows the ones that it takes.
 const awaits = (steps) =>
   steps.some(
     (s) =>
@@ -306,13 +306,6 @@ function lowerSteps(steps, top = false) {
       out.push(guard(false), ...lowerSteps(s.yes, true))
       continue
     }
-    if (awaits(s.yes) || awaits(s.no))
-      fail(
-        s,
-        'An if that awaits must be the last step and cannot have an else block',
-        'E0415',
-        'Return early for the other case, then use try await after the if.'
-      )
     out.push({ ...s, yes: lowerSteps(s.yes), no: lowerSteps(s.no) })
   }
   return out
@@ -1126,13 +1119,20 @@ export class Parser {
   skipDeclaration(start) {
     const lineOf = (token) => this.source.lastIndexOf('\n', token.at - this.offset - 1) + 1
     const failed = lineOf(this.t)
+    const initial = this.source.slice(lineOf(this.ts[start]), this.ts[start].at - this.offset)
     let i = Math.max(this.i, start + 1)
     while (i > start + 1 && lineOf(this.ts[i - 1]) === failed) i--
     for (; this.ts[i].k !== 'end'; i++) {
       const token = this.ts[i],
         line = lineOf(token)
       const indent = this.source.slice(line, token.at - this.offset)
-      if (/^(?: {7})?$/.test(indent) && declarationStart.test(token.v)) break
+      // Indented top-level declarations are legal too; recover at a peer.
+      if (
+        (/^(?: {7})?$/.test(indent) ||
+          (/^[ \t]*$/.test(initial) && (indent === initial || indent === initial + '       '))) &&
+        declarationStart.test(token.v)
+      )
+        break
     }
     this.i = i
   }

@@ -142,8 +142,11 @@ export function localPlan(ir, explain) {
     if (a.params?.length || a.latest || !!a.single !== write || (!write && a.steps.at(-1)?.k !== 'edit'))
       return reject(a, 'action', a.name + ' needs a parameterless edit or a single server write.')
     const scope = new Map(bits)
+    let sent = false
     for (const step of a.steps) {
       if (
+        // Local writes capture every name before sending the request.
+        !sent &&
         step.k === 'let' &&
         !step.hostReads?.length &&
         scalars.has(step.type) &&
@@ -175,6 +178,7 @@ export function localPlan(ir, explain) {
           mask(arm.body, scope)
         }
         if (step.name) scope.set(step.name, 0)
+        sent = true
       } else return reject(step, 'action', a.name + ' needs additional action steps.')
     }
   }

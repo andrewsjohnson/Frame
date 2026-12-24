@@ -1,0 +1,34 @@
+import "./fixtures/Editor.frame"
+
+test "The first save creates a note and the next one renames it" {
+    mount Editor()
+    press "Save"
+    expect Text("Add a title")
+    enter "Cedar" into "Title"
+    press "Save"
+    let created = take notes.create("Cedar")
+    expect save.pending == true
+    expect Text("Add a title")
+    resolve created with 7
+    expect Text("Saved")
+    expect state.id == 7
+    enter "Birch" into "Title"
+    press "Save"
+    let renamed = take notes.rename(7, "Birch")
+    resolve renamed with "Birch"
+    expect Text("Saved")
+}
+
+test "A refused create stops the action and a retry can succeed" {
+    mount Editor()
+    enter "Cedar" into "Title"
+    press "Save"
+    let first = take notes.create("Cedar")
+    reject first with Denied
+    expect Text("You cannot add notes.")
+    expect state.id == none
+    press "Save"
+    let second = take notes.create("Cedar")
+    resolve second with 3
+    expect Text("Saved")
+}
