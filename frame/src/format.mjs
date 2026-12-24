@@ -155,6 +155,8 @@ function tokensWithComments(source, layout, test) {
       if (token.v === '!' || token.v === '-') token.unary = test || layout.unary?.has(token.at)
       if (token.v === '{') token.inline = layout.inline?.get(token.at)
       if (token.v === '(') token.grouped = layout.grouped?.has(token.at)
+      // The comma in `for item, index in` joins two names. It does not end a line.
+      if (token.v === ',') token.joins = out.at(-2)?.v === 'for'
     }
     end = token.at + token.v.length
     out.push(token)
@@ -250,7 +252,11 @@ function print(nodes, indent, lineWidth, newline) {
       const continuing = i < chainEnd && wrapChain
       const level = depth + Number(continuing)
       if (t.lines && prev) flush(t.lines)
-      else if (prev?.comment || (wrap && prev?.v === ',' && !t.trailing) || (continuing && t.v === '.'))
+      else if (
+        prev?.comment ||
+        (wrap && prev?.v === ',' && !prev.joins && !t.trailing) ||
+        (continuing && t.v === '.')
+      )
         flush()
       put(t, level)
       if (t.children) {

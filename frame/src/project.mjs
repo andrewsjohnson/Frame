@@ -1,6 +1,6 @@
 // Project linking is independent of storage. A reader receives paths within
 // one root, and the ordinary Frame checker sees resolved declarations.
-import { FrameError, parse, scan, jsContract } from './parser.mjs'
+import { allErrors, collectErrors, FrameError, parse, scan, jsContract } from './parser.mjs'
 import { builtins, yielding, widgets, compileParsed, resolveSlotBlocks } from './check.mjs'
 import { styleProperties } from './style-check.mjs'
 
@@ -66,7 +66,7 @@ function problem(file, at, message, code = 'E0901', related) {
 }
 function fileError(e, file) {
   if (e instanceof RangeError) e = new FrameError('E0102', 'Expression nesting limit exceeded')
-  if (e instanceof FrameError) e.file ??= file
+  if (e instanceof FrameError) for (const error of allErrors(e)) error.file ??= file
   throw e
 }
 function pathOf(input, base = '', at = 0) {
@@ -466,6 +466,7 @@ function link(unit, globalNames) {
             walk(x.list, locals)
             const block = new Set([...locals, x.item])
             walk(x.key, block)
+            if (x.index) block.add(x.index)
             return walk(x.children, block)
           }
           case 'choose':
@@ -620,6 +621,16 @@ function build(files, entry, options, cache, stats) {
     order = [],
     next = new Map()
   let size = 0
+  // Files are independent until they are linked. Report what is wrong in each.
+  const errors = collectErrors()
+  function attempt(run) {
+    try {
+      return run()
+    } catch (e) {
+      if (!(e instanceof FrameError)) throw e
+      errors.add(e)
+    }
+  }
   function load(file, parent = entry, at = 0) {
     if (loading.has(file))
       problem(parent, at, 'Import cycle: ' + [...loading, file].join(' → '), 'E0903')
@@ -650,11 +661,13 @@ function build(files, entry, options, cache, stats) {
     const unit = declarations(file, part, entry)
     graph.set(file, unit)
     loading.add(file)
-    for (const dep of unit.imports) if (!std.has(dep.file)) load(dep.file, file, dep.at)
+    for (const dep of unit.imports)
+      if (!std.has(dep.file) && !errors.full) attempt(() => load(dep.file, file, dep.at))
     loading.delete(file)
     order.push(unit)
   }
-  const single = load(entry)
+  const single = attempt(() => load(entry))
+  errors.finish()
   if (single) {
     try {
       const ir = compileParsed(structuredClone(single.ast), options)
@@ -679,10 +692,11 @@ function build(files, entry, options, cache, stats) {
       globalNames.set(def.name, def)
       byId.set(def.id, def)
     }
-    bindImports(unit, graph)
+    attempt(() => bindImports(unit, graph))
   }
+  errors.finish()
   let start = 0
-  for (const unit of order) {
+  const linkUnit = (unit) => {
     const { file } = unit
     let lowered
     try {
@@ -748,6 +762,8 @@ function build(files, entry, options, cache, stats) {
     next.get(file).signatures = signatures
     start = end + 1
   }
+  for (const unit of order) attempt(() => linkUnit(unit))
+  errors.finish()
   linked.project = project
   if (options.probeFile) {
     const unit = project.files.find((f) => f.file === options.probeFile)

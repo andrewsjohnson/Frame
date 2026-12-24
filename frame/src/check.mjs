@@ -1,8 +1,9 @@
+import { allSteps } from './values.mjs'
 import { callbackEffects } from './callback-effects.mjs'
 import { designChecker } from './style-check.mjs'
 import { checkPlacement } from './graph.mjs'
 import { linkScalars } from './wasm.mjs'
-import { parse, fail, FrameError } from './parser.mjs'
+import { collectErrors, parse, fail, FrameError } from './parser.mjs'
 
 // These signatures are shared by the checker, editor and hosts. '?' here means an optional argument.
 const controls = {
@@ -155,6 +156,29 @@ export function resolveSlotBlocks(call, params, isComponent) {
 const isAction = (t) => t === 'Action' || t?.startsWith('Action<')
 const callable = (t) => t?.startsWith('(')
 const fnType = (args, result) => '(' + args.join(', ') + ') -> ' + result
+// The first free read of an outer name, respecting expression-local bindings.
+function readsName(e, name) {
+  if (!e || typeof e !== 'object') return null
+  if (e.k === 'ref' && e.path[0] === name) return e
+  if (e.k === 'lambda' && e.params.some((p) => p.name === name)) return null
+  if (e.k === 'choose' && e.capture === name)
+    return readsName(e.test, name) ?? readsName(e.no, name)
+  if (e.k === 'match') {
+    const subject = readsName(e.value, name)
+    if (subject) return subject
+    for (const arm of e.arms) {
+      if (arm.names?.includes(name)) continue
+      const found = readsName(arm.body, name)
+      if (found) return found
+    }
+    return null
+  }
+  for (const child of Object.values(e)) {
+    const found = readsName(child, name)
+    if (found) return found
+  }
+  return null
+}
 function signature(t) {
   if (!callable(t)) return null
   let depth = 0,
@@ -452,15 +476,26 @@ function requirePure(f, node) {
     )
 }
 
+// Follow every path through an action. step returns the next state for one
+// state and one step. A return ends its path, so later steps never see it.
+function followPaths(steps, states, step) {
+  for (const [i, s] of steps.entries()) {
+    if (s.k === 'return') return new Set()
+    if (s.k === 'branch')
+      states = new Set([...followPaths(s.yes, states, step), ...followPaths(s.no, states, step)])
+    else states = new Set([...states].map((state) => step(state, s, steps[i + 1])))
+  }
+  return states
+}
+
 // An interruptible chain can send reads and publish one final local change.
 // Externally visible writes cannot be retracted by aborting a request.
 function checkLatest(action, sources) {
   let reads = 0
-  for (const s of action.steps) {
-    if (s.k === 'let' || s.k === 'guard') continue
-    if (s.k === 'edit' && s === action.steps.at(-1)) continue
+  for (const s of allSteps(action.steps)) {
+    if (['let', 'guard', 'branch', 'return', 'edit'].includes(s.k)) continue
     if (s.k !== 'await' && s.k !== 'parallel')
-      fail(s, 'A latest action can only edit state once at the end', 'E2202')
+      fail(s, 'A latest action can only edit state at the end', 'E2202')
     for (const step of s.k === 'parallel' ? s.reads : [s]) {
       const call = step.value
       const decl = call.k === 'call' && !call.receiver && sources.get(call.name)
@@ -481,10 +516,26 @@ function checkLatest(action, sources) {
       'E2201',
       'Use try await with a source or remove latest.'
     )
+  let edit
+  followPaths(action.steps, new Set(['reading']), (state, s) => {
+    if (s.k === 'edit') {
+      edit ??= s
+      return 'edited'
+    }
+    if (state === 'edited' && (s.k === 'await' || s.k === 'parallel'))
+      fail(
+        edit,
+        'A latest action can only edit state at the end',
+        'E2202',
+        'Another read can follow this edit. Capture values with let and edit after the last read.'
+      )
+    return state
+  })
 }
-function mutationStep(action, sources, foreign) {
-  const { steps } = action
-  const write = steps.find((s) => s.k === 'await' && !foreign.has(s) && s.value.name !== 'store.write')
+function mutationSteps(action, sources, foreign) {
+  const steps = allSteps(action.steps)
+  const awaited = steps.filter((s) => s.k === 'await')
+  const write = awaited.find((s) => !foreign.has(s) && s.value.name !== 'store.write')
   if (!write) {
     const invalid = steps.find(
       (s) => s.k === 'optimistic' || (s.k === 'await' && s.name && !foreign.has(s))
@@ -498,42 +549,75 @@ function mutationStep(action, sources, foreign) {
       )
     return
   }
-  const call = write.value
-  if (sources.has(call.name) && !sources.get(call.name).mutation)
+  const shape = (node, hint) =>
     fail(
-      call,
-      'Awaited source reads require a latest action',
-      'E1204',
-      'Use latest action for interruptible reads or declare a resource.'
+      node,
+      'A server action needs one write with an optional optimistic block and final edit',
+      'E1205',
+      hint ??
+        'Capture values with let, optionally update state in optimistic, then use try await and an optional edit.'
     )
-  if (call.k !== 'call' || call.receiver || !sources.get(call.name)?.mutation)
-    fail(
-      call,
-      'Expected a server action call' + (call.name ? ', found ' + call.name : ''),
-      'E1204',
-      'Declare a server action and call it directly with try await.'
-    )
-  let i = 0
-  while (steps[i]?.k === 'let' || steps[i]?.k === 'guard') i++
-  if (steps[i]?.k === 'optimistic') i++
-  if (steps[i] === write) {
-    i++
-    if (steps[i]?.k === 'edit') i++
-    if (!steps[i]) return write
+  for (const s of awaited) {
+    const call = s.value
+    if (sources.has(call.name) && !sources.get(call.name).mutation && call.name !== 'store.write')
+      fail(
+        call,
+        'Awaited source reads require a latest action',
+        'E1204',
+        'Use latest action for interruptible reads or declare a resource.'
+      )
+    if (foreign.has(s) || call.name === 'store.write')
+      shape(s, 'Keep storage writes and JavaScript calls in a separate single action.')
+    if (call.k !== 'call' || call.receiver || !sources.get(call.name)?.mutation)
+      fail(
+        call,
+        'Expected a server action call' + (call.name ? ', found ' + call.name : ''),
+        'E1204',
+        'Declare a server action and call it directly with try await.'
+      )
   }
-  fail(
-    steps[i] ?? write,
-    'A server action needs one write with an optional optimistic block and final edit',
-    'E1205',
-    'Capture values with let, optionally update state in optimistic, then use try await and an optional edit.'
-  )
+  // Different branches can send different writes. Each path sends at most one,
+  // because a second write could not be rolled back together with the first.
+  followPaths(action.steps, new Set(['start']), (state, s, next) => {
+    if (s.k === 'optimistic' || s.k === 'await') {
+      if (state === 'sent')
+        shape(s, 'Another write has already run on this path. Send one request from each branch.')
+      if (state === 'edited')
+        shape(s, 'An edit runs before this write. Move that change into optimistic or a final edit.')
+    }
+    if (s.k === 'optimistic') {
+      if (next?.k !== 'await') shape(next ?? s, 'Put try await directly after optimistic.')
+      return 'start'
+    }
+    if (s.k === 'await') return 'sent'
+    if (s.k !== 'edit') return state
+    // This edit is part of a confirmation on at least one path.
+    if (state === 'sent') s.confirms = true
+    return state === 'sent' ? 'sent' : 'edited'
+  })
+  return new Set(awaited)
 }
+// A name whose own declaration failed has no type. Stop checking whatever uses
+// it, without reporting a second problem.
+const dependsOn = (node, name) => fail(node, 'Depends on ' + name, 'E_DEPENDS')
 function validate(ir, probeAt, verifyJS, editor) {
+  // A completion probe needs the first answer. Everything else can continue
+  // past a problem to the next independent one.
+  const recover = probeAt == null
   const eager = prepareJS(ir, verifyJS)
   let usesRecovery = false,
     usesHost = false,
     effectZone = false,
-    usesCallbacks = false
+    usesCallbacks = false,
+    owner = null
+  const closures = [],
+    missingTypes = new Set()
+  // A misspelled type is one problem, not one for every value that uses it.
+  function relate(e) {
+    if (e.code === 'E0301' && [...missingTypes].some((name) => e.message.split(/\W+/).includes(name)))
+      e.code = 'E_DEPENDS'
+    return e
+  }
   function checkReference(f, e) {
     requirePure(f, e)
     if (f?.hostEffects && !effectZone)
@@ -618,8 +702,10 @@ function validate(ir, probeAt, verifyJS, editor) {
       return typeExists(arg, node, param, container || { links: [] })
     }
     const generic = name === 'List' || sums.get(name)?.param
-    if (!dataTypes.has(name) && !types.has(name) && !variables(param).includes(name) && !generic)
+    if (!dataTypes.has(name) && !types.has(name) && !variables(param).includes(name) && !generic) {
+      missingTypes.add(name)
       fail(node, 'Unknown type ' + name, 'E0203')
+    }
     if (!!arg !== !!generic) fail(node, 'Wrong number of type arguments for ' + name, 'E0305')
     if (container && type === 'Paths') fail(node, 'Paths cannot be stored inside a data type', 'E0305')
     if (container && types.has(name)) container.links.push(name)
@@ -630,7 +716,7 @@ function validate(ir, probeAt, verifyJS, editor) {
     if (!c.react)
       for (const p of c.params)
         if (isOptional(p.type) && !p.init) p.init = { k: 'literal', at: p.at, type: p.type, value: null }
-  for (const def of [...ir.unions, ...ir.records, ...ir.functions, ...ir.components, ...ir.models]) {
+  const checkSignature = (def) => {
     const seen = new Set()
     for (const p of variables(def.param)) {
       if (globalNames.has(p) || seen.has(p)) fail(def, 'Type parameter conflicts with ' + p, 'E0201')
@@ -690,9 +776,11 @@ function validate(ir, probeAt, verifyJS, editor) {
           fail(p, 'Pass styles to built-in controls or pure functions', 'E0802')
     }
   }
+  const signatures = [...ir.unions, ...ir.records, ...ir.functions, ...ir.components, ...ir.models]
+  independent(signatures, checkSignature)
   const sources = new Map(),
     contracts = new Map()
-  for (const src of ir.sources) {
+  const checkSource = (src) => {
     unique(globalNames, src)
     sources.set(src.name, src)
     boundScope(src)
@@ -710,6 +798,7 @@ function validate(ir, probeAt, verifyJS, editor) {
       typeExists(src.failureType, src, null, { links: [] })
     }
   }
+  independent(ir.sources, checkSource)
   // Resolve invalidations after collecting signatures so forward references
   // work. The browser must never receive a private source identifier.
   for (const src of ir.sources)
@@ -772,8 +861,6 @@ function validate(ir, probeAt, verifyJS, editor) {
       )
     return result
   }
-  let owner = null
-  const closures = []
   // Preserve a writable root only for operations that retain each input row.
   // The key is resolved against the current source at write time.
   function rowSource(e, scope) {
@@ -1031,6 +1118,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           return sub(e, hint)
         }
         if (!b) fail(e, 'Unknown name ' + root, 'E0202')
+        if (b.kind === 'broken') dependsOn(e, root)
         if (
           phase === 'resumed' &&
           ['state', 'let', 'param', 'binding', 'action', 'resource'].includes(b.kind)
@@ -1481,36 +1569,49 @@ function validate(ir, probeAt, verifyJS, editor) {
     v.children = null
     for (const block of v.slots) views(block.children, scope)
   }
-  // Editor analysis can recover at independent sibling boundaries. Stop at
-  // the end of the group: none of the partial IR may reach later passes.
-  function independent(nodes, check, declarations = false) {
-    const errors = []
+  // Continue at independent sibling boundaries. Stop at the end of the group:
+  // none of the partial IR may reach later passes.
+  function independent(nodes, check, declarations = false, broken) {
+    const errors = collectErrors()
     for (const node of nodes) {
-      if (!editor) {
+      if (!recover) {
         check(node)
         continue
       }
       const depth = closures.length,
-        zone = effectZone
+        zone = effectZone,
+        parent = owner
       try {
-        if (declarations) editor.check(node, check)
+        if (declarations && editor) editor.check(node, check)
         else check(node)
       } catch (e) {
         if (!(e instanceof FrameError) || e.code === 'E_PROBE') throw e
         closures.length = depth
         effectZone = zone
-        errors.push(e, ...(e.additional ?? []))
-        if (errors.length >= 12) break
+        owner = parent
+        errors.add(relate(e))
+        broken?.(node)
+        if (errors.full) break
       }
     }
-    if (errors.length) {
-      const [first, ...more] = errors
-      if (more.length) first.additional = more.slice(0, 11)
-      throw first
+    errors.finish()
+  }
+  // Functions, models and components have declared signatures, so a problem in
+  // one group does not hide problems in the next.
+  const problems = collectErrors()
+  function stage(run) {
+    if (!recover) return run()
+    if (problems.full) return
+    try {
+      run()
+    } catch (e) {
+      // An internal failure on a tree that is already invalid adds nothing.
+      if (e instanceof FrameError) problems.add(e)
+      else if (!problems.failed || e instanceof RangeError) throw e
     }
   }
   function views(nodes, scope) {
-    if (editor && nodes.length > 1) return independent(nodes, (v) => views([v], scope))
+    if (recover && nodes.length > 1) return independent(nodes, (v) => views([v], scope))
     for (const v of nodes) {
       if (v.k === 'slot') {
         if (v.children) fail(v, 'Supply named content directly inside a component call', 'E1004')
@@ -1535,9 +1636,25 @@ function validate(ir, probeAt, verifyJS, editor) {
               : null
         }
         unique(block, { name: v.item, at: v.at }, { type: inner(list), kind: 'local', row })
+        // Validate the position's name first, but keep it out of the key. Identity
+        // that follows position would move child state to another record.
+        const rows = new Map(block)
+        if (v.index) {
+          unique(rows, { name: v.index, at: v.at }, { type: 'Int', kind: 'local' })
+          const moved = readsName(v.key, v.index)
+          if (moved)
+            fail(
+              moved,
+              'A key cannot use the position ' + v.index,
+              'E0602',
+              'Positions change when the list is filtered or reordered. Use a stable value from ' +
+                v.item +
+                '.'
+            )
+        }
         if (!['Int', 'String'].includes(infer(v.key, block)))
           fail(v.key, 'Keys must be Int or String', 'E0602')
-        views(v.children, block)
+        views(v.children, rows)
         continue
       }
       if (v.k === 'if') {
@@ -1692,8 +1809,11 @@ function validate(ir, probeAt, verifyJS, editor) {
     expect(f.value, infer(f.value, boundScope(f), 'render', f.result), f.result)
     effectZone = false
   }
-  independent(ir.functions, checkFunction, true)
-  const readsFor = callbackEffects(fns)
+  stage(() => independent(ir.functions, checkFunction, true))
+  let readsFor = () => []
+  stage(() => {
+    readsFor = callbackEffects(fns)
+  })
   let usesLatest = false,
     usesParallel = false
   function checkComponent(c) {
@@ -1714,7 +1834,7 @@ function validate(ir, probeAt, verifyJS, editor) {
     for (const p of c.params) if (p.init) expect(p, infer(p.init, new Map(), 'render', p.type), p.type)
     if (c.owns.length) expandModels(c, models, scope, infer)
     for (const a of c.actions) unique(scope, a, { type: 'Action', kind: 'action', decl: a })
-    for (const d of c.fields) {
+    const checkField = (d) => {
       if (d.k === 'resource') {
         if (d.shared) extended = true
         const src = sources.get(d.value.name)
@@ -1754,7 +1874,7 @@ function validate(ir, probeAt, verifyJS, editor) {
         d.result = src.result
         d.type = 'Resource<' + d.result + '>'
         unique(scope, d, { kind: 'resource', type: d.type, resource: d })
-        continue
+        return
       }
       const initEnv =
         d.k === 'state'
@@ -1774,7 +1894,7 @@ function validate(ir, probeAt, verifyJS, editor) {
         source: d.k === 'let' && outer(t) === 'List' ? rowSource(d.value, scope) : undefined
       })
     }
-    for (const action of c.actions) {
+    const checkAction = (action) => {
       // Expanded model actions still have their original lexical scope.
       // Their parameters, let captures and replies may share a spelling
       // with a field on the component that owns them.
@@ -1789,7 +1909,7 @@ function validate(ir, probeAt, verifyJS, editor) {
         checkLatest(action, sources)
       }
       const foreign = new Map()
-      for (const s of action.steps) {
+      for (const s of allSteps(action.steps)) {
         if (s.k !== 'await' || s.value.k !== 'call' || s.value.receiver) continue
         const f = fns.get(s.value.name)
         if (!f?.js) continue
@@ -1811,20 +1931,35 @@ function validate(ir, probeAt, verifyJS, editor) {
           )
         foreign.set(s, f)
       }
-      const mutation = !action.latest && mutationStep(action, sources, foreign)
+      const mutation = !action.latest && mutationSteps(action, sources, foreign)
       const effects = new Set()
       let phase = 'action'
+      // True when later steps can still run.
       const checkSteps = (steps, local) => {
-        for (const s of steps) {
-          if (s.k === 'return') continue
+        for (const [i, s] of steps.entries()) {
+          if (s.k === 'return') return false
           if (s.k === 'guard') {
             const block = condition(s.present ? { ...s, capture: '$value' } : s, local, phase)
             if (s.capture) local.set(s.capture, block.get(s.capture))
             continue
           }
           if (s.k === 'branch') {
-            checkSteps(s.yes, condition(s, local, phase))
-            checkSteps(s.no, new Map(local))
+            // Each branch starts from the same point. Later steps have resumed
+            // if any branch that reaches them has awaited.
+            const before = phase
+            const ends = [
+              [s.yes, condition(s, local, phase)],
+              [s.no, new Map(local)]
+            ].map(([branch, scope]) => {
+              phase = before
+              return checkSteps(branch, scope) ? phase : null
+            })
+            phase = ends.includes('resumed') ? 'resumed' : before
+            if (ends.every((end) => end === null)) {
+              if (steps[i + 1])
+                fail(steps[i + 1], 'This step can never run after return', 'E0415')
+              return false
+            }
             continue
           }
           if (s.k === 'edit' || s.k === 'optimistic') effects.add('State')
@@ -1859,7 +1994,7 @@ function validate(ir, probeAt, verifyJS, editor) {
             unique(local, s, { kind: 'local', type })
             s.type = type
           } else if (
-            s === mutation ||
+            mutation?.has?.(s) ||
             foreign.has(s) ||
             (action.latest && (s.k === 'await' || s.k === 'parallel'))
           ) {
@@ -1928,7 +2063,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           } else {
             const assigned = new Set()
             for (const x of s.changes) {
-              if (mutation) {
+              if (s.k === 'optimistic' || s.confirms) {
                 const [name] = x.target.path
                 if (
                   x.op !== '=' ||
@@ -1956,6 +2091,7 @@ function validate(ir, probeAt, verifyJS, editor) {
             }
           }
         }
+        return true
       }
       checkSteps(action.steps, local)
       action.effects = [...effects]
@@ -1978,7 +2114,8 @@ function validate(ir, probeAt, verifyJS, editor) {
               'Include ' + name + ' in the effect set or omit the annotation.'
             )
       }
-      if (phase === 'resumed' && !action.single && !action.latest && !mutation)
+      const waits = allSteps(action.steps).some((s) => s.k === 'await' || s.k === 'parallel')
+      if (waits && !action.single && !action.latest && !mutation)
         fail(
           action,
           foreign.size
@@ -1987,10 +2124,39 @@ function validate(ir, probeAt, verifyJS, editor) {
           'E0501'
         )
     }
-    if (c.views) views(c.views, scope)
+    // An annotated field still has a known type when its value is wrong.
+    const keepName = (d) => {
+      if (scope.has(d.name)) return
+      let type = d.annotation
+      try {
+        if (type) typeExists(type, d)
+      } catch {
+        type = null
+      }
+      scope.set(d.name, type ? { kind: d.k, type } : { kind: 'broken' })
+    }
+    const errors = collectErrors()
+    for (const check of [
+      () => independent(c.fields, checkField, false, keepName),
+      () => independent(c.actions, checkAction),
+      () => c.views && views(c.views, scope)
+    ]) {
+      if (!recover) {
+        check()
+        continue
+      }
+      try {
+        check()
+      } catch (e) {
+        if (!(e instanceof FrameError) || e.code === 'E_PROBE') throw e
+        errors.add(relate(e))
+      }
+    }
+    errors.finish()
   }
-  independent(ir.models, checkComponent)
-  independent(ir.components, checkComponent, true)
+  stage(() => independent(ir.models, checkComponent))
+  stage(() => independent(ir.components, checkComponent, true))
+  problems.finish()
   for (const map of [types, fns, comps]) {
     const done = new Set(),
       inStack = new Set()

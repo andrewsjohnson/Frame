@@ -6,7 +6,7 @@ import { compileProject, projectLocation } from './project.mjs'
 import { compile } from './check.mjs'
 import { declarationResolver } from './typescript-node.mjs'
 import { checkLocalFunction } from './effects-node.mjs'
-import { FrameError } from './parser.mjs'
+import { allErrors, FrameError, maxErrors } from './parser.mjs'
 
 export function openProject(path, compiler = compileProject, { buffers, resolver } = {}) {
   const input = resolve(path)
@@ -78,6 +78,27 @@ export function openProject(path, compiler = compileProject, { buffers, resolver
     },
     format(error, displayPath = path) {
       if (!(error instanceof FrameError)) return error.message
+      const errors = allErrors(error)
+      if (errors.length > 1) {
+        // Read each file from the top. The compiler stops at the limit.
+        const files = [...new Set(errors.map((e) => e.file))]
+        const count =
+          errors.length < maxErrors ? errors.length + ' errors' : 'First ' + maxErrors + ' errors'
+        return [
+          ...[...errors]
+            .sort((a, b) => files.indexOf(a.file) - files.indexOf(b.file) || a.at - b.at)
+            .map((e) =>
+              this.format(
+                Object.assign(new FrameError(e.code, e.message, e.at, e.hint), {
+                  file: e.file,
+                  related: e.related
+                }),
+                displayPath
+              )
+            ),
+          count
+        ].join('\n\n')
+      }
       // Linker errors already use local offsets. Back-end errors refer
       // to the combined IR, so map them back before showing a source line.
       let { file, at } = error

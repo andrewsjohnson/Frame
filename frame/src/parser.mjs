@@ -37,6 +37,42 @@ export class FrameError extends Error {
       .join('\n')
   }
 }
+// One compile can report several independent problems. The first is thrown and
+// carries the rest, so a caller that shows one error keeps working.
+export const maxErrors = 12
+export const allErrors = (error) => [error, ...(error?.additional ?? [])]
+export function collectErrors() {
+  const found = []
+  let depended = null
+  return {
+    get failed() {
+      return !!(found.length || depended)
+    },
+    get full() {
+      return found.length >= maxErrors
+    },
+    add(error) {
+      // This problem follows from another one that is already listed.
+      if (error.code === 'E_DEPENDS') {
+        depended ??= error
+        return
+      }
+      for (const e of allErrors(error))
+        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
+          found.push(e)
+      delete error.additional
+    },
+    finish() {
+      const [first, ...more] = found
+      if (!first) {
+        if (depended) throw depended
+        return
+      }
+      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      throw first
+    }
+  }
+}
 export function fail(node, message, code = 'E0100', hint = '') {
   throw new FrameError(code, message, node.at, hint)
 }
@@ -231,9 +267,9 @@ const precedence = new Map([
   ['/', 7],
   ['%', 7]
 ])
-// The write protocol and interruptible reads expect one straight line of steps.
-// Turn an early return, or a last branch that awaits, into a guard on that line.
-// Branches that remain only capture values and edit state.
+// Turn an early return, or a last branch that awaits, into a guard on one line
+// of steps. Local renderers can only run that shape. Other branches keep their
+// own steps, and an action follows the ones that it takes.
 const awaits = (steps) =>
   steps.some(
     (s) =>
@@ -270,21 +306,17 @@ function lowerSteps(steps, top = false) {
       out.push(guard(false), ...lowerSteps(s.yes, true))
       continue
     }
-    if (awaits(s.yes) || awaits(s.no))
-      fail(
-        s,
-        'An if that awaits must be the last step and cannot have an else block',
-        'E0415',
-        'Return early for the other case, then use try await after the if.'
-      )
     out.push({ ...s, yes: lowerSteps(s.yes), no: lowerSteps(s.no) })
   }
   return out
 }
+const declarationStart = /^(?:component|server|client|react|style|theme|model|type|source|js|fn|record)$/
 export class Parser {
   constructor(source, offset = 0) {
     this.ts = scan(source, offset)
     this.i = 0
+    this.source = source
+    this.offset = offset
   }
   get t() {
     return this.ts[this.i]
@@ -749,6 +781,9 @@ export class Parser {
     }
     if (this.eat('for')) {
       const item = this.name()
+      const index = this.eat(',') ? this.name() : null
+      if (this.t.v === 'of')
+        fail(this.t, "Expected 'in', found 'of'", 'E0100', 'Frame loops use in, which gives each item.')
       this.need('in')
       const list = this.expr()
       if (!this.eat('key'))
@@ -756,10 +791,10 @@ export class Parser {
           this.t,
           'A list view needs a stable key',
           'E0602',
-          'Use for ' + item + ' in items key ' + item + '.id { ... }'
+          'Use for ' + item + (index ? ', ' + index : '') + ' in items key ' + item + '.id { ... }'
         )
       const key = this.expr()
-      return { k: 'for', at, item, list, key, children: this.views() }
+      return { k: 'for', at, item, ...(index && { index }), list, key, children: this.views() }
     }
     if (this.eat('if')) {
       let capture = null
@@ -1081,6 +1116,29 @@ export class Parser {
     })
     return { at, name, values }
   }
+  // Resume at the next declaration that starts its own line. A missing brace
+  // is noticed there, so look again at the whole line that failed. The module
+  // reader blanks a leading export, which leaves seven spaces.
+  skipDeclaration(start) {
+    const lineOf = (token) => this.source.lastIndexOf('\n', token.at - this.offset - 1) + 1
+    const failed = lineOf(this.t)
+    const initial = this.source.slice(lineOf(this.ts[start]), this.ts[start].at - this.offset)
+    let i = Math.max(this.i, start + 1)
+    while (i > start + 1 && lineOf(this.ts[i - 1]) === failed) i--
+    for (; this.ts[i].k !== 'end'; i++) {
+      const token = this.ts[i],
+        line = lineOf(token)
+      const indent = this.source.slice(line, token.at - this.offset)
+      // Indented top-level declarations are legal too; recover at a peer.
+      if (
+        (/^(?: {7})?$/.test(indent) ||
+          (/^[ \t]*$/.test(initial) && (indent === initial || indent === initial + '       '))) &&
+        declarationStart.test(token.v)
+      )
+        break
+    }
+    this.i = i
+  }
   program(module = false) {
     const themes = [],
       records = [],
@@ -1089,7 +1147,7 @@ export class Parser {
       components = [],
       unions = [],
       models = []
-    while (this.t.k !== 'end') {
+    const declaration = () => {
       const { at, v } = this.t
       // Placement is contextual, so existing fields and parameters named
       // "client" or "server" retain their meaning.
@@ -1237,6 +1295,18 @@ export class Parser {
           'Expected component, server, client, react component, style, theme, model, type, source, fn or record'
         )
     }
+    const errors = collectErrors()
+    while (this.t.k !== 'end' && !errors.full) {
+      const start = this.i
+      try {
+        declaration()
+      } catch (error) {
+        if (!(error instanceof FrameError)) throw error
+        errors.add(error)
+        this.skipDeclaration(start)
+      }
+    }
+    errors.finish()
     const entry = components.findLast((c) => !c.react)?.name
     if (!module && !entry) fail(this.t, 'Define a component to run')
     return {

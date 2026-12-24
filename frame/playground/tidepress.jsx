@@ -11,6 +11,7 @@ import {
   resourceSnapshot,
   runTests
 } from '../src/index.mjs'
+import { allErrors } from '../src/parser.mjs'
 import { definitionAt, zipProject } from './project-editor.jsx'
 import Identity from './identity.jsx'
 import Editor from './source-editor.jsx'
@@ -168,7 +169,7 @@ export default function Tidepress({ local, remember, saveFile, highlight, Tool, 
       setError(null)
       return next
     } catch (e) {
-      setError(problem(e, files, 'Page.frame'))
+      setError(allErrors(e).map((x) => problem(x, files, 'Page.frame')))
       return null
     } finally {
       setChecked(files)
@@ -225,7 +226,7 @@ export default function Tidepress({ local, remember, saveFile, highlight, Tool, 
       const result = await runTests(files[suite], next.studio, { signal: controller.signal })
       if (!controller.signal.aborted) setReport(result)
     } catch (e) {
-      if (!controller.signal.aborted) setError(problem(e, files, suite))
+      if (!controller.signal.aborted) setError(allErrors(e).map((x) => problem(x, files, suite)))
     } finally {
       if (!controller.signal.aborted) setRunning(false)
     }
@@ -237,7 +238,7 @@ export default function Tidepress({ local, remember, saveFile, highlight, Tool, 
     saveFile(zipProject(bundle), 'Tidepress-source.zip', 'application/zip')
   }
   const problems = [
-    error,
+    ...(error ?? []),
     isTest && testError,
     ...(report?.results ?? []).filter((r) => r.error).map((r) => problem(r.error, files, suite))
   ].filter(Boolean)
