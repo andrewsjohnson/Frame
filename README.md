@@ -176,6 +176,14 @@ Open [Relay](http://127.0.0.1:8180/Relay.html) twice. Start a new issue in each 
 - **Upgrade to 1.3.0** using the [1.x compatibility contract](frame/docs/compatibility.md). Rebuild earlier 1.x projects to use the new renderer. Keep the compiler, generated modules, declarations and runtimes together.
 - **Review release coverage** in the [verification record](frame/docs/roadmap.md). [Manual device checks](frame/docs/device.md) remain for Safari on Apple hardware, VoiceOver, high zoom and native input. Tidepress can pause during PNG encoding if the browser blocks workers.
 
+## License
+
+Frame is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may use, change and share it for noncommercial purposes. That includes personal projects, study and hobby work, and use by schools, charities, public research organizations and government bodies.
+
+Commercial use needs a separate license from the copyright holder. This covers apps built with Frame, because its runtime ships inside them. This summary does not replace the license text.
+
+Bundled third-party code keeps its own license. See the notices for [React](frame/vendor/NOTICE.txt), [TypeScript](frame/vendor/typescript/LICENSE.txt), and the fonts used by [Relay](Relay/assets/dm-sans-LICENSE.txt) and [Tidepress](frame/examples/tidepress/app/fonts).
+
 ## Refresh the portable demos
 
 Use Node 22 or 24 from the repository root. Rebuild with the committed lockfiles,
