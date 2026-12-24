@@ -2,7 +2,9 @@
 
 # A programming language built around React
 
-**[1.0.0 stable](frame/docs/compatibility.md)** · [Get started](#get-started) · [↓ Playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Playground.html) · [↓ Handbook](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Handbook.html) · [Add to React](frame/docs/react-start.md)
+**[1.3.0 stable](frame/docs/compatibility.md)** · [Get started](#get-started) · [↓ Playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Playground.html) · [↓ Handbook](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Handbook.html) · [Add to React](frame/docs/react-start.md)
+
+> Read the [1.3 release notes](frame/docs/roadmap.md). [Inspect an edit](frame/docs/profiling.md), [learn which lists can reuse work](frame/docs/collections.md) or [compare production React implementations](benchmarks/react/measurements/1.3.0-rc.3/README.md).
 
 Frame turns typed components into React 19 modules with TypeScript declarations. Write a slider in one line. Give a save button a rollback policy. Let the compiler tell you when you’ve missed a way the server can say no.
 
@@ -64,9 +66,35 @@ Add `Archived` to the server’s refusal type and the compiler points to this ac
 | Compose a layout | Pass a label as the first argument or put children in braces. [Named slots](frame/docs/arguments.md) give a card separate areas for a header, body and tools. |
 | Handle overlapping searches | A [latest read](frame/docs/cancellation.md) cancels superseded work and ignores stale results. |
 | Call a JavaScript helper during render | The compiler treats unknown code as effectful by default. It can check a small local helper, and [strict audits](frame/docs/effects.md) flag unverified purity claims. |
-| Debug an interaction | Step back through state changes in the [playground](frame/demo/Playground.html) without repeating external calls. |
+| Debug an interaction | Step back through state changes in the [playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Playground.html) without repeating external calls. |
 
 [Compare the same slider in Frame](frame/docs/Step.frame) and [React with TypeScript](frame/docs/Step.tsx), or read [the design rationale](frame/docs/why.md).
+
+## New in Frame 1.3
+
+Change one issue’s priority in the [filtered inbox](benchmarks/react/Inbox.frame). With 1,000 open issues, Frame checks one filter predicate and one sort key. It still scans the input to recognize unchanged records. Narrow the search and all 1,000 predicates run again. Clear it with unchanged data and order, and Frame can restore the complete list with no predicate or sort-key calls. The [profiler](frame/docs/profiling.md) connects those counts and observed DOM mutations to the original source.
+
+For [fixed, keyed lists](benchmarks/react/Issues.frame), Frame can also update an individual control and a count without rebuilding the list. The [paired Chromium measurements](benchmarks/react/measurements/1.3.0-rc.3/README.md) compare this path with memoized rows, React Compiler and a hand-written per-row store. On first render, the compiler can skip refs for captions that no edit can change. The renderer also avoids a second pass over the same initial props.
+
+The [Relay workflow](Relay/README.md#compare-1000-issues) tests the complete search interaction. On an unchanged 1,000-issue board, clearing a search that left 11 matches revealed 989 rows without creating any new elements. Relay keeps the full list in memory for this shortcut. Supported browsers defer work on offscreen rows, including rows with wrapping titles on narrow screens. See [the narrow-screen measurements](verification/README.md#relay-search-on-narrow-screens). The [offline demo](Relay/README.md#search-without-recreating-rows) uses the same board as the benchmark. The [follow-up measurements](benchmarks/react/measurements/1.3.0-rc.3/follow-up/README.md) separate identical-page timing noise from the original RC2 app, reverse the browser order and check hydration at three sizes.
+
+Try [Direct React builds](frame/docs/direct.md) for a small, self-contained component. The experimental `--direct` flag emits JavaScript handlers for eligible local updates and explains when a component falls back. React 19 still handles mounting, hydration and events.
+
+The [six-round counter test](benchmarks/react/measurements/1.3.0-rc.3/README.md#direct-counter) compares clicks, slider edits and standalone bundle sizes for Direct, regular Frame and memoized React. These synthetic timings exclude paint. Results vary with workload and hardware.
+
+## What changed in 1.2
+
+Try the [checkout form](frame/demo/Playground.html#Checkout). Enter a team name, move **Seats** to 3 and request a quote. Change the seat count again. The displayed total updates while your previous quote stays put.
+
+Frame can update fixed inputs, validation labels and button availability in place. Eligible single server writes now use the same local rendering path, with typed failures, cancellation and rollback. The compiler omits unused runtime features from small components.
+
+In a [five-trial Chromium comparison](benchmarks/react/measurements/1.2.0/README.md), checkout typing took 65% less time than in Frame 1.1 and 43% less than in hand-written React. React showed a pending save sooner, and memoized React rows were faster on both lists. The report includes all twelve interactions, standalone bundle sizes and raw samples. The tests measure synthetic input through a DOM update and exclude paint and network time.
+
+## What changed in 1.1
+
+Frame can keep local updates when you extract a stateless child, show conditional content or bind a text field. Larger screens can reuse unaffected sections and unchanged rows in keyed lists. Open **Updates** in the [playground](frame/demo/Playground.html#Counter), hover over a field in VS Code, or run `node frame/bin/frame.mjs inspect Counter frame/examples/Counter.frame` to see why a field updates specific parts of the screen.
+
+The [editor](frame/docs/editor.md) now checks eligible declarations incrementally and offers local navigation, guarded rename and quick fixes. The [benchmarks](benchmarks/react/README.md) include checkout validation, keyed lists and rejected saves.
 
 ## Get started
 
@@ -82,6 +110,20 @@ node ../frame/bin/frame.mjs dev App.frame --port 4141
 ```
 
 Expect two passing tests and seven assertions. Open the address printed by the dev server and edit `App.frame`. The starter includes [project guidance for coding agents](frame/docs/starter-agents.md).
+
+### Develop with Vite and TypeScript
+
+The [Vite plugin](frame/docs/vite.md) imports `.frame` components directly from TSX. It discovers imported components, generates prop types and preserves compatible state across edits. Production builds share the runtime across components. From this checkout, use Node 22.12+ and npm.
+
+```sh
+node frame/bin/frame.mjs init my-app --vite
+cd my-app
+npm install
+npm run check
+npm run dev
+```
+
+Click **Add 1**, change the title in `App.frame` and save. Open **Frame** in the bottom corner to step back through the interaction. The [VS Code extension](editors/vscode/README.md) can jump from a TSX prop to its Frame declaration, show documentation and rename supported inputs across files.
 
 ### Bring one component into an existing app
 
@@ -130,5 +172,6 @@ Open [Relay](http://127.0.0.1:8180/Relay.html) twice. Start a new issue in each 
 
 - **Learn the language** with the [language guide](frame/docs/language.md), [editor setup](frame/docs/editor.md) and [testing guide](frame/docs/testing.md).
 - **Explore the implementation** in the [SDK](frame/README.md) and [compiler notes](frame/docs/implementation.md). To work on the compiler, use Node 22 or 24 and run `npm test` inside `frame/`. Relay has its own lockfile. Run `npm ci` and `npm test` inside `Relay/`.
-- **Upgrade to 1.0.0** using the [1.x compatibility contract](frame/docs/compatibility.md). RC4 projects need only a rebuild. Keep the compiler, generated modules, declarations and runtimes together.
+- **Measure React updates** with the [browser benchmarks](benchmarks/react/README.md). Compare generated code and handwritten TSX on the same interactions, including a quote calculator with multiple dependent values.
+- **Upgrade to 1.3.0** using the [1.x compatibility contract](frame/docs/compatibility.md). Rebuild earlier 1.x projects to use the new renderer. Keep the compiler, generated modules, declarations and runtimes together.
 - **Review release coverage** in the [verification record](frame/docs/roadmap.md). [Manual device checks](frame/docs/device.md) remain for Safari on Apple hardware, VoiceOver, high zoom and native input. Tidepress can pause during PNG encoding if the browser blocks workers.

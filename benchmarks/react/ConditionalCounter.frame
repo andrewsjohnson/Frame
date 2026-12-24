@@ -1,0 +1,15 @@
+component Counter(initial: Int = 0) {
+    state count = initial
+    state step = 1
+
+    action increment() {
+        edit { count += step }
+    }
+
+    view {
+        Title("Count is {count}")
+        if count % 2 == 1 { Text("Active") }
+        Slider("Step", bind step, range: 1..10)
+        Button("Add {step}", onPress: increment)
+    }
+}

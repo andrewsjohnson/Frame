@@ -11,13 +11,21 @@
 | React | React 19 client components, declared host controls and callbacks, public RSC data, matching generated declarations and provider interfaces. |
 | CLI | Documented commands, target names, option meanings, success or failure status and diagnostic codes. English message text, whitespace and timing output can change. |
 | Debugging | Live preview, source-level location reporting and history restoration without replaying host effects. Recorded snapshots remain session-local. |
-| Experimental | Native terminal and C targets, scalar WebAssembly acceleration, bootstrap implementation, internal IR, compiler internals and the playground's own storage format. |
+| Experimental | Direct compilation, native terminal and C targets, scalar WebAssembly acceleration, bootstrap implementation, internal IR, compiler internals and the playground's own storage format. |
 
 Patch releases keep valid source and documented host contracts compatible. Minor releases may add syntax, optional fields and diagnostics. Announce deprecations in release notes, provide a replacement and keep the old form until a major release. Fixes for incorrectly accepted programs may produce new diagnostics. Document those fixes with a minimal migration example.
 
 Keep the compiler, generated modules, TypeScript declarations, server manifest and client runtime on the same version. Rebuild all of them for each deployment. Generated JavaScript, CSS hashes, IR numbering, internal symbol names, serialized caches and diagnostic wording are implementation details. Do not exchange saved IR or debugger checkpoints between releases. Source and application-owned data are the durable inputs.
 
-## Upgrading from RC4
+## Upgrading to 1.3.0
+
+Frame 1.3 includes incremental collections, fixed-row updates and an optional profiling observer. Existing applications can keep their Frame source. The default renderer, language and public host contracts match 1.3 RC3. [Direct React builds](direct.md) remain experimental and require explicit opt-in. Use the default build for source maps and expression profiling.
+
+Existing Frame source remains valid. Replace the SDK, confirm that `node frame/bin/frame.mjs --version` prints `1.3.0`, regenerate React modules, declarations and server artifacts together, and rerun tests. In a Vite project using an earlier SDK, copy the new tarball into `vendor/frame-language-1.3.0.tgz` and run `npm install -D ./vendor/frame-language-1.3.0.tgz`. Keep the updated lockfile with the package. Use `npx frame check` and update the local VS Code extension.
+
+Eligible forms and single server writes now use local updates. Keep any custom event handlers on supported host controls. Direct input and text bindings may retain their DOM nodes when the component changes. The [update guide](updates.md) describes the eligibility rules and limitations. `frame inspect` adds the production plan to its human output and to each inspected component's `render` property in JSON. The new information is advisory. Applications should rely on documented behaviors and public props.
+
+## Upgrading from RC4 to 1.0
 
 There are no language, runtime or host API changes from RC4. The private SDK package is now named `frame-language`. Update any local dependency using the previous package name. Replace the SDK, verify that `node frame/bin/frame.mjs --version` prints `1.0.0`, regenerate application outputs and run the project tests. Keep application source and local project guidance intact.
 

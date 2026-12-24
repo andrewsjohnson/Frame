@@ -8,6 +8,11 @@ Run project commands from the project directory. For the starter, substitute `no
 | --- | --- |
 | `frame docs --primer` | A compilable example of state, actions and a view |
 | `frame docs arguments` | A working example of labels, shorthand and children |
+| `frame init my-app --vite` | A [Vite starter](vite.md) with React, TypeScript and the local Frame SDK |
+| `frame sync` | Discover project entries and refresh generated declarations |
+| `frame sync App.frame Badge.frame` | Generate types for specific entries |
+| `frame check` | Sync the package's Frame imports and check configured TypeScript sources |
+| `frame inspect Counter App.frame` | [Production renderer, possible updates and reasons for fallback](updates.md) |
 | `frame check App.frame` | Type checks, imports and effect errors |
 | `frame dev App.frame --port 4141` | A local URL and a live preview |
 | `frame fmt App.frame` | Formatted text on stdout with no file changes |

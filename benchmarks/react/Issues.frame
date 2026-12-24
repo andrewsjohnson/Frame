@@ -1,0 +1,16 @@
+record Issue { id: Int, title: String, closed: Bool }
+
+component Issues(initial: List<Issue>) {
+    state issues = initial
+    let remaining = count(filter(issues, issue => !issue.closed))
+
+    view {
+        Title("{remaining} open")
+        for issue in issues key issue.id {
+            Row {
+                Text("#{issue.id} {issue.title}")
+                Toggle("Closed", bind issue.closed)
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 export { FrameError, parse } from './parser.mjs'
 export { compile, widgets } from './check.mjs'
+export { renderInsights } from './render-insights.mjs'
 export { mount, equal } from './machine.mjs'
 export { createReactHost, createLivePreview } from './react.mjs'
 export { paint, trace } from './trails.mjs'

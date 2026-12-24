@@ -4,7 +4,7 @@ import { transform } from 'esbuild'
 import { readFileSync } from 'node:fs'
 const source = readFileSync(new URL('../data.ts', import.meta.url), 'utf8')
 const { code } = await transform(source, { loader: 'ts', format: 'esm' })
-const { seed, repository, validate, reconcile } = await import(
+const { seed, repository, validate, reconcile, bulkChanges } = await import(
   'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
 )
 
@@ -16,8 +16,8 @@ function fixture() {
       value = v
     }
   }))
-  const commit = (expected, issues, signal = new AbortController().signal) =>
-    store.commit({ expected, issues }, { signal })
+  const commit = (expected, issues, signal = new AbortController().signal, action = 'save') =>
+    store.commit({ expected, issues }, { signal, action })
   return {
     read: store.read,
     commit,
@@ -78,4 +78,29 @@ test('Existing drafts can be explicitly kept or discarded', () => {
   assert.equal(keep.original, newer)
   assert.equal(keep.draft, draft)
   assert.equal(reconcile(updated, original, draft, false).draft, newer)
+})
+
+test('Bulk edits preserve hidden rows, break ties in selection order and scale to a full board', async () => {
+  const issues = Array.from({ length: 1000 }, (_, n) => ({
+    ...seed.issues[n % seed.issues.length],
+    id: 101 + n
+  }))
+  const selected = [issues[7], issues[1], issues[550]]
+  const patch = (item) => ({ ...item, status: 4 })
+  const expected = selected.reduce(
+    (result, item) => [...result.filter((i) => i.id !== item.id), patch(item)],
+    issues
+  )
+  assert.deepEqual(bulkChanges(issues, selected, 'status', 4), expected)
+  assert.deepEqual(bulkChanges(issues, issues, 'status', 4), issues.map(patch))
+  const db = fixture()
+  db.set(JSON.stringify({ revision: 1, issues }))
+  const updated = bulkChanges(issues, issues, 'owner', 3)
+  assert.ok((await db.commit(1, updated, undefined, 'bulk')).ok)
+  assert.deepEqual(db.read().issues, updated)
+  for (const bad of [updated.slice(1), [{ ...updated[0], id: 9999 }, ...updated.slice(1)]]) {
+    const result = await db.commit(2, bad, undefined, 'bulk')
+    assert.equal(result.failure.tag, 'Invalid')
+    assert.equal(db.read().revision, 2)
+  }
 })

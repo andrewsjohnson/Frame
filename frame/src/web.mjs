@@ -1,4 +1,6 @@
+import { directModule } from './direct.mjs'
 import { readFileSync } from 'node:fs'
+import { localPlan } from './local-plan.mjs'
 import { fail } from './parser.mjs'
 import { clientProgram, standaloneProgram } from './target.mjs'
 import { functionLibrary, splitProgram } from './graph.mjs'
@@ -10,10 +12,25 @@ function load(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8')
 }
 // Small offline packer for our own known ES modules. Source programs are serialized as data.
-function runtime(ir, side = 'standard') {
-  const files =
-    side === 'functions'
-      ? ['parser', 'trails', 'design', 'interop', 'machine']
+function inlineRuntime(side, plan) {
+  const local = side === 'local'
+  const files = local
+    ? [
+        'parser',
+        'scalar',
+        'design',
+        'local-eval',
+        'update-trace',
+        'pool',
+        'resources',
+        ...(plan.textInput ? ['text-input'] : []),
+        ...(plan.labels ? ['local-labels'] : []),
+        ...(plan.rows ? ['values', 'local-rows'] : []),
+        ...(plan?.writes ? ['values', 'mutations', 'local-writes'] : []),
+        'local-react'
+      ]
+    : side === 'functions'
+      ? ['parser', 'scalar', 'values', 'trails', 'design', 'interop', 'machine']
       : [
           'parser',
           'trails',
@@ -23,20 +40,102 @@ function runtime(ir, side = 'standard') {
           'design',
           'interop',
           'mutations',
+          'scalar',
+          'values',
+          'collections',
+          'update-trace',
           'machine',
-          ...(side === 'server' ? ['server', 'actions'] : ['palette', 'react']),
+          ...(side === 'server' ? ['server', 'actions'] : ['palette', 'text-input', 'react']),
           ...(side === 'client' ? ['island'] : [])
         ]
-  const body = files
+  function part(name) {
+    const body = load('./' + name + '.mjs')
+    // The emitted targets read checked data. No target parses source.
+    if (name === 'parser') return body.split('const forbidden =')[0]
+    if (name === 'machine' && side === 'functions') return body.split('const initialStatus =')[0]
+    if (local && name === 'resources') return body.slice(body.indexOf('export function jsonSource'))
+    return body
+  }
+  return files
     .map((f) =>
-      load('./' + f + '.mjs')
-        .split(side === 'functions' && f === 'machine' ? 'const initialStatus =' : undefined)[0]
+      part(f)
+        .replace(/^export \{[^}]*\}\s*$/gm, '')
         .replace(/^import\s+(?:\{[^}]*\}|\w+)\s+from\s+['"][^'"]+['"];?/gm, '')
         .replace(/^export /gm, '')
     )
     .join('\n')
+}
+
+// The Vite plugin resolves these imports from the same SDK as the compiler.
+// Share code across entries, keeping bindings and mutable program state local.
+export const runtimePrefix = 'virtual:frame-language/runtime/'
+function runtime(ir, side = 'standard', shared, plan) {
   const imports = [],
     bindings = []
+  let data = ir
+  if (plan) {
+    // Keep expression offsets for mapped errors and widget offsets for the
+    // inspector. Editor metadata and declaration spans have no client use.
+    function compact(node) {
+      if (Array.isArray(node)) return node.map(compact)
+      if (!node || typeof node !== 'object') return node
+      const out = {}
+      for (const [k, value] of Object.entries(node)) {
+        if (
+          value == null ||
+          [
+            'end',
+            'insert',
+            'annotation',
+            'trailing',
+            'hasParens',
+            'methodAt',
+            'valueAt',
+            'effects',
+            'declared',
+            'doc',
+            'origin'
+          ].includes(k)
+        )
+          continue
+        out[k] = compact(value)
+      }
+      return out
+    }
+    data = {
+      entry: ir.entry,
+      components: compact(ir.components),
+      functions: compact(ir.functions),
+      design: ir.design,
+      wasm: ir.wasm,
+      ...(plan.rows && { records: ir.records }),
+      ...(plan.writes && { sources: ir.sources, records: ir.records, unions: ir.unions })
+    }
+  }
+  if (shared) {
+    function use(file, names) {
+      imports.push('import {' + names + '} from "' + runtimePrefix + file + '.mjs"')
+    }
+    use('design', side === 'local' ? 'emitLocalCSS' : 'emitCSS')
+    use('resources', 'jsonSource,querySource')
+    use('pool', 'createResourceCache')
+    if (side === 'local') {
+      use('local-react', 'createLocalComponent')
+      if (plan.labels) use('local-labels', 'localLabels')
+      if (plan.rows) use('local-rows', 'localRows')
+      if (plan.writes) use('local-writes', 'localWrites')
+      if (plan.textInput) use('text-input', 'createTextInput')
+    } else {
+      if (side !== 'program') use('catalog', 'searchPresets')
+      if (side === 'vite') use('vite-client', 'createViteComponent,updateFrameModule')
+      else use('react', 'createReactHost')
+    }
+    if (ir.design && shared.registerDesign) {
+      imports.push('import frameDesign from ' + JSON.stringify(shared.registerDesign(ir.design)))
+      data = { ...data, design: undefined }
+      bindings.push('program.design = frameDesign')
+    }
+  }
   function bind(unit, prefix) {
     unit?.functions.forEach((f, i) => {
       if (!f.js) return
@@ -61,24 +160,76 @@ function runtime(ir, side = 'standard') {
   return (
     imports.join('\n') +
     (imports.length ? '\n' : '') +
-    body +
+    (shared ? '' : inlineRuntime(side, plan)) +
     '\nconst program = ' +
-    JSON.stringify(ir).replace(/</g, '\\u003c') +
+    JSON.stringify(data).replace(/</g, '\\u003c') +
     '\n' +
     bindings.join('\n') +
     (bindings.length ? '\n' : '')
   )
 }
+function localFactory(plan, options) {
+  const helpers = []
+  if (plan.labels) helpers.push('localLabels')
+  if (plan.rows) helpers.push('localRows')
+  if (plan.writes) helpers.push('localWrites')
+  if (plan.textInput) helpers.push('createTextInput')
+  return (
+    'createLocalComponent(React,program,' +
+    JSON.stringify(plan) +
+    ',' +
+    options +
+    ',{' +
+    helpers.join(',') +
+    '})'
+  )
+}
 function reactModule(original, options, directive) {
   const ir = clientProgram(original)
   checkReactEntry(ir)
+  const shared = options?.vite
+  if (shared?.dev) {
+    const module = `import * as React from "react"
+${runtime(ir, 'vite', shared)}
+export {jsonSource,querySource,createResourceCache}
+export const cssText=emitCSS(program)
+export function configure(options={}) {
+  return createViteComponent(React,live,{sources:{'api.search':searchPresets},...options},${!!shared.devtools})
+}
+const live=updateFrameModule(import.meta.hot,program)
+export default configure()
+if(import.meta.hot) import.meta.hot.accept()
+`
+    return mappedModule(directive + module, original, { program: ir }, options)
+  }
+  const plan = options?.local === false ? null : localPlan(ir)
+  if (options?.direct && !options.sourceMap && !shared) {
+    const code = directModule(ir, plan, options.onDirectFallback)
+    if (code) {
+      const resources = load('./resources.mjs')
+      return (
+        directive +
+        code +
+        load('./pool.mjs') +
+        '\n' +
+        resources.slice(resources.indexOf('export function jsonSource'))
+      )
+    }
+  }
+  const catalog = ir.sources?.some((s) => s.name === 'api.search')
+  const side = plan ? 'local' : catalog ? 'standard' : 'program'
+  const app = plan
+    ? localFactory(plan, 'options')
+    : catalog
+      ? "createReactHost(React,program,{sources:{'api.search':searchPresets},...options}).App"
+      : 'createReactHost(React,program,options).App'
   const text = `import * as React from "react"
-${runtime(ir)}
+${runtime(ir, side, shared, plan)}
 export {jsonSource}
 export {querySource}
 export {createResourceCache}
-export const cssText=emitCSS(program)
-export function configure(options={}) {return createReactHost(React,program,{sources:{'api.search':searchPresets},...options}).App}
+export const cssText=${plan ? 'emitLocalCSS' : 'emitCSS'}(program)
+export function configure(options={}) {return ${app}}
 export default configure()
 `
   return mappedModule(directive + text, original, { program: ir }, options)
@@ -102,6 +253,13 @@ export function emitHTML(ir) {
       'E0601',
       'Supply a default or use --target react to receive props.'
     )
+  const plan = localPlan(ir)
+  if (plan)
+    return `${page(ir, ir.entry, 'local', plan)}
+const issue=e=>{document.getElementById('issue').textContent=e.message}
+const App=${localFactory(plan, '{onError:issue}')}
+createRoot(document.getElementById('app'),{onUncaughtError:issue}).render(React.createElement(App))
+</script></body></html>`
   return `${page(ir, ir.entry)}
 const store={async write(x){localStorage.setItem('frame:${ir.entry}',JSON.stringify(x))}}
 const issue=e=>{document.getElementById('issue').textContent=e.message}
@@ -114,7 +272,7 @@ try{
 </script></body></html>`
 }
 
-function page(ir, title) {
+function page(ir, title, side, plan) {
   const license = load('../vendor/NOTICE.txt')
   const vendor = load('../vendor/react.js').replace(/<\/script/gi, '<\\/script')
   return `<!doctype html>
@@ -151,7 +309,7 @@ body:has(.frame-textfield) main{max-width:100%}
 <!-- ${license} -->
 <script>${vendor}</script>
 <script type="module">
-${runtime(ir)}
+${runtime(ir, side, undefined, plan)}
 const {React,createRoot}=FrameVendor
 `
 }

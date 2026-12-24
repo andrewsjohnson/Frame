@@ -2,11 +2,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { formatFrame } from '../src/format.mjs'
+import { addViteStarter } from './vite-starter.mjs'
 import { impact, delta } from './impact.mjs'
+import { renderInsights, describeRenderer, describeField } from '../src/render-insights.mjs'
 import { visitDependencies } from '../src/graph.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
-export const version = '1.0.0'
+export const version = JSON.parse(read('package.json')).version
 const topics = {
   arguments: 'Content',
   components: 'Components',
@@ -28,14 +30,19 @@ const topics = {
 export function guide(command, args) {
   const [arg] = args
   if (command === 'init') {
-    if (args.length !== 1 || !arg || arg.startsWith('-'))
-      throw Error('Expected frame init new-directory')
+    const vite = args.length === 2 && args[1] === '--vite'
+    if ((!vite && args.length !== 1) || !arg || arg.startsWith('-'))
+      throw Error('Expected frame init new-directory [--vite]')
     const app = formatFrame(read('examples/Counter.frame'))
     const test = formatFrame(
       read('tests/Counter.test.frame').replace('../examples/Counter.frame', '../App.frame'),
       { test: true }
     )
-    const instructions = read('docs/starter-agents.md')
+    const instructions =
+      read('docs/starter-agents.md') +
+      (vite
+        ? '\n## Vite development\n\nUse npm run dev for live updates and npx frame for the local CLI. Run npm run check before starting Vite to check Frame and TypeScript together. Run npm test and npm run build before finishing. Keep vendor/frame-language.tgz with the project. Frame owns generated *.d.frame.ts files.\n'
+        : '')
     mkdirSync(arg)
     mkdirSync(join(arg, 'tests'))
     for (const [path, body] of [
@@ -44,6 +51,11 @@ export function guide(command, args) {
       ['AGENTS.md', instructions]
     ])
       writeFileSync(join(arg, path), body, { flag: 'wx' })
+    if (vite) {
+      addViteStarter(arg)
+      console.log('Created ' + arg + '. From that directory run npm install and npm run dev.')
+      return
+    }
     console.log('Created ' + arg + '. From that directory run frame context and frame test.')
     return
   }
@@ -131,6 +143,17 @@ export function describeProject(ir, source, path, focus, json, command, since) {
   if (focus !== undefined && matches.length !== 1)
     throw Error('Expected one component. Choose from ' + [...index.keys()].join(', '))
   const target = matches[0]
+  if (command === 'inspect' && target) {
+    target.render = renderInsights(ir, ir.components[components.indexOf(target)].name)
+    const fallback = target.render.fallback
+    if (fallback) {
+      const unit = files.find((f) => f.start <= fallback.at && fallback.at <= f.end)
+      if (unit) {
+        fallback.file = unit.file
+        fallback.line = source.slice(unit.start, fallback.at).split('\n').length
+      }
+    }
+  }
   if (command === 'impact') return impact(target, index, path, json)
   const selected = target
     ? new Set([target.id, ...(command === 'inspect' ? [] : [...target.parents, ...target.children])])
@@ -197,6 +220,14 @@ export function describeProject(ir, source, path, focus, json, command, since) {
             '  ' +
             row[key].map((v) => (typeof v === 'string' ? v : v.name + ': ' + v.type)).join(', ')
         )
+    if (row.render) {
+      const issue = row.render.fallback
+      const where = issue?.file ? ' (' + issue.file + ':' + issue.line + ')' : ''
+      output.push('  ' + describeRenderer(row.render) + where)
+      if (row.render.fields.length) output.push('  Possible update impact')
+      for (const field of row.render.fields)
+        output.push('    ' + field.name + ' → ' + describeField(field))
+    }
   }
   return output.join('\n')
 }

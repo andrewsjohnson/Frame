@@ -649,6 +649,40 @@ main {
   font: 400 0.9rem var(--sans);
   color: var(--mute);
 }
+.frame-impact {
+  overflow-wrap: anywhere;
+}
+.frame-impact .plan {
+  color: var(--spot);
+  font: 600 0.92rem/1.45 var(--sans);
+  margin: 0.4rem 0 0.6rem;
+}
+.frame-impact table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  text-align: left;
+}
+.frame-impact :is(th, td) {
+  padding: 0.48rem 0.6rem 0.48rem 0;
+  vertical-align: top;
+  border-bottom: 1px solid var(--divider);
+  font: 400 0.88rem/1.48 var(--sans);
+}
+.frame-impact th:first-child {
+  width: 33%;
+}
+.frame-impact thead th {
+  color: var(--mute);
+  font-weight: 600;
+}
+.frame-impact th[scope='row'] {
+  font: 0.84rem/1.55 var(--mono);
+}
+.frame-impact th span {
+  margin-left: 0.6rem;
+  color: var(--spot);
+}
 .readings pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

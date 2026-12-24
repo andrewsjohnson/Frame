@@ -1,0 +1,24 @@
+record Issue { id: Int, title: String, priority: Int, done: Bool }
+
+component Inbox(initial: List<Issue>) {
+    state items = initial
+    state term = ""
+    state includeDone = false
+    let visible = items
+        .filter(i => (!i.done || includeDone) && i.title.lower().contains(term.lower()))
+        .sortBy(i => i.priority)
+
+    view {
+        Title("{count(visible)} issues")
+        TextField("Search issues", bind term)
+        Toggle("Include done", bind includeDone)
+
+        for i in visible key i.id {
+            Row {
+                Text(i.title)
+                Slider("Priority", bind i.priority, 1..5)
+                Toggle("Done", bind i.done)
+            }
+        }
+    }
+}

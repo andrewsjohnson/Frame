@@ -8,5 +8,5 @@
     "types": ["react", "react-dom"],
     "noEmit": true
   },
-  "include": ["*.tsx", "*.ts"]
+  "include": ["*.tsx", "*.ts", "benchmark/*.tsx", "benchmark/*.ts"]
 }

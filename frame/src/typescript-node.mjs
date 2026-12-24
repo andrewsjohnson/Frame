@@ -1,7 +1,8 @@
 // The SDK owns its TypeScript compiler. Never require a package from the
 // user's project or invoke an install script to discover its signatures.
 import { createRequire } from 'node:module'
-import { join, dirname } from 'node:path'
+import { join, dirname, resolve as absolute } from 'node:path'
+import { readFileSync, statSync } from 'node:fs'
 import { FrameError } from './parser.mjs'
 import { isJSModule } from './project.mjs'
 const require = createRequire(import.meta.url)
@@ -83,7 +84,7 @@ function getSignature(ts, checker, symbol) {
 
 // Use the import conditions of the .mjs output, including package exports,
 // re-exports and types-only package entries. No tsconfig or plugins are loaded.
-function inspect(file, specifier, dependencies) {
+function inspect(file, specifier, dependencies, observed) {
   const ts = require('../vendor/typescript/lib/typescript.js')
   const virtual = ts.normalizePath(file + '.mts')
   const source = 'import * as Host from ' + JSON.stringify(specifier)
@@ -100,6 +101,18 @@ function inspect(file, specifier, dependencies) {
   const host = ts.createCompilerHost(options, true)
   const read = host.getSourceFile.bind(host)
   const lib = dirname(ts.getDefaultLibFilePath(options))
+  if (observed) {
+    // Keep the failed candidates too. Adding a higher-priority declaration
+    // or changing package exports can change an otherwise unchanged import.
+    for (const method of ['fileExists', 'directoryExists', 'readFile']) {
+      const original = host[method].bind(host)
+      host[method] = (path, ...args) => {
+        const value = original(path, ...args)
+        if (dirname(path) !== lib) observed.set(absolute(path), { method, value })
+        return value
+      }
+    }
+  }
   host.getSourceFile = (path, ...args) => {
     if (path === virtual) return ts.createSourceFile(path, source, options.target, true)
     if (!/\.d\.[cm]?ts$/i.test(path)) return undefined
@@ -108,7 +121,9 @@ function inspect(file, specifier, dependencies) {
       return standardFiles.get(path)
     }
     dependencies.add(path)
-    return read(path, ...args)
+    const unit = read(path, ...args)
+    if (observed) observed.set(absolute(path), { method: 'readFile', value: unit?.text })
+    return unit
   }
   const program = ts.createProgram([virtual], options, host)
   const unit = program.getSourceFile(virtual)
@@ -132,15 +147,48 @@ function inspect(file, specifier, dependencies) {
   return table
 }
 
-export function declarationResolver(root) {
+function unchanged(observed) {
+  for (const [path, { method, value }] of observed) {
+    try {
+      if (method === 'readFile') {
+        if (readFileSync(path, 'utf8').replace(/^\uFEFF/, '') !== value) return false
+      } else {
+        const stat = statSync(path, { throwIfNoEntry: false })
+        if (!!(method === 'directoryExists' ? stat?.isDirectory() : stat?.isFile()) !== value)
+          return false
+      }
+    } catch {
+      return false
+    }
+  }
+  return true
+}
+
+export function declarationResolver(root, { incremental = false } = {}) {
   const tables = new Map(),
     dependencies = new Set(),
     bindings = new Map()
+  let previous = new Map()
+  const watched = new Set()
+  const stats = { reused: 0, inspected: 0 }
   function lookup(file, specifier) {
     if (!isJSModule(specifier)) return null
     const key = dirname(file) + '\0' + specifier
-    if (!tables.has(key)) tables.set(key, inspect(join(root, file), specifier, dependencies))
-    return tables.get(key)
+    if (!tables.has(key)) {
+      let info = previous.get(key)
+      if (info?.table && unchanged(info.observed)) stats.reused++
+      else {
+        const observed = incremental ? new Map() : undefined
+        const inputs = new Set()
+        const table = inspect(join(root, file), specifier, inputs, observed)
+        info = { table, observed, inputs }
+        stats.inspected++
+      }
+      for (const path of info.inputs) dependencies.add(path)
+      if (incremental) for (const path of info.observed.keys()) watched.add(path)
+      tables.set(key, info)
+    }
+    return tables.get(key).table
   }
   function resolve(file, clauses) {
     const functions = []
@@ -186,7 +234,11 @@ export function declarationResolver(root) {
     resolve,
     dependencies,
     bindings,
+    stats,
+    watched,
     reset() {
+      if (incremental) previous = new Map(tables)
+      watched.clear()
       tables.clear()
       dependencies.clear()
       bindings.clear()

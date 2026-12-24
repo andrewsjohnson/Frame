@@ -2,6 +2,8 @@
 
 Start in the `hello-frame` directory from [your first app](start.md). The standalone HTML build brings its own renderer. For an existing React 19 app, build a JavaScript module and TypeScript declarations from the same Frame source.
 
+For a Vite project, the [developer preview](vite.md) can compile direct `.frame` imports and keep declarations up to date.
+
 ## Build the pair
 
 ```sh

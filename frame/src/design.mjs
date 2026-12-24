@@ -96,7 +96,8 @@ export function displayArgument(node, name) {
   return node.k === 'widget' && !node.component && ['text', 'label', 'placeholder'].includes(name)
 }
 export function canUpdateDisplay(a, b) {
-  if (!a.project || !b.project || a.entry !== b.entry) return false
+  if (a.entry !== b.entry) return false
+  if (!(a.project && b.project) && !(a.frameSites && b.frameSites)) return false
   function executable(ir) {
     const defs = new Map(ir.functions.map((f) => [f.name, f]))
     const required = new Set()
@@ -123,8 +124,12 @@ export function canUpdateDisplay(a, b) {
   }
   return executable(a) === executable(b)
 }
-export function emitCSS(ir) {
+export function emitLocalCSS(ir) {
   return frameLayout + (ir.design?.css ?? '')
+}
+export function emitCSS(ir) {
+  const palette = ir.components?.some((c) => c.hostName === 'PaletteTabs' || c.placement === 'server')
+  return palette ? frameLayout + paletteLayout + (ir.design?.css ?? '') : emitLocalCSS(ir)
 }
 
 // Web defaults live below authored styles. A host can place its own layers
@@ -141,7 +146,8 @@ export const frameLayout = `@layer frameBase, frame;
   .frame-component [data-frame-node]{box-sizing:border-box}
   .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
 }
-@layer frame {
+`
+const paletteLayout = `@layer frame {
   .frame-palette-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,76px),1fr));gap:4px;padding:4px;background:#11151d;border:1px solid #363d49;border-radius:13px;min-width:0}
   .frame-palette-tabs button{min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;font:inherit;font-size:14px;font-weight:550;min-height:42px;white-space:normal;border:1px solid transparent;background:transparent;color:#ced4df;border-radius:9px;padding:7px;overflow-wrap:anywhere}
   .frame-palette-tabs button[aria-checked=true]{color:var(--frame-swatch);border-color:var(--frame-swatch);background:color-mix(in srgb,var(--frame-swatch) 11%,#11151d)}

@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Frame · Performance lab</title>
+  <style>
+    @font-face {
+      font-family: DM;
+      src: url(FONT_dm-sans) format('woff2');
+      font-weight: 100 1000;
+    }
+    @font-face {
+      font-family: News;
+      src: url(FONT_newsreader) format('woff2');
+      font-weight: 200 800;
+    }
+    :root {
+      --paper: #f7f5ef;
+      --ink: #20221f;
+      --grey: #60635c;
+      --line: #dbddd2;
+      --fern: #22694e;
+      --rust: #b32f14;
+      --cream: #fffefa;
+      --f: News, Georgia, serif;
+      color: var(--ink);
+      background: var(--paper);
+      font:
+        15px/1.5 DM,
+        system-ui,
+        sans-serif;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      max-width: 1240px;
+      margin: auto;
+      padding: 0 4% 36px;
+    }
+    button,
+    select,
+    input {
+      color: inherit;
+      font: inherit;
+      accent-color: var(--fern);
+    }
+    button,
+    select {
+      cursor: pointer;
+      border: 1px solid #c4c5bc;
+      border-radius: 7px;
+      background: var(--cream);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 9px 13px;
+    }
+    select {
+      padding-right: 8px;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    button:hover:enabled,
+    select:hover {
+      border-color: var(--grey);
+    }
+    :focus-visible {
+      outline: 3px solid #006d9f;
+      outline-offset: 2px;
+    }
+    button.action {
+      background: var(--rust);
+      color: white;
+      border-color: var(--rust);
+    }
+    button.action:enabled:hover {
+      background: #98260f;
+    }
+    header,
+    nav,
+    .split,
+    .actions,
+    .brand,
+    .toolbar,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 22px 0;
+      border-bottom: 1px solid #c4c6be;
+    }
+    .brand svg {
+      width: 122px;
+      display: block;
+    }
+    .brand small {
+      padding: 4px 0 0 14px;
+      border-left: 1px solid #c4c6be;
+      color: var(--grey);
+      font-size: 14px;
+    }
+    nav {
+      gap: 1px;
+      background: #e9e8df;
+      border-radius: 10px;
+      padding: 3px;
+    }
+    nav button {
+      border: none;
+      background: none;
+      padding: 7px 14px;
+      color: #575952;
+    }
+    nav [aria-pressed='true'] {
+      background: var(--cream);
+      box-shadow: 0 1px 3px #172b201e;
+      color: var(--ink);
+    }
+    nav button:hover:enabled {
+      color: var(--rust);
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1,
+    h2,
+    h3 {
+      font-family: var(--f);
+      font-weight: 500;
+      line-height: 1.08;
+      letter-spacing: -0.035em;
+      text-wrap: balance;
+    }
+    h1 {
+      font-size: clamp(38px, 5.7vw, 68px);
+      margin: 9px 0 2px;
+    }
+    h2 {
+      font-size: 33px;
+    }
+    h3 {
+      font-size: 24px;
+    }
+    p,
+    footer {
+      color: var(--grey);
+      line-height: 1.55;
+      text-wrap: pretty;
+    }
+    .eyebrow,
+    footer,
+    #stamp {
+      font:
+        600 11px/1.5 DM,
+        system-ui,
+        sans-serif;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .eyebrow {
+      color: var(--rust);
+    }
+    .hero {
+      margin: 37px 0 25px;
+    }
+    .hero p {
+      font-size: 17px;
+      max-width: 760px;
+    }
+    .toolbar {
+      margin: 12px 0 14px;
+    }
+    .actions {
+      gap: 8px;
+    }
+    .actions label {
+      font-weight: 600;
+      font-size: 14px;
+      margin-right: 4px;
+    }
+    .panes,
+    .reports {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: minmax(0, 1.62fr) minmax(320px, 1fr);
+      align-items: start;
+    }
+    .panel {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 2px 3px #29362504;
+      min-width: 0;
+    }
+    #frame {
+      max-height: 508px;
+      overflow: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #c4c6be transparent;
+      padding: 0 21px;
+    }
+    .frame-component {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0 18px;
+      padding: 17px 0 3px;
+    }
+    #frame .frame-title {
+      font: 550 23px/1 var(--f);
+      margin: 5px 0 0;
+    }
+    #frame .frame-textfield {
+      margin: 0;
+      width: 100%;
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #faf9f5;
+      padding: 9px 12px;
+      font-size: 14px;
+    }
+    #frame .frame-toggle,
+    #frame .frame-slider {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      color: #4a514a;
+      cursor: pointer;
+    }
+    #frame .frame-toggle input {
+      margin: 0;
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+    #frame .frame-slider {
+      width: 33%;
+      max-width: 174px;
+      min-width: 140px;
+    }
+    #frame .frame-slider input {
+      flex: 1;
+      width: 42px;
+      min-width: 0;
+      cursor: grab;
+    }
+    #frame .frame-slider output {
+      font-weight: 700;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    #frame .frame-row {
+      margin: 0;
+      grid-column: 1/-1;
+      display: flex;
+      gap: 17px;
+      align-items: center;
+      padding: 15px 0;
+      border-top: 1px solid #e4e6dd;
+    }
+    #frame .frame-row:first-of-type {
+      margin-top: 17px;
+    }
+    #frame .frame-text {
+      flex: 1;
+      font-size: 14px;
+      font-weight: 580;
+      overflow-wrap: anywhere;
+      margin: 0;
+    }
+    #frame .frame-row:has(.frame-toggle input:checked) .frame-text {
+      text-decoration: line-through;
+      color: var(--grey);
+    }
+    #frame .frame-row:focus-within .frame-text {
+      color: var(--rust);
+    }
+    .hint {
+      font-size: 13px;
+      margin: 12px 3px;
+    }
+    .side {
+      padding: 21px 23px 11px;
+    }
+    #stamp {
+      color: var(--grey);
+    }
+    #headline,
+    #of {
+      font: 500 68px/1 var(--f);
+      letter-spacing: -0.04em;
+      color: var(--fern);
+    }
+    #of {
+      color: #71756c;
+      font-size: 30px;
+      letter-spacing: -0.01em;
+    }
+    .fraction {
+      margin: 20px 0 0;
+      line-height: 1;
+    }
+    #reused {
+      font-weight: 650;
+      margin: -3px 0 16px;
+    }
+    .workrow {
+      margin: 11px 0;
+      font-size: 14px;
+    }
+    .track {
+      margin-top: 6px;
+      height: 7px;
+      border-radius: 3px;
+      background: #e8eae0;
+      overflow: hidden;
+    }
+    .bar {
+      height: 100%;
+      background: var(--fern);
+      border-radius: 3px;
+    }
+    #summary,
+    #expr-info,
+    #changes p {
+      font-size: 13px;
+      color: var(--grey);
+      margin-bottom: 14px;
+    }
+    .totals {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      margin: 16px 0 18px;
+      gap: 10px;
+    }
+    .totals div {
+      padding: 10px 12px;
+      border-radius: 7px;
+      background: #f1f2eb;
+      color: #42463e;
+      font-size: 13px;
+    }
+    .totals strong {
+      display: block;
+      font-size: 23px;
+      color: var(--ink);
+      font-weight: 600;
+      letter-spacing: -0.04em;
+    }
+    details {
+      border-top: 1px solid var(--line);
+    }
+    summary {
+      cursor: pointer;
+      padding: 13px 0;
+      font-weight: 630;
+      font-size: 14px;
+    }
+    summary::marker {
+      color: var(--grey);
+    }
+    .entry {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      justify-content: space-between;
+      font:
+        12px/1.5 ui-monospace,
+        monospace;
+      border: 0;
+      background: transparent;
+      padding: 6px 0;
+      width: 100%;
+    }
+    .entry b {
+      color: var(--rust);
+    }
+    .entry span {
+      text-align: left;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      flex: 1;
+    }
+    .entry:hover {
+      color: var(--rust);
+    }
+    #changes,
+    #expressions {
+      max-height: 270px;
+      overflow: auto;
+    }
+    #codes {
+      margin-top: 20px;
+      border-top: 1px solid var(--line);
+      padding: 0 22px;
+    }
+    #listing {
+      font:
+        13px/1.72 ui-monospace,
+        monospace;
+      overflow: auto;
+      margin: 0 0 18px;
+      tab-size: 4;
+    }
+    #listing div {
+      min-width: max-content;
+    }
+    #listing i {
+      display: inline-block;
+      font-style: normal;
+      text-align: right;
+      color: #74776c;
+      width: 2em;
+      margin-right: 1.4em;
+      user-select: none;
+    }
+    .chosen {
+      background: #ffe5cf;
+      color: #92290f;
+    }
+    .reports {
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin: 20px 0;
+    }
+    .reports .panel,
+    .chart {
+      padding: 23px;
+    }
+    .chart {
+      display: grid;
+      grid-template-columns: minmax(180px, 1fr) minmax(0, 1.7fr);
+      gap: 5%;
+    }
+    .chart p,
+    .reports p {
+      font-size: 14px;
+      margin-top: 10px;
+    }
+    #chart {
+      font-size: 14px;
+    }
+    #chart .track {
+      margin: 3px 0 11px;
+      height: 9px;
+    }
+    #chart .bar {
+      background: #87998c;
+    }
+    #chart .framecolor {
+      background: var(--rust);
+    }
+    #chart-title,
+    .reports h2 {
+      margin-top: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: right;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      margin-top: 12px;
+    }
+    th,
+    td {
+      border-bottom: 1px solid #e4e6dd;
+      padding: 8px 3px;
+    }
+    th {
+      font-weight: 540;
+    }
+    th:first-child {
+      text-align: left;
+    }
+    thead th {
+      color: #55584f;
+      font-size: 12px;
+      font-weight: 620;
+    }
+    .review {
+      border-top: 1px solid #c4c6be;
+      margin-top: 20px;
+      padding: 15px 0 0;
+    }
+    .review summary {
+      color: #934624;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .review p {
+      max-width: 78ch;
+      font-size: 15px;
+      margin: 10px 0;
+    }
+    .best {
+      color: var(--fern);
+      font-weight: 750;
+    }
+    footer {
+      border-top: 1px solid #c4c6be;
+      margin-top: 30px;
+      padding-top: 16px;
+      font-size: 10px;
+    }
+    @media (max-width: 970px) {
+      .panes {
+        grid-template-columns: minmax(0, 1.45fr) minmax(285px, 1fr);
+        gap: 12px;
+      }
+      .side,
+      .reports .panel {
+        padding: 16px;
+      }
+      #frame {
+        padding: 0 14px;
+      }
+      #frame .frame-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 4px 8px;
+        padding: 10px 0;
+      }
+      .frame-text {
+        grid-column: 1/-1;
+      }
+      #frame .frame-slider {
+        width: 85%;
+        max-width: 260px;
+      }
+      .frame-component {
+        gap: 10px;
+      }
+      .frame-title {
+        grid-column: 1/-1;
+      }
+      .frame-textfield {
+        grid-column: 1/-2;
+      }
+      table {
+        font-size: 13px;
+      }
+    }
+    @media (max-width: 760px) {
+      header {
+        padding: 14px 0;
+      }
+      .panes,
+      .reports,
+      .chart {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+      }
+      .hero {
+        margin: 22px 0 16px;
+      }
+      .hero p {
+        font-size: 15px;
+      }
+      #frame {
+        max-height: 340px;
+      }
+      .brand svg {
+        width: 108px;
+      }
+      .actions button,
+      .actions select,
+      .actions label {
+        font-size: 13px;
+        padding: 8px;
+      }
+      .toolbar,
+      .actions {
+        gap: 6px;
+      }
+      .actions label {
+        padding-left: 0;
+      }
+      .chart,
+      .reports .panel {
+        padding: 17px;
+      }
+      .chart h2,
+      .reports h2 {
+        font-size: 28px;
+      }
+      .reports {
+        margin-top: 14px;
+      }
+      #frame .frame-textfield {
+        font-size: 16px;
+      }
+    }
+    @media (max-width: 540px) {
+      nav {
+        width: 100%;
+      }
+      nav button {
+        flex: 1;
+        font-size: 13px;
+      }
+      #restart {
+        margin-right: auto;
+      }
+      .hero h1 {
+        font-size: 40px;
+      }
+      .actions label {
+        display: none;
+      }
+      .toolbar {
+        justify-content: space-between;
+      }
+      .brand {
+        width: 100%;
+      }
+      .chart h2 {
+        font-size: 31px;
+      }
+      #board-size,
+      #metric,
+      #download {
+        font-size: 13px;
+      }
+      #report .actions {
+        width: 100%;
+        justify-content: flex-start;
+      }
+      th,
+      td {
+        padding: 7px 1px;
+        font-size: 12px;
+      }
+    }
+  </style>
+  <header>
+    <div class="brand"><!--BRAND--><small>Performance lab</small></div>
+    <nav aria-label="Lab views">
+      <button id="live" aria-pressed="true">Live inspector</button
+      ><button id="numbers" aria-pressed="false">Benchmarks</button>
+    </nav>
+  </header>
+  <main>
+    <section id="workspace">
+      <div class="hero">
+        <div class="eyebrow">01 &nbsp; / &nbsp; Live inspector</div>
+        <h1>What changed in one edit?</h1>
+        <p>
+          Move a priority slider, mark an issue done or search the list. See which results Frame reused
+          and which parts of the page changed.
+        </p>
+      </div>
+      <div class="toolbar">
+        <div class="actions">
+          <label for="size">Board size</label
+          ><select id="size" aria-label="Board size">
+            <option value="12">12 issues</option>
+            <option value="100">100 issues</option>
+            <option value="1000">1,000 issues</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button id="restart">Reset</button
+          ><button class="action" id="simulate">Change one priority</button>
+        </div>
+      </div>
+      <div class="panes">
+        <div>
+          <div id="frame" class="panel" role="region" aria-label="Issue board" tabindex="0"></div>
+          <p class="hint">A sample edit runs when the board opens or resets. Issues stay in this tab.</p>
+        </div>
+        <aside class="panel side">
+          <div class="split"><span class="eyebrow" id="kind"></span><span id="stamp"></span></div>
+          <div aria-live="polite" aria-atomic="true">
+            <div class="fraction"><span id="headline"></span><span id="of"></span></div>
+            <div id="reused"></div>
+          </div>
+          <div id="work"></div>
+          <p id="summary"></p>
+          <div class="totals">
+            <div><strong id="calcs"></strong>Expression calls</div>
+            <div><strong id="count"></strong>DOM nodes changed</div>
+          </div>
+          <details>
+            <summary>Changed DOM nodes</summary>
+            <div id="changes"></div>
+          </details>
+          <details>
+            <summary>Evaluated expressions</summary>
+            <p id="expr-info"></p>
+            <div id="expressions"></div>
+          </details>
+        </aside>
+      </div>
+      <details class="panel" id="codes">
+        <summary>View source &nbsp; · &nbsp; Inbox.frame</summary>
+        <pre id="listing"></pre>
+      </details>
+    </section>
+    <section id="report" hidden>
+      <div class="hero">
+        <div class="eyebrow">02 &nbsp; / &nbsp; Recorded benchmarks</div>
+        <h1>Where does the time go?</h1>
+        <p>
+          Five main trials per test, six for Direct, on a shared Linux host. Lower is better. Relay
+          also measures layout and two animation callbacks. These timers cannot measure screen presentation.
+        </p>
+      </div>
+      <div class="toolbar">
+        <div class="actions">
+          <select id="board-size" aria-label="Number of fixed rows">
+            <option value="100">100 rows</option>
+            <option value="500" selected>500 rows</option>
+            <option value="1000">1,000 rows</option>
+          </select>
+          <select id="metric" aria-label="Measurement">
+            <option value="edit">Warm edit</option>
+            <option value="mountMs">First mount</option>
+            <option value="hydrateMs">Hydration</option>
+            <option value="afterBytes">Used JS heap</option>
+            <option value="gzip">Compressed JS</option>
+          </select>
+        </div>
+        <button id="download">Save raw JSON ↓</button>
+      </div>
+      <div class="chart panel">
+        <div>
+          <div class="eyebrow">Fixed issue board</div>
+          <h2 id="chart-title"></h2>
+          <p id="metric-note"></p>
+          <p>
+            The warm test toggles one checkbox and updates the count. The live inspector uses a separate,
+            filtered board.
+          </p>
+        </div>
+        <div id="chart" aria-live="polite"></div>
+      </div>
+      <details class="review">
+        <summary id="checks-title"></summary>
+        <p id="checks"></p>
+        <p id="repeat"></p>
+        <p id="other-sizes"></p>
+        <p id="series"></p>
+      </details>
+      <div class="reports">
+        <div class="panel">
+          <div class="eyebrow">01 &nbsp; / &nbsp; Milliseconds</div>
+          <h2>Relay · 1,000 issues</h2>
+          <p>
+            The first three columns share the new interface. The last runs the original RC2 app.
+            Times exclude storage and network delays.
+          </p>
+          <table id="relay" aria-label="Relay interactions in milliseconds">
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>RC3</th>
+                <th>RC2</th>
+                <th>React</th>
+                <th>Old app</th>
+              </tr>
+            </thead>
+          </table>
+          <p>Including layout</p>
+          <table id="layout" aria-label="Relay including layout in milliseconds">
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>RC3</th>
+                <th>RC2</th>
+                <th>React</th>
+                <th>Old app</th>
+              </tr>
+            </thead>
+          </table>
+          <p id="churn"></p>
+          <p id="memory"></p>
+          <p id="identical"></p>
+        </div>
+        <div class="panel">
+          <div class="eyebrow">02 &nbsp; / &nbsp; Microseconds</div>
+          <h2>Optimistic writes</h2>
+          <p>A smaller form isolates the pending state, confirmation and rollback.</p>
+          <table id="saves" aria-label="Optimistic writes in microseconds">
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>RC3</th>
+                <th>RC2</th>
+                <th>React</th>
+              </tr>
+            </thead>
+          </table>
+          <br />
+          <div class="eyebrow">03 &nbsp; / &nbsp; Microseconds</div>
+          <h2>Simple controls</h2>
+          <table id="counters" aria-label="Simple controls in microseconds">
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>RC3</th>
+                <th>RC2</th>
+                <th>React</th>
+              </tr>
+            </thead>
+          </table>
+          <p>
+            Green marks the lowest value in each row. Check the raw samples for variability, especially
+            at startup.
+          </p>
+          <br />
+          <h2>Relay · wait for two frames</h2>
+          <p>These times in milliseconds include the update, layout and two animation callbacks.
+             This gives the browser a chance to render visible rows. The interval includes scheduling delays.</p>
+          <table id="frames" aria-label="Relay through two callbacks in milliseconds">
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>RC3</th>
+                <th>RC2</th>
+                <th>React</th>
+                <th>Old app</th>
+              </tr>
+            </thead>
+          </table>
+          <p id="earlier"></p>
+        </div>
+      </div>
+      <section class="chart panel" aria-labelledby="direct-heading" style="margin-top: 20px">
+        <div>
+          <div class="eyebrow">04 &nbsp; / &nbsp; Experimental compiler</div>
+          <h2 id="direct-heading">One counter, three builds</h2>
+          <p>
+            Direct generates a handler for each supported update. Compare it with the regular RC3 build
+            and memoized React. Each bundle includes React. These results cover one counter.
+          </p>
+        </div>
+        <table id="direct" aria-label="Counter update time and compressed size">
+          <thead>
+            <tr>
+              <th>Measure</th>
+              <th>Direct</th>
+              <th>RC3</th>
+              <th>Memo</th>
+            </tr>
+          </thead>
+        </table>
+      </section>
+      <p id="engine"></p>
+    </section>
+  </main>
+  <footer>
+    <span>Frame &nbsp; / &nbsp; <span id="version"></span></span
+    ><span>Offline edition &nbsp; · &nbsp; December 2026</span>
+  </footer>
+  <!--NOTICES-->
+  <script>
+    /*BOOT*/
+  </script>
+</html>

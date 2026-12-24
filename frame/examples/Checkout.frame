@@ -1,0 +1,39 @@
+component Breakdown(seats: Int, subtotal: Int, tax: Int) {
+    view {
+        Text("{seats} seats")
+        Text("Subtotal: {subtotal}")
+        Text("Tax: {tax}")
+    }
+}
+
+component Checkout() {
+    state team = ""
+    state seats = 2
+    state requested = ""
+    let account = trim(team)
+    let subtotal = seats * 25
+    let tax = subtotal * 8 / 100
+    let total = subtotal + tax
+    let valid = account != "" && seats >= 3
+
+    action request() {
+        let confirmation = "Requested {total} for {account}"
+        edit {
+            requested = confirmation
+        }
+    }
+
+    view {
+        Title("Monthly total: {total}")
+        TextField("Team", bind team)
+        Slider("Seats", bind seats, 1..50)
+        if valid {
+            Text("Quote for {account}")
+        } else {
+            ErrorText("Enter a team name and choose at least three seats.")
+        }
+        Breakdown(seats, subtotal, tax)
+        Button("Request quote", onPress: request, enabled: valid)
+        Text(requested)
+    }
+}

@@ -1,0 +1,352 @@
+{
+  "advanced": [
+    {
+      "name": "Issues100",
+      "unit": "editUs",
+      "before": 211.71875000436557,
+      "after": 215.62499999708962,
+      "slower": 1,
+      "delta": 0.01845018446709834,
+      "failed": false
+    },
+    {
+      "name": "Issues500",
+      "unit": "editUs",
+      "before": 99.21875000145519,
+      "after": 93.75,
+      "slower": 1,
+      "delta": -0.05511811025007862,
+      "failed": false
+    },
+    {
+      "name": "Issues1000",
+      "unit": "editUs",
+      "before": 63.281250004365575,
+      "after": 58.59375,
+      "slower": 2,
+      "delta": -0.07407407413795075,
+      "failed": false
+    },
+    {
+      "name": "Issues100",
+      "unit": "mountMs",
+      "before": 37.59999999962747,
+      "after": 37.09999999962747,
+      "slower": 3,
+      "delta": -0.013297872340557237,
+      "failed": false
+    },
+    {
+      "name": "Issues100",
+      "unit": "hydrateMs",
+      "before": 49.09999999962747,
+      "after": 43.799999999813735,
+      "slower": 2,
+      "delta": -0.10794297352044702,
+      "failed": false
+    },
+    {
+      "name": "Issues100",
+      "unit": "afterBytes",
+      "before": 2251124,
+      "after": 2196120,
+      "slower": 0,
+      "delta": -0.024434016073748066,
+      "failed": false
+    },
+    {
+      "name": "Issues500",
+      "unit": "mountMs",
+      "before": 287.5,
+      "after": 173.1000000005588,
+      "slower": 1,
+      "delta": -0.3979130434763173,
+      "failed": false
+    },
+    {
+      "name": "Issues500",
+      "unit": "hydrateMs",
+      "before": 97.69999999925494,
+      "after": 215.3999999994412,
+      "slower": 4,
+      "delta": 1.2047082906968662,
+      "failed": true
+    },
+    {
+      "name": "Issues500",
+      "unit": "afterBytes",
+      "before": 3695332,
+      "after": 3482068,
+      "slower": 0,
+      "delta": -0.057711729284405267,
+      "failed": false
+    },
+    {
+      "name": "Issues1000",
+      "unit": "mountMs",
+      "before": 92.19999999925494,
+      "after": 112.09999999962747,
+      "slower": 3,
+      "delta": 0.21583514100361545,
+      "failed": false
+    },
+    {
+      "name": "Issues1000",
+      "unit": "hydrateMs",
+      "before": 236.1000000005588,
+      "after": 72.59999999962747,
+      "slower": 1,
+      "delta": -0.6925031766223819,
+      "failed": false
+    },
+    {
+      "name": "Issues1000",
+      "unit": "afterBytes",
+      "before": 5303672,
+      "after": 4896640,
+      "slower": 0,
+      "delta": -0.07674531909213089,
+      "failed": false
+    },
+    {
+      "name": "Frame",
+      "unit": "gzip",
+      "before": 76782,
+      "after": 76914,
+      "slower": 1,
+      "delta": 0.0017191529264670713,
+      "failed": false
+    }
+  ],
+  "saves": [
+    {
+      "name": "Optimistic",
+      "unit": "editUs",
+      "before": 112.49999998835847,
+      "after": 118.75000013969839,
+      "slower": 1,
+      "delta": 0.05555555690654823,
+      "failed": false
+    },
+    {
+      "name": "Confirm",
+      "unit": "editUs",
+      "before": 62.50000011641532,
+      "after": 25.000000139698386,
+      "slower": 0,
+      "delta": -0.5999999985098838,
+      "failed": false
+    },
+    {
+      "name": "Rollback",
+      "unit": "editUs",
+      "before": 62.500000232830644,
+      "after": 49.99999993015081,
+      "slower": 1,
+      "delta": -0.20000000409781926,
+      "failed": false
+    },
+    {
+      "name": "FrameIssues",
+      "unit": "gzip",
+      "before": 76782,
+      "after": 76914,
+      "slower": 1,
+      "delta": 0.0017191529264670713,
+      "failed": false
+    },
+    {
+      "name": "FrameSave",
+      "unit": "gzip",
+      "before": 78751,
+      "after": 79013,
+      "slower": 1,
+      "delta": 0.0033269418801031847,
+      "failed": false
+    }
+  ],
+  "counters": [
+    {
+      "name": "Counter",
+      "unit": "editUs",
+      "before": 24.374999998835847,
+      "after": 22.12500000023283,
+      "slower": 2,
+      "delta": -0.09230769225478874,
+      "failed": false
+    },
+    {
+      "name": "ChildCounter",
+      "unit": "editUs",
+      "before": 20.625,
+      "after": 20.37499999976717,
+      "slower": 1,
+      "delta": -0.012121212132500836,
+      "failed": false
+    },
+    {
+      "name": "ConditionalCounter",
+      "unit": "editUs",
+      "before": 20.499999999301508,
+      "after": 20.750000000698492,
+      "slower": 4,
+      "delta": 0.01219512201978068,
+      "failed": false
+    },
+    {
+      "name": "ToggleSeat",
+      "unit": "editUs",
+      "before": 29.00000000023283,
+      "after": 26.62499999976717,
+      "slower": 0,
+      "delta": -0.08189655173953769,
+      "failed": false
+    },
+    {
+      "name": "Quote",
+      "unit": "editUs",
+      "before": 79.75000000093132,
+      "after": 88.125,
+      "slower": 2,
+      "delta": 0.10501567396828682,
+      "failed": false
+    },
+    {
+      "name": "FrameCounter",
+      "unit": "gzip",
+      "before": 75458,
+      "after": 75468,
+      "slower": 1,
+      "delta": 0.00013252405311559023,
+      "failed": false
+    },
+    {
+      "name": "FrameChildCounter",
+      "unit": "gzip",
+      "before": 75522,
+      "after": 75530,
+      "slower": 1,
+      "delta": 0.0001059293980560927,
+      "failed": false
+    },
+    {
+      "name": "FrameConditionalCounter",
+      "unit": "gzip",
+      "before": 75895,
+      "after": 75901,
+      "slower": 1,
+      "delta": 7.905659134332943e-05,
+      "failed": false
+    },
+    {
+      "name": "FrameQuote",
+      "unit": "gzip",
+      "before": 76044,
+      "after": 76053,
+      "slower": 1,
+      "delta": 0.00011835253274417035,
+      "failed": false
+    }
+  ],
+  "relay": [
+    {
+      "name": "Search",
+      "unit": "editUs",
+      "before": 110899.9999994412,
+      "after": 102000,
+      "slower": 3,
+      "delta": -0.08025247970681737,
+      "failed": false
+    },
+    {
+      "name": "Restore",
+      "unit": "editUs",
+      "before": 412600.0000005588,
+      "after": 294500,
+      "slower": 2,
+      "delta": -0.28623364033058374,
+      "failed": false
+    },
+    {
+      "name": "Sort",
+      "unit": "editUs",
+      "before": 54899.99999944121,
+      "after": 53700.000000186265,
+      "slower": 3,
+      "delta": -0.021857923483919017,
+      "failed": false
+    },
+    {
+      "name": "Open",
+      "unit": "editUs",
+      "before": 207200.00000018626,
+      "after": 113300.00000074506,
+      "slower": 2,
+      "delta": -0.4531853281822239,
+      "failed": false
+    },
+    {
+      "name": "Edit",
+      "unit": "editUs",
+      "before": 3799.9999998137355,
+      "after": 3099.999999627471,
+      "slower": 1,
+      "delta": -0.18421052637383595,
+      "failed": false
+    },
+    {
+      "name": "RejectedSave",
+      "unit": "editUs",
+      "before": 61299.999999813735,
+      "after": 57799.999999813735,
+      "slower": 2,
+      "delta": -0.05709624796102175,
+      "failed": false
+    },
+    {
+      "name": "Rollback",
+      "unit": "editUs",
+      "before": 149000,
+      "after": 173500,
+      "slower": 3,
+      "delta": 0.16442953020134232,
+      "failed": false
+    },
+    {
+      "name": "Save",
+      "unit": "editUs",
+      "before": 50000,
+      "after": 64600.00000055879,
+      "slower": 3,
+      "delta": 0.29200000001117576,
+      "failed": false
+    },
+    {
+      "name": "Confirm",
+      "unit": "editUs",
+      "before": 133700.00000018626,
+      "after": 157099.99999962747,
+      "slower": 3,
+      "delta": 0.17501869857448482,
+      "failed": false
+    },
+    {
+      "name": "Bulk",
+      "unit": "editUs",
+      "before": 77000,
+      "after": 88799.99999981374,
+      "slower": 2,
+      "delta": 0.15324675324433423,
+      "failed": false
+    },
+    {
+      "name": "BulkConfirm",
+      "unit": "editUs",
+      "before": 31899.999999441206,
+      "after": 33700.000000186265,
+      "slower": 2,
+      "delta": 0.05642633231274563,
+      "failed": false
+    }
+  ]
+}

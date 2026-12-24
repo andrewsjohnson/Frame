@@ -1,12 +1,28 @@
-# Frame 1.0.0
+# Frame 1.3.0
+
+**1.3 stable** · Try [incremental lists](docs/collections.md), [profile an update](docs/profiling.md) and inspect the [production update plan](docs/updates.md). Try [Direct React builds](docs/direct.md) with `--direct` for small controls. Direct remains opt-in and experimental.
 
 Frame is a typed language for React applications. It combines state, computed values, actions, asynchronous data, styles and views. Frame 1.0.0 establishes the [1.x compatibility contract](docs/compatibility.md) for documented Frame source and React 19 hosts. The native terminal and WebAssembly targets remain experimental.
 
 **New to Frame?** Open the [offline developer handbook](demo/Handbook.html) to compare the Frame and TypeScript versions of a slider, try a rejected write, or [start a project](docs/start.md). [Use the generated component in React](docs/react-start.md) and keep your existing TypeScript host.
 
-## Stable 1.0.0
+**Vite and TypeScript** · Run `node bin/frame.mjs init my-app --vite` from this checkout to get a React 19 starter with typed `.frame` imports, a shared runtime, hot updates and an in-browser state inspector. Run `npm run check` in the generated project to check every imported entry and the TypeScript host before starting Vite. See the [development guide](docs/vite.md) for setup and editor support.
 
-Start with [Your first Frame app](docs/start.md) or open the [offline playground](demo/Playground.html#Content). Existing RC4 projects can keep their source. Rebuild generated code and declarations with the stable CLI. See the [release record](docs/roadmap.md) for verification and ongoing device checks.
+## New in 1.3
+
+The [fixed-list renderer](docs/updates.md) avoids duplicate validation when React first attaches to server markup. It skips refs for captions that can never change. The [Relay reference app](../Relay/README.md) can restore a full board after filtering without rebuilding the rows. Rebuild generated components with the new SDK. Existing Frame source works unchanged.
+
+## New in 1.2
+
+Open [Checkout](demo/Playground.html#Checkout) to try validation and pricing. Click **Updates** to see which controls read each field. [Production updates](docs/updates.md) now include eligible single server writes. Direct input bindings and smaller production modules require no new syntax.
+
+## New in 1.1
+
+Use [Update impact](docs/updates.md) to follow a state change through derived fields, stateless children, controls and conditions. Unchanged view regions and keyed rows can be reused in the general renderer. The [editor](docs/editor.md) supports incremental checks, local navigation, safe local rename and quick fixes.
+
+## Get started
+
+Start with [Your first Frame app](docs/start.md) or open the [offline playground](demo/Playground.html#Content). Existing 1.x projects can keep their source. Rebuild generated code and declarations with the stable CLI. See the [release record](docs/roadmap.md) for verification and ongoing device checks.
 
 ## What changed in RC4
 
@@ -407,7 +423,7 @@ component Amounts() {
 
 ## Playground tools
 
-Open `demo/Playground.html` for a complete offline editor. The [hosted playground](https://frame-lang-playground.andrewjohnson598.chatgpt.site) can run an earlier build. Use the bundled version for 1.0.0. They run locally in your browser. Open the Guide for the controls. On a phone choose **Both** for a split view.
+Open `demo/Playground.html` for a complete offline editor. The [hosted playground](https://frame-lang-playground.andrewjohnson598.chatgpt.site) can run an earlier build. Use the bundled version for 1.3.0. They run locally in your browser. Open the Guide for the controls. On a phone choose **Both** for a split view.
 
 ### Autocomplete
 

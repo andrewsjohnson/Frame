@@ -1,4 +1,15 @@
 {
+  "direct.test.mjs":{"inputs":["src","bin/frame.mjs"]},
+  "collections13.test.mjs":{"inputs":["src","vite/index.mjs"]},
+  "profile13.test.mjs":{"inputs":["src","package.json","docs/Save.frame","vite/index.mjs"]},
+  "local-rows.test.mjs":{"inputs":["src","vite/index.mjs"]},
+  "production12.test.mjs":{"inputs":["src","docs/Save.frame"]},
+  "regions11.test.mjs":{"inputs":["src","bin/frame.mjs","tools","vendor/typescript","examples/Tasks.frame","examples/Counter.frame","examples/library"]},
+  "lsp11.test.mjs":{"inputs":["src","tools/lsp.mjs","tools/local-symbols.mjs","tools/editor-cache.mjs","vendor/typescript","examples/Counter.frame","examples/Tasks.frame"]},
+  "project-types.test.mjs":{"inputs":["src","bin/frame.mjs","tools","vendor/typescript","vite/starter/package.json"]},
+  "vite-runtime.test.mjs":{"inputs":["src","vite/index.mjs","tools/sync-types.mjs","vendor/typescript","examples/Counter.frame"]},
+  "vite.test.mjs":{"inputs":["src","vite/index.mjs","bin/frame.mjs","tools/sync-types.mjs","vendor/typescript","examples/Counter.frame"]},
+  "local-react.test.mjs":{"inputs":["src","examples"]},
   "slotsRC4.test.mjs":{"inputs":["src"]},
   "editorRC4.test.mjs":{"inputs":["src"]},
   "argumentsRC3.test.mjs":{"inputs":["src","docs/Content.frame"]},
@@ -42,7 +53,7 @@
     "inputs": ["bin/frame.mjs", "vendor"]
   },
   "cli13.test.mjs": {
-    "inputs": ["bin/frame.mjs", "tools/affected.mjs"]
+    "inputs": ["bin/frame.mjs", "tools/affected.mjs", "package.json"]
   },
   "composition10.test.mjs": {
     "inputs": []
@@ -150,6 +161,7 @@
   },
   "tools.test.mjs": {
     "inputs": [
+      "package.json",
       "examples/Chains.frame",
       "examples/Components.frame",
       "examples/Counter.frame",

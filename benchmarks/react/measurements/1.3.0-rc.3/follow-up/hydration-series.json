@@ -1,0 +1,738 @@
+{
+  "frame": "1.3.0-rc.3",
+  "baseline": "1.3.0-rc.2",
+  "engine": "chromium",
+  "version": "143.0.7499.0",
+  "react": "19.3.1",
+  "node": "v24.24.0",
+  "rows": 500,
+  "metric": "hydrateMs",
+  "identicalMarkup": true,
+  "focusBeforeHydration": true,
+  "threadClock": "blink.user_timing.tts",
+  "pairs": [
+    {
+      "page": 1,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 12.5,
+        "Previous": 12
+      },
+      "traceWallMs": {
+        "Frame": 12.493,
+        "Previous": 12.18
+      },
+      "threadCpuMs": {
+        "Frame": 11.961,
+        "Previous": 12.046
+      }
+    },
+    {
+      "page": 1,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 31.29999999998836,
+        "Frame": 45.199999999953434
+      },
+      "traceWallMs": {
+        "Previous": 31.406,
+        "Frame": 46.025
+      },
+      "threadCpuMs": {
+        "Previous": 30.512,
+        "Frame": 45.198
+      }
+    },
+    {
+      "page": 1,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 13.099999999976717,
+        "Previous": 23.600000000034925
+      },
+      "traceWallMs": {
+        "Frame": 13.257,
+        "Previous": 23.627
+      },
+      "threadCpuMs": {
+        "Frame": 11.793,
+        "Previous": 23.552
+      }
+    },
+    {
+      "page": 1,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 11,
+        "Frame": 8.599999999976717
+      },
+      "traceWallMs": {
+        "Previous": 11.144,
+        "Frame": 8.641
+      },
+      "threadCpuMs": {
+        "Previous": 11.094,
+        "Frame": 8.328
+      }
+    },
+    {
+      "page": 2,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 15.5,
+        "Frame": 12.799999999988358
+      },
+      "traceWallMs": {
+        "Previous": 15.499,
+        "Frame": 12.946
+      },
+      "threadCpuMs": {
+        "Previous": 15.088,
+        "Frame": 12.739
+      }
+    },
+    {
+      "page": 2,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 22.20000000001164,
+        "Previous": 12.5
+      },
+      "traceWallMs": {
+        "Frame": 22.238,
+        "Previous": 12.582
+      },
+      "threadCpuMs": {
+        "Frame": 16.606,
+        "Previous": 12.546
+      }
+    },
+    {
+      "page": 2,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 12.599999999976717,
+        "Frame": 11.400000000023283
+      },
+      "traceWallMs": {
+        "Previous": 12.589,
+        "Frame": 11.572
+      },
+      "threadCpuMs": {
+        "Previous": 12.548,
+        "Frame": 11.471
+      }
+    },
+    {
+      "page": 2,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 7.600000000034925,
+        "Previous": 10.5
+      },
+      "traceWallMs": {
+        "Frame": 7.767,
+        "Previous": 10.554
+      },
+      "threadCpuMs": {
+        "Frame": 7.625,
+        "Previous": 10.506
+      }
+    },
+    {
+      "page": 3,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 9.200000000011642,
+        "Previous": 16.5
+      },
+      "traceWallMs": {
+        "Frame": 9.274,
+        "Previous": 16.711
+      },
+      "threadCpuMs": {
+        "Frame": 9.248,
+        "Previous": 16.531
+      }
+    },
+    {
+      "page": 3,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 13.099999999976717,
+        "Frame": 15.200000000011642
+      },
+      "traceWallMs": {
+        "Previous": 13.244,
+        "Frame": 15.256
+      },
+      "threadCpuMs": {
+        "Previous": 13.192,
+        "Frame": 14.656
+      }
+    },
+    {
+      "page": 3,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 10.700000000011642,
+        "Previous": 19.100000000034925
+      },
+      "traceWallMs": {
+        "Frame": 10.805,
+        "Previous": 19.289
+      },
+      "threadCpuMs": {
+        "Frame": 10.198,
+        "Previous": 13.159
+      }
+    },
+    {
+      "page": 3,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 18.100000000034925,
+        "Frame": 13.799999999988358
+      },
+      "traceWallMs": {
+        "Previous": 18.308,
+        "Frame": 13.961
+      },
+      "threadCpuMs": {
+        "Previous": 16.533,
+        "Frame": 13.919
+      }
+    },
+    {
+      "page": 4,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 15.800000000046566,
+        "Frame": 9
+      },
+      "traceWallMs": {
+        "Previous": 15.875,
+        "Frame": 9.018
+      },
+      "threadCpuMs": {
+        "Previous": 15.469,
+        "Frame": 8.893
+      }
+    },
+    {
+      "page": 4,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 10.700000000011642,
+        "Previous": 8.799999999988358
+      },
+      "traceWallMs": {
+        "Frame": 10.602,
+        "Previous": 8.911
+      },
+      "threadCpuMs": {
+        "Frame": 10.024,
+        "Previous": 8.881
+      }
+    },
+    {
+      "page": 4,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 11,
+        "Frame": 8.200000000011642
+      },
+      "traceWallMs": {
+        "Previous": 11.005,
+        "Frame": 8.274
+      },
+      "threadCpuMs": {
+        "Previous": 10.931,
+        "Frame": 8.166
+      }
+    },
+    {
+      "page": 4,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 8.299999999988358,
+        "Previous": 9.5
+      },
+      "traceWallMs": {
+        "Frame": 8.378,
+        "Previous": 9.597
+      },
+      "threadCpuMs": {
+        "Frame": 8.103,
+        "Previous": 9.569
+      }
+    },
+    {
+      "page": 5,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 8.900000000023283,
+        "Previous": 19.199999999953434
+      },
+      "traceWallMs": {
+        "Frame": 8.96,
+        "Previous": 19.568
+      },
+      "threadCpuMs": {
+        "Frame": 8.661,
+        "Previous": 19.343
+      }
+    },
+    {
+      "page": 5,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 19,
+        "Frame": 22.399999999965075
+      },
+      "traceWallMs": {
+        "Previous": 19.152,
+        "Frame": 22.66
+      },
+      "threadCpuMs": {
+        "Previous": 18.401,
+        "Frame": 18.779
+      }
+    },
+    {
+      "page": 5,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 14.600000000034925,
+        "Previous": 29
+      },
+      "traceWallMs": {
+        "Frame": 14.835,
+        "Previous": 29.165
+      },
+      "threadCpuMs": {
+        "Frame": 14.772,
+        "Previous": 27.512
+      }
+    },
+    {
+      "page": 5,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 29.5,
+        "Frame": 12.899999999965075
+      },
+      "traceWallMs": {
+        "Previous": 29.827,
+        "Frame": 12.96
+      },
+      "threadCpuMs": {
+        "Previous": 28.282,
+        "Frame": 12.761
+      }
+    },
+    {
+      "page": 6,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 18.900000000023283,
+        "Frame": 21.70000000001164
+      },
+      "traceWallMs": {
+        "Previous": 19.092,
+        "Frame": 21.757
+      },
+      "threadCpuMs": {
+        "Previous": 18.536,
+        "Frame": 21.4
+      }
+    },
+    {
+      "page": 6,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 16.899999999965075,
+        "Previous": 11.900000000023283
+      },
+      "traceWallMs": {
+        "Frame": 16.97,
+        "Previous": 11.967
+      },
+      "threadCpuMs": {
+        "Frame": 13.701,
+        "Previous": 11.858
+      }
+    },
+    {
+      "page": 6,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 20.29999999998836,
+        "Frame": 9.600000000034925
+      },
+      "traceWallMs": {
+        "Previous": 20.271,
+        "Frame": 9.52
+      },
+      "threadCpuMs": {
+        "Previous": 18.788,
+        "Frame": 9.344
+      }
+    },
+    {
+      "page": 6,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 14.599999999976717,
+        "Previous": 13.300000000046566
+      },
+      "traceWallMs": {
+        "Frame": 14.674,
+        "Previous": 13.512
+      },
+      "threadCpuMs": {
+        "Frame": 11.231,
+        "Previous": 13.207
+      }
+    }
+  ],
+  "pages": 6,
+  "warmupPairsPerPage": 2,
+  "measuredPairsPerPage": 4,
+  "warmup": [
+    {
+      "page": 1,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 44.5,
+        "Previous": 22.5
+      },
+      "traceWallMs": {
+        "Frame": 44.688,
+        "Previous": 22.526
+      },
+      "threadCpuMs": {
+        "Frame": 41.795,
+        "Previous": 22.001
+      }
+    },
+    {
+      "page": 1,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 24,
+        "Frame": 20.400000000023283
+      },
+      "traceWallMs": {
+        "Previous": 24.038,
+        "Frame": 20.406
+      },
+      "threadCpuMs": {
+        "Previous": 23.508,
+        "Frame": 17.275
+      }
+    },
+    {
+      "page": 2,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 41.59999999997672,
+        "Frame": 18.20000000001164
+      },
+      "traceWallMs": {
+        "Previous": 41.761,
+        "Frame": 18.402
+      },
+      "threadCpuMs": {
+        "Previous": 37.713,
+        "Frame": 18.217
+      }
+    },
+    {
+      "page": 2,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 16.20000000001164,
+        "Previous": 24.600000000034925
+      },
+      "traceWallMs": {
+        "Frame": 16.109,
+        "Previous": 24.67
+      },
+      "threadCpuMs": {
+        "Frame": 14.739,
+        "Previous": 24.507
+      }
+    },
+    {
+      "page": 3,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 165,
+        "Previous": 33.79999999998836
+      },
+      "traceWallMs": {
+        "Frame": 168.629,
+        "Previous": 34.065
+      },
+      "threadCpuMs": {
+        "Frame": 153,
+        "Previous": 31.678
+      }
+    },
+    {
+      "page": 3,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 17.399999999965075,
+        "Frame": 10.5
+      },
+      "traceWallMs": {
+        "Previous": 17.404,
+        "Frame": 10.657
+      },
+      "threadCpuMs": {
+        "Previous": 15.334,
+        "Frame": 10.487
+      }
+    },
+    {
+      "page": 4,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 67.5,
+        "Frame": 28.100000000034925
+      },
+      "traceWallMs": {
+        "Previous": 67.669,
+        "Frame": 28.391
+      },
+      "threadCpuMs": {
+        "Previous": 63.016,
+        "Frame": 27.725
+      }
+    },
+    {
+      "page": 4,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 16.79999999998836,
+        "Previous": 21.899999999965075
+      },
+      "traceWallMs": {
+        "Frame": 16.942,
+        "Previous": 21.994
+      },
+      "threadCpuMs": {
+        "Frame": 16.311,
+        "Previous": 21.325
+      }
+    },
+    {
+      "page": 5,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 31.599999999976717,
+        "Previous": 22
+      },
+      "traceWallMs": {
+        "Frame": 31.724,
+        "Previous": 22.16
+      },
+      "threadCpuMs": {
+        "Frame": 30.789,
+        "Previous": 21.449
+      }
+    },
+    {
+      "page": 5,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 23,
+        "Frame": 12.700000000011642
+      },
+      "traceWallMs": {
+        "Previous": 23.038,
+        "Frame": 12.825
+      },
+      "threadCpuMs": {
+        "Previous": 17.879,
+        "Frame": 12.76
+      }
+    },
+    {
+      "page": 6,
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 87.40000000002328,
+        "Frame": 51.79999999998836
+      },
+      "traceWallMs": {
+        "Previous": 87.504,
+        "Frame": 52.996
+      },
+      "threadCpuMs": {
+        "Previous": 77.991,
+        "Frame": 52.109
+      }
+    },
+    {
+      "page": 6,
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 21.099999999976717,
+        "Previous": 25
+      },
+      "traceWallMs": {
+        "Frame": 21.214,
+        "Previous": 25.195
+      },
+      "threadCpuMs": {
+        "Frame": 20.236,
+        "Previous": 22.222
+      }
+    }
+  ],
+  "initialWork": {
+    "Frame": {
+      "titleReads": 500,
+      "updates": 0,
+      "editUpdates": 4
+    },
+    "Previous": {
+      "titleReads": 1000,
+      "updates": 1,
+      "editUpdates": 4
+    }
+  },
+  "summary": {
+    "hydrateMs": {
+      "Frame": 12.64999999999418,
+      "Previous": 15.650000000023283,
+      "slower": 9,
+      "medianDeltaMs": -2.5500000000174623,
+      "deltaByFirstMs": {
+        "Frame": -2.0499999999883585,
+        "Previous": -2.5500000000174623
+      }
+    },
+    "threadCpuMs": {
+      "Frame": 11.632,
+      "Previous": 14.1475,
+      "slower": 7,
+      "medianDeltaMs": -2.4814999999999996,
+      "deltaByFirstMs": {
+        "Frame": -2.4285000000000005,
+        "Previous": -2.4814999999999996
+      }
+    }
+  }
+}

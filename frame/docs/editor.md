@@ -2,6 +2,10 @@
 
 The Frame language server runs locally. Your editor launches it as a child process and communicates using JSON-RPC over standard input and output.
 
+## VS Code extension
+
+Install the bundled `frame-language.vsix` in a trusted local workspace. It includes the language server and adds [navigation between Frame and JSX](vite.md#navigating-in-vs-code), project declaration sync, component imports and data prop rename. These project features are specific to the extension.
+
 ## Connect a language client
 
 Set these values in an editor that supports custom language servers. Replace the sample path with the absolute path where you extracted Frame.
@@ -26,8 +30,21 @@ If the SDK bin directory is on PATH, use the executable `frame` with the single 
 5. In [Search.frame](../examples/library/Search.frame), jump from PresetCard to its Frame module. Changes in open, imported Frame files are checked in memory. Closing an unsaved dependency restores the disk version.
 6. Use **Format Document** on the open editor buffer. Repeating it with the same settings produces no further edit. See the [formatter guide](format.md) for CLI and CI usage.
 
+## Explore a local update
+
+1. Open [Counter.frame](../examples/Counter.frame). Hover over `count` in its declaration or inside the title string. The hover shows the checked type and the production update plan. The listed dependencies describe what can change. Actual work depends on values and visible branches.
+2. Use **Go to Definition** on `count` inside the title. **Find All References** includes the binding, reads in interpolations, and writes in actions.
+3. Change `Title` to `Ttile` and `twice` in the next line to `twcie`. Both controls should be underlined. Use **Quick Fix** on each misspelling and review the edits.
+4. Open [Tasks.frame](../examples/Tasks.frame). Rename the `task` binding in the `for` loop to `row`. The references inside the loop change together. The separate filter callback still uses `task`.
+
 ## Editor scope
 
-The server supports completion, signature help, hover, definition lookup for top-level declarations and imported functions, and the first compiler diagnostic per entry. It uses file URIs and checks each open file as an entry rooted at its own directory. A nested module importing a parent path may need to be checked through the parent entry. Saved TypeScript declarations are re-read on the next check. Clients can send workspace/didChangeWatchedFiles notifications to refresh them immediately.
+The server provides completions, signature help, hover, definitions, references to local bindings and quick fixes for unambiguous spelling errors and missing delimiters. It can report up to twelve independent problems in sibling views or declarations. Parser errors and errors in prerequisites may stop the check earlier. The CLI still stops at the first compiler error.
 
-Test files support syntax diagnostics and whole-document formatting. Use `frame check file.test.frame` for test type checks. Untitled buffers, rename, local-variable navigation and workspace-wide indexing are outside this release. The server leaves file writes to the editor. Run the protocol tests with `node --test tests/lsp18.test.mjs tests/format26.test.mjs`.
+Local rename covers lambda parameters, loop variables, action captures, and bindings in `if let` and match cases. It checks a temporary copy to catch invalid names and accidental capture. State, actions, parameters and top-level declarations can affect callers or test files. Use the VS Code project command for supported prop renames. The server leaves all edits to the client.
+
+Each open file is an entry rooted at its own directory. The server retains parsed modules and can reuse checked bodies of ordinary functions and components after an edit. A signature change invalidates the body cache. Styles, resources, model expansion and effectful operations can require fresh checking. Global checks still run, including dependency cycles and client/server placement.
+
+The server tracks saved TypeScript declarations, package metadata, and import candidates. Clients can send `workspace/didChangeWatchedFiles` notifications to refresh affected entries immediately. Changes to open Frame dependencies are read from the editor, including unsaved changes.
+
+Use file URIs. A nested module importing a parent path may need to be checked through the parent entry. The standalone server does not index unopened callers across a workspace. Test files support syntax diagnostics and whole-document formatting. Use `frame check file.test.frame` for test type checks. Run the protocol tests with `node --test tests/lsp11.test.mjs tests/lsp18.test.mjs tests/format26.test.mjs`.

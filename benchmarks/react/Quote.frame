@@ -1,0 +1,32 @@
+component Quote() {
+    state seats = 1
+    state rate = 25
+    state tax = 8
+    state annual = false
+    let subtotal = seats * rate
+    let fees = subtotal * tax / 100
+    let total = subtotal + fees
+
+    action add() {
+        edit { seats += 1 }
+    }
+
+    action remove() {
+        edit { seats = max(1, seats - 1) }
+    }
+
+    view {
+        Title("Monthly total: {total}")
+        Row {
+            Button("Add seat", onPress: add)
+            Text("{seats} seats")
+            Button("Remove seat", onPress: remove, enabled: seats > 1)
+        }
+        Text("Subtotal: {subtotal}")
+        Text("Tax: {fees}")
+        Slider("Price per seat", bind rate, 1..100)
+        Slider("Tax %", bind tax, 0..25)
+        Toggle("Annual invoice", bind annual)
+        Text("Use annual billing: {annual}")
+    }
+}

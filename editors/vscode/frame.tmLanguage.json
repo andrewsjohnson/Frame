@@ -1,0 +1,33 @@
+{
+  "name": "Frame",
+  "scopeName": "source.frame",
+  "patterns": [
+    { "name": "comment.line.double-slash.frame", "match": "//.*$" },
+    {
+      "name": "string.quoted.double.frame",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        { "name": "constant.character.escape.frame", "match": "\\\\." },
+        {
+          "name": "meta.interpolation.frame",
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [{ "include": "$self" }]
+        }
+      ]
+    },
+    {
+      "name": "keyword.control.frame",
+      "match": "\\b(?:if|else|match|for|in|key|return|await|try|catch|import|from|as|export|assume|pure|server|client|react)\\b"
+    },
+    {
+      "name": "storage.type.frame",
+      "match": "\\b(?:component|state|let|fn|view|action|edit|source|mutation|resource|record|enum|type|theme|style|slot|bind|test|expect|mount|press)\\b"
+    },
+    { "name": "constant.language.frame", "match": "\\b(?:true|false|none)\\b" },
+    { "name": "constant.numeric.frame", "match": "\\b[0-9]+(?:\\.[0-9]+)?(?:ms|s|min|px)?\\b" },
+    { "name": "entity.name.type.frame", "match": "\\b[A-Z]\\w*\\b" },
+    { "name": "entity.name.function.frame", "match": "\\b[a-z_]\\w*(?=\\s*\\()" }
+  ]
+}

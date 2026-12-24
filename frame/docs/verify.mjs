@@ -12,6 +12,11 @@ assert.ok(
   )
 )
 
+const handbook = readFileSync(new URL('../demo/Handbook.html', import.meta.url), 'utf8')
+assert.ok(handbook.includes('<h1>benchmarks/react/Issues.frame</h1>'))
+assert.ok(!handbook.includes('Relay//'))
+assert.ok(!handbook.includes('Relay/benchmarks/'))
+
 const b = await chromium.launch({
   executablePath: process.env.FRAME_CHROME || undefined,
   channel: process.env.FRAME_CHROME ? undefined : 'chrome',

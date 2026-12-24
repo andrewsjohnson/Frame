@@ -1,9 +1,16 @@
+import { scalarBinary, scalarBuiltins, loadScalarModule } from './scalar.mjs'
+import { collectionPass } from './collections.mjs'
+import { normalize, listValue, selectArm } from './values.mjs'
 import { styleAtom, styleScalar, mergeStyles, displayArgument } from './design.mjs'
 import { FrameError } from './parser.mjs'
-import { createMutationManager } from './mutations.mjs'
+import { createMutationManager, dispatchMutation } from './mutations.mjs'
 import { createResourceManager, retryDelay } from './resources.mjs'
 import { trace } from './trails.mjs'
 import { frameFragment, hostFragment, isFragment } from './interop.mjs'
+
+import { createUpdateTrace } from './update-trace.mjs'
+
+export { normalize }
 
 const freeze = Object.freeze
 export function equal(a, b) {
@@ -50,48 +57,8 @@ function pathName(path) {
   for (const k of path) name += k?.[rowKey] ? '[' + JSON.stringify(k.key) + ']' : (name ? '.' : '') + k
   return name
 }
-function binary(op, a, b) {
-  switch (op) {
-    case '+':
-      return typeof a === 'number' ? (a + b) | 0 : a + b
-    case '-':
-      return (a - b) | 0
-    case '*':
-      return Math.imul(a, b)
-    case '/':
-      if (!b) throw Error('Division by zero')
-      return (a / b) | 0
-    case '%':
-      if (!b) throw Error('Division by zero')
-      return a % b | 0
-    case '<':
-      return a < b
-    case '<=':
-      return a <= b
-    case '>':
-      return a > b
-    case '>=':
-      return a >= b
-    case '==':
-      return equal(a, b)
-    case '!=':
-      return !equal(a, b)
-    case '..':
-      if (a > b) throw Error('Range must ascend')
-      return freeze([a, b])
-  }
-}
-function listValue(xs) {
-  if (xs.length > 2048) throw Error('List exceeds 2048 items')
-  return freeze(xs)
-}
-function selectArm(node, value, env) {
-  const arm = node.arms.find((a) => a.name === value.tag)
-  const block = { ...env }
-  arm.names.forEach((n, i) => {
-    block[n] = value.values[i]
-  })
-  return { arm, block }
+export function binary(op, a, b) {
+  return scalarBinary(op, a, b, equal)
 }
 const lib = {
   filter: (xs, keep) => listValue(xs.filter((x) => keep(x))),
@@ -102,36 +69,13 @@ const lib = {
     indexed.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0))
     return listValue(indexed.map((x) => x.value))
   },
-  contains: (text, part) => text.includes(part),
-  trim: (text) => text.trim(),
-  lower: (text) => {
-    const s = text.toLowerCase()
-    if (s.length > 65536) throw Error('Text exceeds 65536 characters')
-    return s
-  },
+  ...scalarBuiltins,
   reverse: (xs) => freeze([...xs].reverse()),
   rotate: (xs) => (xs.length ? freeze([...xs.slice(1), xs[0]]) : xs),
   append: (xs, x) => listValue([...xs, x]),
   count: (xs) => xs.length,
   remove: (xs, x) => freeze(xs.filter((v) => !equal(v, x))),
-  min: Math.min,
-  max: Math.max,
-  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x)),
   trace
-}
-const scalarModules = new WeakMap()
-function loadScalarModule(ir) {
-  if (!ir.wasm) return null
-  if (!scalarModules.has(ir)) {
-    try {
-      const bytes = Uint8Array.from(atob(ir.wasm.base64), (c) => c.charCodeAt(0))
-      const module = new WebAssembly.Module(bytes)
-      scalarModules.set(ir, new WebAssembly.Instance(module).exports)
-    } catch {
-      scalarModules.set(ir, null)
-    }
-  }
-  return scalarModules.get(ir)
 }
 // This interpreter only accepts the first-order data emitted by the local
 // verifier. Operands are already normalized primitives. Keep JS arithmetic
@@ -173,12 +117,19 @@ function jsResult(ir, f, value) {
     throw TypeError('Invalid JavaScript result from ' + f.js.exportName + ': ' + error.message)
   }
 }
-function engine(ir, extensions, useWasm, readHost) {
+export function engine(ir, extensions, useWasm, readHost, observer) {
   const kernels = useWasm ? loadScalarModule(ir) : null
   const pure = { ...lib, ...extensions }
   const fns = new Map(ir.functions.map((f) => [f.name, f]))
   let fuel = 0,
-    permittedReads = []
+    permittedReads = [],
+    pass
+  const budget = {
+    remaining: () => fuel,
+    spend: (n) => {
+      fuel -= n
+    }
+  }
   function apply(f, args) {
     if (f.js) {
       const name = f.js.exportName
@@ -201,12 +152,13 @@ function engine(ir, extensions, useWasm, readHost) {
   // Mapped modules give each source offset its own generated call site.
   // Keep the ordinary evaluator direct and preserve the deepest failing node.
   const sites = ir.frameSites
-  const evaluate = sites
+  const direct = sites
     ? (e, env, onRead) => {
         const site = sites[e.at]
         return site ? site.invoke(diagnose, e, env, onRead) : compute(e, env, onRead)
       }
     : compute
+  const evaluate = observer ? observer.wrap(direct) : direct
   function diagnose(e, env, onRead) {
     try {
       return compute(e, env, onRead)
@@ -235,6 +187,27 @@ function engine(ir, extensions, useWasm, readHost) {
       case 'lambda': {
         // Capture immutable roots once, tracking exact field reads even
         // when this closure escapes or the input collection is empty.
+        // Pure record projections are common in filter, map and sortBy. Avoid
+        // building a closure environment for each item while charging the same
+        // expression budget. Keep source sites when mapping or tracing.
+        const negate = e.body.k === 'unary' && e.body.op === '!'
+        const ref = negate ? e.body.a : e.body
+        if (
+          !sites &&
+          !observer &&
+          !e.captures.length &&
+          e.params.length === 1 &&
+          ref.k === 'ref' &&
+          ref.path.length === 2 &&
+          ref.path[0] === e.params[0].name
+        ) {
+          const key = ref.path[1]
+          return (item) => {
+            fuel -= negate ? 2 : 1
+            if (fuel < 0) throw Error('Work limit reached during this update')
+            return negate ? !item[key] : item[key]
+          }
+        }
         const captured = {}
         for (const path of e.captures) {
           captured[path[0]] = env[path[0]]
@@ -317,6 +290,20 @@ function engine(ir, extensions, useWasm, readHost) {
         if (e.target === 'variant') return freeze({ tag: e.name, values: freeze(args) })
         if (e.target === 'builtin') {
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
+          // Collection operations in a callback can execute thousands of
+          // times per field. Only track the outer pipeline, after its input
+          // arguments (including any chained operations) have run.
+          if (pass && ['filter', 'sortBy', 'map', 'reduce'].includes(e.name)) {
+            const current = pass
+            pass = undefined
+            try {
+              if (e.name === 'filter' || e.name === 'sortBy')
+                return current.project(current, e, env, args, pure[e.name], budget)
+              return pure[e.name](...args)
+            } finally {
+              pass = current
+            }
+          }
           return pure[e.name](...args)
         }
         if (e.target === 'fn') return apply(fns.get(e.name), args)
@@ -324,7 +311,9 @@ function engine(ir, extensions, useWasm, readHost) {
       }
     }
   }
-  function run(e, env, onRead, reads = []) {
+  function run(e, env, onRead, reads = [], collections) {
+    const prior = pass
+    pass = collections
     const previous = permittedReads
     permittedReads = reads
     try {
@@ -334,6 +323,7 @@ function engine(ir, extensions, useWasm, readHost) {
       throw new FrameError('R0001', err.message, e.at)
     } finally {
       permittedReads = previous
+      pass = prior
     }
   }
   return {
@@ -345,50 +335,6 @@ function engine(ir, extensions, useWasm, readHost) {
   }
 }
 
-export function normalize(program, t, v, prior) {
-  // Prior values of this same field have already passed this validation.
-  if (prior !== undefined && v === prior) return prior
-  if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
-  if (t === 'Bool' && typeof v === 'boolean') return v
-  if ((t === 'Action' || t.startsWith('Action<')) && typeof v === 'function') return v
-  if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
-  if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
-  if (t === 'Paths' && v?.kind === 'Paths' && Array.isArray(v.lines)) return v
-  const base = t.split('<')[0],
-    arg = t.slice(base.length + 1, -1)
-  if (base === 'Binding' && typeof v?.write === 'function')
-    return freeze({ value: normalize(program, arg, v.value), write: v.write, current: v.current })
-  if (base === 'List' && Array.isArray(v) && v.length <= 2048)
-    return listValue(Array.from(v, (x, i) => normalize(program, arg, x, prior?.[i])))
-  const sum = program.unions?.find((u) => u.name === base)
-  if (sum && v && Array.isArray(v.values)) {
-    const variant = sum.variants.find((a) => a.name === v.tag)
-    if (variant && variant.types.length === v.values.length) {
-      const values = variant.types.map((type, i) => {
-        const actual = sum.param
-          ? type.replace(/[a-zA-Z_]\w*/g, (k) => (k === sum.param ? arg : k))
-          : type
-        return normalize(program, actual, v.values[i])
-      })
-      return freeze({ tag: v.tag, values: freeze(values) })
-    }
-  }
-  const def = program.records.find((d) => d.name === t)
-  if (
-    def &&
-    v &&
-    typeof v === 'object' &&
-    !Array.isArray(v) &&
-    Object.keys(v).length === def.params.length &&
-    def.params.every((f) => Object.hasOwn(v, f.name))
-  )
-    return freeze(
-      Object.fromEntries(
-        def.params.map((f) => [f.name, normalize(program, f.type, v[f.name], prior?.[f.name])])
-      )
-    )
-  throw TypeError('Expected a ' + t + ' value')
-}
 const initialStatus = freeze({ pending: false, error: null })
 
 // Only the checked variant and pure helpers enter this detached evaluation.
@@ -403,6 +349,66 @@ export function recoverResource(ir, decl, reason) {
 }
 
 // One instance per mounted component. Snapshots remain stable until the next commit.
+// A keyed loop can keep a row while both the original immutable record and
+// every other input the row reads are unchanged. Follow external dependencies
+// conservatively, including arguments captured by events, styles and branches.
+// Nested loops and external functions keep the full evaluation path.
+function staticInputs(nodes, ir, local) {
+  const inputs = new Set()
+  let allowed = true
+  function inspect(node) {
+    if (!node || typeof node !== 'object' || !allowed) return
+    if (
+      node.k === 'for' ||
+      node.k === 'slot' ||
+      node.k === 'invoke' ||
+      node.k === 'function' ||
+      (node.k === 'call' && node.target === 'fn' && ir.functions.some((f) => f.js))
+    ) {
+      allowed = false
+      return
+    }
+    if (node.k === 'ref' && node.path[0] !== local) inputs.add(node.path[0])
+    for (const value of Object.values(node)) inspect(value)
+  }
+  inspect(nodes)
+  return allowed ? [...inputs] : null
+}
+export function rowPlan(loop, ir) {
+  if (loop.key.k !== 'ref' || loop.key.path[0] !== loop.item || loop.key.path.length > 2) return null
+  const inputs = staticInputs(loop.children, ir, loop.item)
+  return inputs && { key: loop.key.path[1], inputs }
+}
+
+// Fixed siblings of dynamic content can update independently. A static site
+// has a single identity per component. Never share one across loop iterations.
+// The plan only contains source references. Every mount owns its own values.
+export function regionPlan(c, ir) {
+  const regions = new Map()
+  function visit(nodes) {
+    for (const node of nodes) {
+      if (node.k === 'widget') {
+        const deps = staticInputs(node, ir)
+        if (deps) regions.set(node, deps)
+        // Look through containers with lists, cases or other dynamic content.
+        if (node.children && (!deps || deps.length)) visit(node.children)
+      } else if (node.k === 'if') {
+        visit(node.yes)
+        visit(node.no)
+      } else if (node.k === 'match') {
+        for (const arm of node.arms) visit(arm.body)
+      }
+    }
+  }
+  visit(c.views)
+  return regions
+}
+
+const stableViews = new WeakSet()
+export function isReusableView(node) {
+  return stableViews.has(node)
+}
+
 export function mount(ir, options = {}) {
   if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(ir.version))
     throw Error('Unsupported Frame IR version')
@@ -426,7 +432,13 @@ export function mount(ir, options = {}) {
         providers[key] = configured ?? (key === 'time' ? Date.now : Math.random)
       }
     }
-  let { run, reset, exports: wasm } = engine(ir, options.builtins, options.wasm !== false, readHost)
+  if (options.onProfile && !options.profile) options = { ...options, profile: true }
+  const observer = options.profile ? createUpdateTrace(options, 'general', c.name) : null
+  let {
+    run,
+    reset,
+    exports: wasm
+  } = engine(ir, options.builtins, options.wasm !== false, readHost, observer)
   let props,
     state = freeze({}),
     status = freeze({}),
@@ -547,7 +559,7 @@ export function mount(ir, options = {}) {
   const mutations = ir.sources?.some((s) => s.mutation)
     ? createMutationManager(options, {
         snapshot: () => snapshot,
-        check: (t, v) => normalize(ir, t, v),
+        check: (t, v, prior) => normalize(ir, t, v, prior),
         invalidate: (name) => manager.invalidate(name),
         publish(changes, next, event, install) {
           const stateAfter = Object.keys(changes).length ? freeze({ ...state, ...changes }) : state
@@ -581,7 +593,9 @@ export function mount(ir, options = {}) {
     }
     return component ? eventRef(e.path[0], e.type) : e.path[0]
   }
-  let rendered, repaintNodes, repaintProgram
+  let regions = options.builtins ? null : regionPlan(c, ir)
+  let rendered, repaintNodes, repaintProgram, rowCache, pendingRows
+  let priorRegions, pendingRegions
   function render(nodes, env, prefix = '') {
     const list = []
     // In live mode an unrelated label inserted above a child should not
@@ -594,7 +608,18 @@ export function mount(ir, options = {}) {
       const id = prefix + (options.hot ? kind + '#' + ordinal : i)
       if (++rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
       if (v.k === 'for') {
-        if (v.binding) {
+        const direct =
+          v.binding &&
+          v.list.k === 'ref' &&
+          v.key.k === 'ref' &&
+          v.key.path.length === 2 &&
+          v.key.path[0] === v.item &&
+          v.key.path[1] === v.binding.field &&
+          v.list.path.length === v.binding.source.length &&
+          v.list.path.every((k, i) => k === v.binding.source[i])
+        // For a direct writable list the loop's own key check covers the source.
+        // A filtered or sorted projection must still check hidden records.
+        if (v.binding && !direct) {
           const all = new Set()
           for (const x of read(env, v.binding.source)) {
             const id = x[v.binding.field]
@@ -607,19 +632,62 @@ export function mount(ir, options = {}) {
             all.add(id)
           }
         }
-        const keys = new Set()
-        for (const item of run(v.list, env)) {
-          const block = { ...env, [v.item]: item }
-          const key = JSON.stringify(run(v.key, block))
-          if (keys.has(key))
+        const previous = rowCache?.get(id)
+        const plan = repaintNodes || options.builtins ? null : (previous?.plan ?? rowPlan(v, ir))
+        const inputs = plan?.inputs.map((name) => env[name])
+        const reusable = previous && plan && inputs.every((x, i) => Object.is(x, previous.inputs[i]))
+        const items = run(v.list, env)
+        if (reusable && previous.items === items) {
+          rendered += previous.size
+          if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
+          pendingRows ??= new Map()
+          pendingRows.set(id, previous)
+          list.push(...previous.flat)
+          return
+        }
+        const rows = new Map()
+        const first = list.length
+        const before = rendered
+        for (const item of items) {
+          let block
+          if (!plan) block = { ...env, [v.item]: item }
+          const value = plan ? (plan.key ? item[plan.key] : item) : run(v.key, block)
+          if (rows.has(value))
             throw new FrameError(
               'R0602',
-              'Duplicate list key ' + key,
+              'Duplicate list key ' + JSON.stringify(value) + (direct ? ' in writable source' : ''),
               v.key.at,
               'Choose a unique, stable key for each item.'
             )
-          keys.add(key)
-          list.push(...render(v.children, block, id + 'f' + key.length + ':' + key + '/'))
+          const prior = reusable && previous.rows.get(value)
+          if (prior && Object.is(prior.item, item)) {
+            rendered += prior.size
+            if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
+            rows.set(value, prior)
+            list.push(...prior.nodes)
+            continue
+          }
+          const key = JSON.stringify(value)
+          const start = rendered
+          const nodes = render(
+            v.children,
+            block ?? { ...env, [v.item]: item },
+            id + 'f' + key.length + ':' + key + '/'
+          )
+          if (plan) for (const node of nodes) stableViews.add(node)
+          rows.set(value, plan ? { item, nodes, size: rendered - start } : true)
+          list.push(...nodes)
+        }
+        if (plan) {
+          pendingRows ??= new Map()
+          pendingRows.set(id, {
+            plan,
+            inputs,
+            items,
+            rows,
+            flat: list.slice(first),
+            size: rendered - before
+          })
         }
         return
       }
@@ -650,6 +718,19 @@ export function mount(ir, options = {}) {
           })
         return
       }
+      const deps = !repaintNodes && regions?.get(v)
+      const cached = deps && priorRegions?.get(v)
+      if (
+        cached &&
+        cached.node.id === id &&
+        deps.every((name, i) => Object.is(cached.inputs[i], env[name]))
+      ) {
+        rendered += cached.descendants
+        if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
+        list.push(cached.node)
+        return
+      }
+      const start = rendered
       const previousNode = repaintNodes?.get(id)
       const args = Object.fromEntries(
         v.args.map(({ name, value }) => {
@@ -710,9 +791,23 @@ export function mount(ir, options = {}) {
         ...(v.react ? { react: true, hostName: v.hostName } : {}),
         children: v.children ? render(v.children, env, id + '.') : []
       })
+      if (deps) {
+        const node = list.at(-1)
+        stableViews.add(node)
+        pendingRegions.set(v, {
+          node,
+          inputs: deps.map((name) => env[name]),
+          descendants: rendered - start
+        })
+      }
     })
     return list
   }
+  function projections() {
+    if (options.builtins || (options.incremental === false && !options.profile)) return null
+    return collectionPass(ir, read, equal, options.incremental !== false)
+  }
+  let project = projections()
   function commit(newState = state, newStatus = status, newProps = props, event, change, install) {
     if (disposed) return
     reset()
@@ -722,13 +817,21 @@ export function mount(ir, options = {}) {
       nextCache = new Map(),
       planned = new Map(),
       resources = {}
+    observer?.begin()
+    const recomputed = options.profile ? [] : null
+    const collections = options.profile ? [] : null
     for (const d of c.fields) {
       if (d.k === 'state') continue
       let item = cache.get(d.name)
       if (!item || item.deps.some((dep) => !equal(dep.value, read(env, dep.path)))) {
         const deps = []
-        const value = run(d.value, env, (path, value) => deps.push({ path, value }))
-        item = { value, deps, runs: (item?.runs || 0) + 1 }
+        recomputed?.push(d.name)
+        const pass =
+          project && d.k === 'let'
+            ? { project, field: d.name, prior: item?.collections, stats: collections }
+            : null
+        const value = run(d.value, env, (path, value) => deps.push({ path, value }), undefined, pass)
+        item = { value, deps, runs: (item?.runs || 0) + 1, collections: pass?.next }
       }
       nextCache.set(d.name, item)
       let value = item.value
@@ -745,7 +848,17 @@ export function mount(ir, options = {}) {
       metrics[d.name] = { runs: item.runs, reads: [...new Set(item.deps.map((x) => x.path.join('.')))] }
     }
     rendered = 0
-    const view = render(c.views, env)
+    // A failed update must leave the previous rows and their bindings intact.
+    let view, rows, sections
+    try {
+      // One value per static site bounds retention even after long sessions.
+      pendingRegions = regions?.size ? new Map(priorRegions) : null
+      view = render(c.views, env)
+      rows = pendingRows
+      sections = pendingRegions
+    } finally {
+      pendingRows = pendingRegions = undefined
+    }
     const before = snapshot
     if (mutations && state !== newState && !event?.mutation)
       mutations.supersede(Object.keys(newState).filter((k) => !equal(state[k], newState[k])))
@@ -754,6 +867,8 @@ export function mount(ir, options = {}) {
     status = newStatus
     props = newProps
     cache = nextCache
+    rowCache = rows
+    priorRegions = sections
     snapshot = freeze({
       name: c.name,
       design: ir.design,
@@ -765,23 +880,30 @@ export function mount(ir, options = {}) {
       derived: freeze(derived),
       resources: freeze(resources),
       metrics,
+      ...(recomputed && {
+        recomputed: freeze(recomputed),
+        collections: freeze(collections),
+        expressions: observer.end()
+      }),
       status,
       view,
       revision: (snapshot?.revision ?? -1) + 1
     })
+    const committed = snapshot
     manager.install(planned)
     // Only record successful transactions. Mounting, derived work and prop
     // forwarding are consequences of an event and don't create more steps.
     if (event) options.onStateChange?.(event, before, snapshot, options.instancePath)
     if (before && before.status !== status) options.onStatusChange?.()
     listeners.forEach((fn) => fn())
+    if (before && options.onProfile) observer.send(committed)
   }
   // Stage the new appearance before notifying any observers. A rejected
   // expression cannot replace the current program or start an operation.
   let updateCaptions = false
   function prepareStyles(next, captions = false) {
     const nextComponent = next.components.find((x) => x.name === c.name)
-    const nextEngine = engine(next, options.builtins, options.wasm !== false, readHost)
+    const nextEngine = engine(next, options.builtins, options.wasm !== false, readHost, observer)
     const env = { ...values(props), ...state, ...status, ...snapshot.derived }
     const derived = { ...snapshot.derived },
       updated = new Map(cache)
@@ -824,9 +946,25 @@ export function mount(ir, options = {}) {
       fields = c.fields.filter((x) => x.k === 'state')
       run = nextEngine.run
       reset = nextEngine.reset
+      project = projections()
+      // Staged style/caption edits replace the typed nodes that keyed
+      // collection plans. Retain only derived values and dependencies.
+      for (const [name, item] of updated)
+        if (item.collections) updated.set(name, { ...item, collections: undefined })
       cache = updated
+      rowCache = priorRegions = undefined
+      regions = options.builtins ? null : regionPlan(c, ir)
       snapshot = freeze({
         ...snapshot,
+        ...(options.profile && {
+          recomputed: freeze(
+            nextComponent.fields
+              .filter((f) => f.k === 'let' && f.type.includes('Style<'))
+              .map((f) => f.name)
+          ),
+          expressions: freeze([]),
+          collections: freeze([])
+        }),
         design: next.design,
         derived: freeze(derived),
         view,
@@ -852,18 +990,34 @@ export function mount(ir, options = {}) {
         throw Error('Invalid field')
     if (bound.has(root)) return props[root].write(v, gesture, path.slice(1))
     if (!Object.hasOwn(types, root)) throw Error('Not a writable field')
-    const next = setPath(state, path, v)
-    const value = normalize(ir, types[root], next[root], state[root])
-    if (!equal(state[root], value))
-      commit(setPath(state, [root], value), status, props, {
-        kind: 'bind',
-        name: pathName(path),
-        detail: path.some((k) => k?.[rowKey])
-          ? { before: read(state, path), after: read(value, path.slice(1)) }
-          : undefined,
-        at: fields.find((f) => f.name === root).at,
-        gesture
-      })
+    let value
+    const addr = path[1]
+    if (addr?.[rowKey] && path.length > 2 && types[root].startsWith('List<')) {
+      // A keyed write replaces exactly one immutable record. Validate that
+      // record before copying the array. A stale event must resolve by key.
+      const items = state[root]
+      const i = items.findIndex((item) => item[addr.field] === addr.key)
+      if (i < 0) throw Error('This item is no longer in the list')
+      const changed = setPath(items[i], path.slice(2), v)
+      const item = normalize(ir, types[root].slice(5, -1), changed, items[i])
+      if (equal(items[i], item)) return
+      const next = items.slice()
+      next[i] = item
+      value = freeze(next)
+    } else {
+      const next = setPath(state, path, v)
+      value = normalize(ir, types[root], next[root], state[root])
+      if (equal(state[root], value)) return
+    }
+    commit(setPath(state, [root], value), status, props, {
+      kind: 'bind',
+      name: pathName(path),
+      detail: path.some((k) => k?.[rowKey])
+        ? { before: read(state, path), after: read(value, path.slice(1)) }
+        : undefined,
+      at: fields.find((f) => f.name === root).at,
+      gesture
+    })
   }
   function readHost(op, evaluate) {
     if (op.name === 'clock.now') {
@@ -889,41 +1043,9 @@ export function mount(ir, options = {}) {
     return run(s.value, { ...start, ...locals }, undefined, reads)
   }
   function sendMutation(a, step, start, locals) {
-    const decl = ir.sources.find((s) => s.mutation && s.name === step.value.name)
-    const proposed = a.steps.find((s) => s.k === 'optimistic')
-    const accepted = a.steps.find((s) => s.k === 'edit')
     reset()
     for (const s of a.steps) if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
-    const capture = { ...start, ...locals }
-    const input = Object.fromEntries(step.value.args.map((p) => [p.name, run(p.value, capture)]))
-    function patch(block, env) {
-      const result = {}
-      for (const x of block?.changes ?? []) {
-        const field = x.target.path[0]
-        result[field] = normalize(ir, types[field], run(x.value, { ...env, ...result }))
-      }
-      return result
-    }
-    const optimistic = proposed ? patch(proposed, capture) : undefined
-    return mutations.dispatch({
-      action: a.name,
-      at: step.at,
-      decl,
-      input,
-      optimistic,
-      confirmed: accepted?.changes.map((x) => x.target.path[0]) ?? [],
-      reject(reason) {
-        reset()
-        const { arm, block } = selectArm(step.recover, reason, capture)
-        return run(arm.body, block)
-      },
-      resolve(reply) {
-        reset()
-        const env = { ...capture, ...optimistic }
-        if (step.name) env[step.name] = reply
-        return patch(accepted, env)
-      }
-    })
+    return dispatchMutation(ir, a, step, { ...start, ...locals }, types, mutations, reset, run)
   }
   // One owner per action per instance. Abort is advisory for a host. The
   // race also releases dispatch when a host ignores its signal forever.
@@ -1173,6 +1295,8 @@ export function mount(ir, options = {}) {
     },
     dispose() {
       disposed = true
+      cache.clear()
+      rowCache = priorRegions = undefined
       mutations?.dispose()
       manager.dispose()
       listeners.clear()

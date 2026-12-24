@@ -440,7 +440,7 @@ function mutationStep(action, sources, foreign) {
     'Capture values with let, optionally update state in optimistic, then use try await and an optional edit.'
   )
 }
-function validate(ir, probeAt, verifyJS) {
+function validate(ir, probeAt, verifyJS, editor) {
   const eager = prepareJS(ir, verifyJS)
   let usesRecovery = false,
     usesHost = false,
@@ -1206,7 +1206,36 @@ function validate(ir, probeAt, verifyJS) {
     v.children = null
     for (const block of v.slots) views(block.children, scope)
   }
+  // Editor analysis can recover at independent sibling boundaries. Stop at
+  // the end of the group: none of the partial IR may reach later passes.
+  function independent(nodes, check, declarations = false) {
+    const errors = []
+    for (const node of nodes) {
+      if (!editor) {
+        check(node)
+        continue
+      }
+      const depth = closures.length,
+        zone = effectZone
+      try {
+        if (declarations) editor.check(node, check)
+        else check(node)
+      } catch (e) {
+        if (!(e instanceof FrameError) || e.code === 'E_PROBE') throw e
+        closures.length = depth
+        effectZone = zone
+        errors.push(e, ...(e.additional ?? []))
+        if (errors.length >= 12) break
+      }
+    }
+    if (errors.length) {
+      const [first, ...more] = errors
+      if (more.length) first.additional = more.slice(0, 11)
+      throw first
+    }
+  }
   function views(nodes, scope) {
+    if (editor && nodes.length > 1) return independent(nodes, (v) => views([v], scope))
     for (const v of nodes) {
       if (v.k === 'slot') {
         if (v.children) fail(v, 'Supply named content directly inside a component call', 'E1004')
@@ -1367,12 +1396,13 @@ function validate(ir, probeAt, verifyJS) {
       }
     }
   }
-  for (const f of ir.functions) {
+  editor?.begin(ir)
+  function checkFunction(f) {
     owner = f
     if (f.js) {
       if (!wireData(f.result) || f.params.some((p) => !wireData(p.type)))
         fail(f, 'JavaScript functions require concrete data inputs and results', 'E1702')
-      continue
+      return
     }
     if (f.hostEffects) {
       if (
@@ -1388,10 +1418,11 @@ function validate(ir, probeAt, verifyJS) {
     expect(f.value, infer(f.value, boundScope(f), 'render', f.result), f.result)
     effectZone = false
   }
+  independent(ir.functions, checkFunction, true)
   const readsFor = callbackEffects(fns)
   let usesLatest = false,
     usesParallel = false
-  for (const c of [...ir.models, ...ir.components]) {
+  function checkComponent(c) {
     owner = c
     if (c.placement === 'server') {
       const interactive = [c.fields.find((d) => d.k === 'state'), c.owns[0], c.actions[0]]
@@ -1668,6 +1699,8 @@ function validate(ir, probeAt, verifyJS) {
     }
     if (c.views) views(c.views, scope)
   }
+  independent(ir.models, checkComponent)
+  independent(ir.components, checkComponent, true)
   for (const map of [types, fns, comps]) {
     const done = new Set(),
       inStack = new Set()
@@ -1716,9 +1749,9 @@ export function compile(source, options = {}) {
     throw e
   }
 }
-export function compileParsed(ast, { wasm = true, probeAt, verifyJS } = {}) {
+export function compileParsed(ast, { wasm = true, probeAt, verifyJS, editor } = {}) {
   try {
-    const ir = validate(ast, probeAt, verifyJS)
+    const ir = validate(ast, probeAt, verifyJS, probeAt == null ? editor : undefined)
     return wasm ? linkScalars(ir) : ir
   } catch (e) {
     if (e instanceof RangeError) throw new FrameError('E0102', 'Expression nesting limit exceeded')

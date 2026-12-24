@@ -8,7 +8,11 @@ import {
   projectLocation,
   externalImports
 } from '../src/project.mjs'
-import { complete } from '../src/editor.mjs'
+import { complete, issueAt } from '../src/editor.mjs'
+import { declarationResolver } from '../src/typescript-node.mjs'
+import { editorCache } from './editor-cache.mjs'
+import { indexLocals, canRename } from './local-symbols.mjs'
+import { impactHover } from '../src/render-insights.mjs'
 import { formatFrame } from '../src/format.mjs'
 import { parseTests } from '../src/test-syntax.mjs'
 import { FrameError } from '../src/parser.mjs'
@@ -61,6 +65,8 @@ function wordAt(text, caret) {
 function analyze(doc, buffers) {
   const { path, text } = doc
   doc.coord = coordinates(text)
+  doc.locals = null
+  doc.fixes = []
   doc.entry = basename(path)
   doc.project = null
   doc.ir = null
@@ -71,30 +77,41 @@ function analyze(doc, buffers) {
       parseTests(text)
       return []
     }
-    const project = (doc.project = openProject(path, doc.compiler, { buffers }))
-    const ir = (doc.ir = project.compile({ wasm: false, library: true }))
+    const project = (doc.project = openProject(path, doc.compiler, {
+      buffers,
+      resolver: doc.resolver
+    }))
+    const ir = (doc.ir = project.compile({ wasm: false, library: true, editor: doc.cache }))
     doc.view = projectFileIR(ir, doc.entry)
     return []
   } catch (error) {
-    const other = error.file && error.file !== doc.entry
-    let at = error.at ?? 0
-    let message = error.message
-    if (other) {
-      const source = doc.project?.sources.get(error.file)
-      const line = source ? coordinates(source).range(at, at).start.line + 1 : null
-      message = error.file + (line ? ':' + line : '') + ' · ' + message
-      at = Math.max(0, text.indexOf('import'))
-    }
-    const token = text.slice(at).match(/^(?:"[^"\n]*"|\w+|.)/)?.[0] ?? ''
-    return [
-      {
+    return [error, ...(error.additional ?? [])].map((e) => {
+      const other = e.file && e.file !== doc.entry
+      let message = e.message
+      let issue
+      if (other) {
+        const source = doc.project?.sources.get(e.file)
+        const line = source ? coordinates(source).range(e.at, e.at).start.line + 1 : null
+        message = e.file + (line ? ':' + line : '') + ' · ' + message
+      } else if (e instanceof FrameError && !doc.test) {
+        try {
+          issue = issueAt(e, text, doc.view)
+        } catch {
+          // A failed completion probe must not suppress a compiler error.
+        }
+      }
+      const at = other ? Math.max(0, text.indexOf('import')) : (issue?.at ?? e.at ?? 0)
+      const end = issue?.end ?? at + (text.slice(at).match(/^\w+|^./)?.[0].length ?? 0)
+      const diagnostic = {
         source: 'Frame',
         severity: 1,
-        code: error.code ?? 'Frame',
-        message: message + (error.hint ? '\n' + error.hint : ''),
-        range: doc.coord.range(at, at + token.length)
+        code: e.code ?? 'Frame',
+        message: message + (e.hint ? '\n' + e.hint : ''),
+        range: doc.coord.range(at, end)
       }
-    ]
+      if (issue?.fix) doc.fixes.push({ at, end, diagnostic, ...issue.fix })
+      return diagnostic
+    })
   } finally {
     if (doc.project && !doc.ir && !doc.project.types.bindings.has(doc.entry)) {
       try {
@@ -187,12 +204,67 @@ function symbol(doc, name) {
   }
   return null
 }
+function localSymbol(doc, position) {
+  if (!doc.ir || !position) return
+  doc.locals ??= indexLocals(doc.text, doc.view)
+  return doc.locals.get(wordAt(doc.text, doc.coord.offset(position)).a)
+}
+
+function localInfo(doc, binding) {
+  const { name, at, kind, component, type } = binding
+  const file = doc.ir.project?.files.find((f) => f.file === doc.entry)
+  const impact = component && impactHover(doc.ir, file?.symbols[component] ?? component, name)
+  return {
+    signature: kind + ' ' + name + (type ? ': ' + type : '') + (impact ? '\n' + impact : ''),
+    location: { uri: doc.uri, range: doc.coord.range(at, at + name.length) }
+  }
+}
+
+// Validate the entire proposed rename in a private overlay. Require the
+// new binding to capture exactly the old references, including occurrences
+// in interpolations and the value side of same-name argument shorthand.
+function rename(doc, binding, newName, buffers) {
+  if (!/^[A-Za-z_]\w*$/.test(newName)) throw Error('Use a valid Frame identifier.')
+  const refs = [...binding.refs].sort((a, b) => a.at - b.at)
+  const edits = [],
+    expected = []
+  let cursor = 0,
+    text = ''
+  for (const { at, end, short } of refs) {
+    const pos = short ?? at
+    const prefix = short ? ' ' : ''
+    text += doc.text.slice(cursor, pos) + prefix
+    expected.push(text.length)
+    text += newName
+    cursor = short ?? end
+    edits.push({ range: doc.coord.range(pos, cursor), newText: prefix + newName })
+  }
+  text += doc.text.slice(cursor)
+  const overlay = new Map(buffers).set(doc.path, text)
+  const ir = openProject(doc.path, undefined, { buffers: overlay }).compile({
+    library: true,
+    wasm: false
+  })
+  const next = indexLocals(text, projectFileIR(ir, doc.entry))
+  const target = next.get(expected[0])?.binding
+  if (
+    !target ||
+    target.name !== newName ||
+    target.kind !== binding.kind ||
+    target.refs.length !== expected.length ||
+    expected.some((at) => next.get(at)?.binding !== target)
+  )
+    throw Error('This name would capture another reference or change its meaning.')
+  return edits
+}
+
 function request(doc, method, position, snippets) {
   const { text, coord } = doc
   const caret = coord.offset(position)
   if (method === 'textDocument/hover' || method === 'textDocument/definition') {
     const { a, b, name } = wordAt(text, caret)
-    const info = symbol(doc, name)
+    const ref = localSymbol(doc, position)
+    const info = ref ? localInfo(doc, ref.binding) : symbol(doc, name)
     if (!info) return null
     if (method === 'textDocument/definition') return info.location
     return { contents: { kind: 'plaintext', value: info.signature }, range: coord.range(a, b) }
@@ -238,16 +310,30 @@ export function languageServer(send, exit, version) {
     buffers = new Map()
   let initialized = false,
     closing = false,
-    snippets = false
+    snippets = false,
+    documentChanges = false
+  const edit = (doc, edits) =>
+    documentChanges
+      ? { documentChanges: [{ textDocument: { uri: doc.uri, version: doc.version }, edits }] }
+      : { changes: { [doc.uri]: edits } }
   function publish(doc, diagnostics) {
     send({
       method: 'textDocument/publishDiagnostics',
       params: { uri: doc.uri, version: doc.version, diagnostics }
     })
   }
-  function refresh(changed) {
+  function refresh(...changes) {
     for (const doc of docs.values())
-      if (!changed || doc.path === changed || doc.project?.paths.has(changed))
+      if (
+        !changes.length ||
+        changes.some(
+          (path) =>
+            doc.path === path ||
+            doc.project?.paths.has(path) ||
+            doc.resolver.dependencies.has(path) ||
+            doc.resolver.watched.has(path)
+        )
+      )
         publish(doc, analyze(doc, buffers))
   }
   function handle({ method, id, params = {} }) {
@@ -259,6 +345,7 @@ export function languageServer(send, exit, version) {
     if (closing) return reject(-32600, 'Server is shutting down')
     if (method === 'initialize') {
       initialized = true
+      documentChanges = !!params.capabilities?.workspace?.workspaceEdit?.documentChanges
       snippets = !!params.capabilities?.textDocument?.completion?.completionItem?.snippetSupport
       return reply({
         serverInfo: { name: 'Frame', version },
@@ -267,6 +354,9 @@ export function languageServer(send, exit, version) {
           completionProvider: { triggerCharacters: ['.', '(', ','] },
           hoverProvider: true,
           definitionProvider: true,
+          referencesProvider: true,
+          renameProvider: { prepareProvider: true },
+          codeActionProvider: { codeActionKinds: ['quickfix'] },
           documentFormattingProvider: true,
           signatureHelpProvider: { triggerCharacters: ['(', ','] }
         }
@@ -277,7 +367,12 @@ export function languageServer(send, exit, version) {
       closing = true
       return reply(null)
     }
-    if (method === 'workspace/didChangeWatchedFiles') return refresh()
+    if (method === 'workspace/didChangeWatchedFiles') {
+      const paths = (params.changes ?? [])
+        .filter((c) => c.uri.startsWith('file:'))
+        .map((c) => resolve(fileURLToPath(c.uri)))
+      return refresh(...paths)
+    }
     const input = params.textDocument,
       uri = input?.uri
     const doc = docs.get(uri)
@@ -291,7 +386,9 @@ export function languageServer(send, exit, version) {
         test: path.endsWith('.test.frame'),
         text: input.text,
         version: input.version,
-        compiler: createProjectCompiler()
+        compiler: createProjectCompiler(),
+        cache: editorCache(),
+        resolver: declarationResolver(dirname(path), { incremental: true })
       })
       buffers.set(path, input.text)
       return refresh(path)
@@ -310,6 +407,43 @@ export function languageServer(send, exit, version) {
       buffers.delete(doc.path)
       publish(doc, [])
       return refresh(doc.path)
+    }
+    if (method === 'textDocument/codeAction') {
+      if (!doc || (params.context?.only && !params.context.only.includes('quickfix'))) return reply([])
+      const begin = doc.coord.offset(params.range.start),
+        finish = doc.coord.offset(params.range.end)
+      return reply(
+        doc.fixes
+          .filter(({ at, end }) => end >= begin && at <= finish)
+          .map(({ label, diagnostic, text }) => ({
+            title: label,
+            kind: 'quickfix',
+            diagnostics: [diagnostic],
+            edit: edit(doc, [{ range: diagnostic.range, newText: text }])
+          }))
+      )
+    }
+    if (
+      ['textDocument/references', 'textDocument/prepareRename', 'textDocument/rename'].includes(method)
+    ) {
+      const ref = doc && localSymbol(doc, params.position)
+      if (!ref) return reply(null)
+      const { binding } = ref
+      if (method === 'textDocument/references') {
+        return reply(
+          binding.refs
+            .filter((r) => params.context?.includeDeclaration || r.at !== binding.at)
+            .map(({ at, end }) => ({ uri: doc.uri, range: doc.coord.range(at, end) }))
+        )
+      }
+      if (!canRename(binding)) return reply(null)
+      if (method === 'textDocument/prepareRename')
+        return reply({ range: doc.coord.range(ref.at, ref.end), placeholder: binding.name })
+      try {
+        return reply(edit(doc, rename(doc, binding, params.newName, buffers)))
+      } catch (e) {
+        return reject(-32803, e.message)
+      }
     }
     if (method === 'textDocument/formatting') {
       if (!doc) return reply(null)

@@ -1,0 +1,21 @@
+component Score(start: Int = 9, ready: Bool = false) {
+    state score = start
+    state active = ready
+    let doubled = score * 2
+    let visible = (doubled >= 0 && !active) || score == 0
+
+    action plus() { edit { score += 1 } }
+    action flip() { edit { active = !active } }
+
+    view {
+        Column {
+            Title("{score} / {doubled} / {visible}")
+            Row {
+                Toggle("On", bind active)
+                Toggle("Mirror", bind active)
+                Button("Add {score}", onPress: plus)
+                Button("Flip", onPress: flip)
+            }
+        }
+    }
+}

@@ -7,6 +7,7 @@ import React, {
   useSyncExternalStore
 } from 'react'
 import { createRoot } from 'react-dom/client'
+import { renderInsights, describeRenderer, describeField } from '../src/render-insights.mjs'
 import { createServerActions, createDebugSession, emitWasm, projectFileIR } from '../src/index.mjs'
 import {
   Library,
@@ -46,6 +47,7 @@ import Models from '../examples/Models.frame'
 import Trails from '../examples/Trails.frame'
 import Content from '../docs/Content.frame'
 import Counter from '../examples/Counter.frame'
+import Checkout from '../examples/Checkout.frame'
 import Exposure from '../examples/Exposure.frame'
 import Components from '../examples/Components.frame'
 import Scratch from '../examples/Scratch.frame'
@@ -63,6 +65,7 @@ const examples = {
   Tasks,
   Gallery,
   Counter,
+  Checkout,
   Content,
   Trails,
   Models,
@@ -331,6 +334,53 @@ function saveFile(bytes, name, type) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
+function Updates({ ir, snapshot }) {
+  const info = useMemo(() => renderInsights(ir), [ir])
+  if (!info) return <p>Open a component to inspect its updates.</p>
+  const values = { ...snapshot.props, ...snapshot.state, ...snapshot.derived }
+  return (
+    <section aria-label="Update impact" className="frame-impact">
+      <div className="plan">{describeRenderer(info)}</div>
+      {info.fields.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Field</th>
+              <th scope="col">Possible updates</th>
+            </tr>
+          </thead>
+          <tbody>
+            {info.fields.map((field) => {
+              const status = snapshot.status?.[field.name]
+              const value = info.writes?.includes(field.name) && status
+                ? status.pending ? 'pending' : status.error ? 'failed' : 'idle'
+                : values[field.name]
+              return (
+                <tr key={field.name}>
+                  <th scope="row">
+                    {field.name.replace('$', '.')}
+                    {['number', 'boolean', 'string'].includes(typeof value) && (
+                      <span>{' '}{String(value).slice(0, 32)}{String(value).length > 32 ? '…' : ''}</span>
+                    )}
+                  </th>
+                  <td>{describeField(field)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+      {info.renderer === 'local' && (
+        <p>
+            {info.fields.some((field) => field.conditions > 0) &&
+              'Counts include both branches. Only the active branch updates. '}
+            Open Computations to see how often derived values ran.
+          </p>
+      )}
+    </section>
+  )
+}
+
 function Inspector({ s, model, tab, setTab, settings, custom, setCustom, onHistory, travel }) {
   const tabs = [
     ...(model.writes ? ['Writes'] : []),
@@ -338,6 +388,7 @@ function Inspector({ s, model, tab, setTab, settings, custom, setCustom, onHisto
     ...(model.reads ? ['Requests'] : []),
     'Styles',
     'State',
+    'Updates',
     'Computations',
     ...(model.async ? ['Storage'] : [])
   ]
@@ -385,6 +436,7 @@ function Inspector({ s, model, tab, setTab, settings, custom, setCustom, onHisto
             )}
           </>
         )}
+        {active === 'Updates' && <Updates ir={model.ir} snapshot={s} />}
         {active === 'Computations' && (
           <>
             {model.projectStats && (
@@ -665,7 +717,7 @@ function Guide({ dialog }) {
     >
       <article>
         <div className="dialog-title">
-          <h2>Frame 1.0.0</h2>
+          <h2>{FRAME_TITLE}</h2>
           <Tool label="Close guide" name="x" onClick={() => dialog.current.close()} />
         </div>
         <p>
@@ -865,7 +917,7 @@ function Guide({ dialog }) {
           the new edit stays open.
         </p>
         <p>
-          <b>Counter</b> · Change <code>count += step</code> to <code>count += step * 2</code>. A pair of
+          <b>Counter</b> · Open Updates to see which fields affect the text and controls. Change <code>count += step</code> to <code>count += step * 2</code>. A pair of
           edits in one block applies in order.
         </p>
         <p>

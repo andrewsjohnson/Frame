@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, useLayoutEffect } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, useLayoutEffect, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  configure,
+  type ConfiguredProps,
   type FrameBoard as Board,
   type FrameIssue as Issue,
   type FrameFilters as Filters,
@@ -10,7 +10,17 @@ import {
   type PropertiesProps,
   type MutationEvent
 } from './generated/Relay.mjs'
-import { key, people, priorities, projects, statuses, seed, repository, reconcile } from './data'
+import {
+  key,
+  people,
+  priorities,
+  projects,
+  statuses,
+  seed,
+  repository,
+  reconcile,
+  bulkChanges
+} from './data'
 import { Brand, Icon, Avatar, Project, Priority, Status } from './icons'
 
 const store = repository(() => localStorage)
@@ -77,6 +87,123 @@ const shortcuts = [
   ['?', 'Show shortcuts']
 ]
 
+type Handlers = { readonly current: { toggle(id: number): void; open(item: Issue): void } }
+
+// These icons and their labels depend only on the immutable catalogue.
+// Reuse their React elements across selection edits and changed owners.
+const statusCells = statuses.map((_, id) => <Status id={id} />)
+const priorityCells = priorities.map((_, id) => <Priority id={id} />)
+const projectCells = projects.map((_, id) => <Project id={id} />)
+const avatarCells = people.map((_, id) => <Avatar id={id} />)
+
+// Pass scalar props to the memoized row. Validation after a save can return
+// fresh issue objects with the same fields, including the hidden notes.
+const IssueRow = memo(function IssueRow({
+  handlers,
+  boxes,
+  ...item
+}: Issue & { handlers: Handlers; boxes: Map<number, HTMLInputElement> }) {
+  return (
+    <li>
+      <input
+        ref={(node) => {
+          if (node) boxes.set(item.id, node)
+          else boxes.delete(item.id)
+        }}
+        type="checkbox"
+        aria-label={'Select FR-' + item.id}
+        defaultChecked={false}
+        onChange={() => handlers.current.toggle(item.id)}
+      />
+      <a
+        className="issue-link"
+        href={fragment(item)}
+        onClick={(e) => {
+          if (!e.metaKey && !e.ctrlKey && !e.shiftKey) {
+            e.preventDefault()
+            handlers.current.open(item)
+          }
+        }}
+      >
+        <span className="number">FR-{item.id}</span>
+        <span className="subject">{item.title}</span>
+        {statusCells[item.status]}
+        {priorityCells[item.priority]}
+        {projectCells[item.project]}
+        {avatarCells[item.owner]}
+      </a>
+    </li>
+  )
+})
+
+// With one immutable board and sort, every filtered result is an ordered
+// subset of the full list. Keep at most that one complete list, never a
+// history of searches. A partial first render uses only the matching rows.
+type FullList = {
+  source: Board['issues']
+  order: Filters['order']['tag']
+  rows: WorkspaceProps['rows']
+}
+const IssueList = memo(function IssueList({
+  source,
+  order,
+  rows,
+  ids,
+  handlers
+}: FullList & {
+  ids: ReadonlySet<number>
+  handlers: Handlers
+}) {
+  const complete = rows.length === source.length
+  const [full, setFull] = useState<FullList | null>(() => (complete ? { source, order, rows } : null))
+  // Invalidate in the current render. An edit, rollback, remote reload or
+  // different sort must never commit content from a previous board.
+  const retained = full && full.source === source && full.order === order ? full.rows : null
+  if (!retained && (complete || full)) setFull(complete ? { source, order, rows } : null)
+  const mounted = retained ?? rows
+  const [boxes] = useState(() => new Map<number, HTMLInputElement>())
+  const list = useMemo(
+    () => (
+      <ul>
+        {mounted.map((item) => (
+          <IssueRow key={item.id} {...item} handlers={handlers} boxes={boxes} />
+        ))}
+      </ul>
+    ),
+    [mounted, handlers, boxes]
+  )
+  // The hidden attribute removes nonmatches from layout, keyboard traversal
+  // and the accessibility tree. Only write when visibility actually changed.
+  const filtered = useRef(false)
+  useLayoutEffect(() => {
+    const subset = mounted.length !== rows.length
+    if (subset || filtered.current) {
+      const visible = subset ? new Set(rows.map((row) => row.id)) : null
+      for (const [id, box] of boxes) {
+        const row = box.parentElement
+        const hide = visible !== null && !visible.has(id)
+        if (row && row.hidden !== hide) row.hidden = hide
+      }
+    }
+    filtered.current = subset
+  }, [rows, mounted, boxes])
+  // Selection is separate from issue content. Synchronize only the native
+  // checkbox property and its row highlight, including after moves/remounts.
+  // React owns ordering, content, event delegation and node lifetime.
+  const before = useRef<ReadonlySet<number> | null>(null)
+  useLayoutEffect(() => {
+    if (ids.size || before.current?.size) {
+      for (const [id, box] of boxes) {
+        const checked = ids.has(id)
+        if (box.checked !== checked) box.checked = checked
+        box.parentElement?.classList.toggle('selected', checked)
+      }
+    }
+    before.current = ids
+  }, [ids, list, boxes])
+  return list
+})
+
 function Workspace(p: WorkspaceProps) {
   const { board, rows, filters: f, original, draft, busy, dirty } = p
   const current = original.id
@@ -91,7 +218,20 @@ function Workspace(p: WorkspaceProps) {
   const last = useRef<HTMLElement | null>(null)
   const navButton = useRef<HTMLButtonElement>(null)
   const active = useRef(0)
-  const selected = rows.filter((r) => ids.includes(r.id))
+  const selectedIds = useMemo(() => new Set(ids), [ids])
+  const selected = useMemo(
+    () => (selectedIds.size ? rows.filter((r) => selectedIds.has(r.id)) : []),
+    [rows, selectedIds]
+  )
+  const totals = useMemo(() => {
+    const byProject = projects.map(() => 0)
+    const byOwner = people.map(() => 0)
+    for (const item of board.issues) {
+      byProject[item.project]++
+      byOwner[item.owner]++
+    }
+    return { byProject, byOwner }
+  }, [board.issues])
   const title = f.project
     ? projects[f.project]
     : f.owner === 1
@@ -122,10 +262,15 @@ function Workspace(p: WorkspaceProps) {
     if (!fromHistory) navigate(fragment(item))
     p.open(item)
   }
+  // Keep the latest committed handlers even when the list skips a render.
+  const handlers = useRef({ open: openIssue, toggle })
+  useLayoutEffect(() => {
+    handlers.current = { open: openIssue, toggle }
+  })
   const create = () => openIssue(route('#new', board, p.nextId, f)!)
   function apply(field: 'status' | 'owner' | 'priority', value: string) {
     if (busy || !selected.length || !value) return
-    p.bulk(selected.map((item) => ({ ...item, [field]: Number(value) })))
+    p.bulk(bulkChanges(board.issues, selected, field, Number(value)))
   }
   function reconcileChanges(keep: boolean) {
     if (!remote || busy) return
@@ -140,7 +285,7 @@ function Workspace(p: WorkspaceProps) {
     if (active.current && !current) {
       navigate('', true)
       warn('')
-      if (!last.current?.isConnected) search.current?.focus()
+      if (!last.current?.isConnected || last.current.closest('[hidden]')) search.current?.focus()
       else last.current.focus({ preventScroll: true })
       last.current = null
     }
@@ -173,7 +318,6 @@ function Workspace(p: WorkspaceProps) {
       } else if (m.error) {
         warn(m.error)
         if (m.error.includes('Another tab')) check()
-        requestAnimationFrame(() => byPart('title')?.focus())
       } else warn('')
     }
     function historyChange() {
@@ -270,23 +414,30 @@ function Workspace(p: WorkspaceProps) {
       }
       if (nav || document.activeElement?.matches('textarea,input:not([type=checkbox]),select')) return
       const key = e.key.toLowerCase()
-      const links = Array.from(document.querySelectorAll<HTMLElement>('.issue-link'))
-      const index = links.indexOf(document.activeElement as HTMLElement)
       if (key === '/') {
         search.current?.focus()
         search.current?.select()
       } else if (key === 'c') create()
       else if (key === '?') shortcutsDialog.current?.showModal()
-      else if ((key === 'j' || key === 'k') && links.length) {
-        links[
-          index === -1
-            ? key === 'j'
-              ? 0
-              : links.length - 1
-            : (index + (key === 'j' ? 1 : -1) + links.length) % links.length
-        ].focus()
-      } else if (key === 'x' && index >= 0) toggle(rows[index].id)
-      else return
+      else if (key === 'j' || key === 'k' || key === 'x') {
+        const links = Array.from(
+          document.querySelectorAll<HTMLElement>('li:not([hidden]) > .issue-link')
+        )
+        if (!links.length) return
+        const index = links.indexOf(document.activeElement as HTMLElement)
+        if (key === 'x') {
+          if (index === -1) return
+          toggle(rows[index].id)
+        } else {
+          const next =
+            index === -1
+              ? key === 'j'
+                ? 0
+                : links.length - 1
+              : (index + (key === 'j' ? 1 : -1) + links.length) % links.length
+          links[next].focus()
+        }
+      } else return
       e.preventDefault()
     }
     window.addEventListener('keydown', keyboard)
@@ -334,7 +485,7 @@ function Workspace(p: WorkspaceProps) {
     >
       <Icon name={icon} />
       {name}
-      <small>{board.issues.filter((t) => owner === -1 || t.owner === owner).length}</small>
+      <small>{owner === -1 ? board.issues.length : totals.byOwner[owner]}</small>
     </button>
   )
   return (
@@ -365,7 +516,7 @@ function Workspace(p: WorkspaceProps) {
                 onClick={() => navigateFilters({ ...base, project: n + 1 })}
               >
                 <Project id={n + 1} />
-                <small>{board.issues.filter((t) => t.project === n + 1).length}</small>
+                <small>{totals.byProject[n + 1]}</small>
               </button>
             ))}
           </nav>
@@ -475,36 +626,15 @@ function Workspace(p: WorkspaceProps) {
               <span>Project</span>
               <span>Owner</span>
             </div>
-            <ul>
-              {rows.map((i) => (
-                <li key={i.id} className={ids.includes(i.id) ? 'selected' : ''}>
-                  <input
-                    type="checkbox"
-                    aria-label={'Select FR-' + i.id}
-                    disabled={busy}
-                    checked={ids.includes(i.id)}
-                    onChange={() => toggle(i.id)}
-                  />
-                  <a
-                    className="issue-link"
-                    href={fragment(i)}
-                    onClick={(e) => {
-                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey) {
-                        e.preventDefault()
-                        openIssue(i)
-                      }
-                    }}
-                  >
-                    <span className="number">FR-{i.id}</span>
-                    <span className="subject">{i.title}</span>
-                    <Status id={i.status} />
-                    <Priority id={i.priority} />
-                    <Project id={i.project} />
-                    <Avatar id={i.owner} />
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <fieldset disabled={busy} aria-label="Issues">
+              <IssueList
+                source={board.issues}
+                order={f.order.tag}
+                rows={rows}
+                ids={selectedIds}
+                handlers={handlers}
+              />
+            </fieldset>
             {!rows.length && (
               <div className="empty">
                 <Icon name="search" size={28} />
@@ -632,8 +762,10 @@ function Header({ item, creating, dirty, busy, dismiss }: HeaderProps) {
     const drawer = byPart('editor')
     drawer?.setAttribute('role', 'dialog')
     drawer?.setAttribute('aria-label', creating ? 'New issue' : 'Edit FR-' + item.id)
-    byPart('title')?.focus()
-  }, [item.id])
+    // A rejected write replaces the pending label with a fresh title input.
+    // Focus it at commit. A scheduled animation frame can precede that commit.
+    if (!busy) byPart('title')?.focus()
+  }, [item.id, busy])
   return (
     <div className="between drawer-title">
       <strong>{creating ? 'New issue' : 'FR-' + item.id}</strong>
@@ -687,13 +819,16 @@ function Properties({ item, busy, update }: PropertiesProps) {
     </fieldset>
   )
 }
-const Relay = configure({
+export const options = {
   actions: { 'board.commit': store.commit },
   components: { Workspace, Header, Properties },
-  onMutation(detail) {
+  onMutation(detail: MutationEvent) {
     window.dispatchEvent(new CustomEvent('relay-update', { detail }))
   }
-})
-createRoot(document.getElementById('app')!).render(
-  <Relay initial={initial} {...(first ? { start: first } : {})} />
-)
+}
+
+export function mount(Relay: ComponentType<ConfiguredProps>) {
+  createRoot(document.getElementById('app')!).render(
+    <Relay initial={initial} {...(first ? { start: first } : {})} />
+  )
+}

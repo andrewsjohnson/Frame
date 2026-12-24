@@ -188,6 +188,21 @@ export const seed: Board = {
   ]
 }
 
+// Equivalent to applying upsert in selection order. Keep the other rows
+// in source order, then append the replacements. One pass handles select-all.
+export function bulkChanges(
+  issues: Board['issues'],
+  selected: Board['issues'],
+  field: 'status' | 'owner' | 'priority',
+  value: number
+): Board['issues'] {
+  const ids = new Set(selected.map((item) => item.id))
+  return [
+    ...issues.filter((item) => !ids.has(item.id)),
+    ...selected.map((item) => ({ ...item, [field]: value }))
+  ]
+}
+
 export const key = 'frame-relay:v1'
 export function validate(rows: Board['issues']) {
   if (!Array.isArray(rows) || rows.length > 1000) return 'Relay holds up to 1,000 issues.'
@@ -220,11 +235,21 @@ export function repository(storage: () => Store) {
       throw Error('Unreadable issue list')
     return data
   }
-  const commit: Actions['board.commit'] = async ({ expected, issues }, { signal }) => {
+  const commit: Actions['board.commit'] = async ({ expected, issues }, { signal, action }) => {
     const invalid = validate(issues)
     if (invalid) return { ok: false, failure: { tag: 'Invalid', values: [invalid] } }
     function persist(): ActionReply<Board, FrameRefusal> {
-      if (read().revision !== expected) return { ok: false, failure: { tag: 'Conflict', values: [] } }
+      const current = read()
+      if (current.revision !== expected) return { ok: false, failure: { tag: 'Conflict', values: [] } }
+      if (action === 'bulk') {
+        const ids = new Set(issues.map((i) => i.id))
+        if (ids.size !== current.issues.length || current.issues.some((i) => !ids.has(i.id))) {
+          return {
+            ok: false,
+            failure: { tag: 'Invalid', values: ['Bulk edits must keep every issue.'] }
+          }
+        }
+      }
       if (signal.aborted) throw Error('Cancelled')
       const value = { revision: expected + 1, issues }
       storage().setItem(key, JSON.stringify(value))

@@ -3,9 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "demo": "node build.mjs --demo",
+    "test:demo": "node verify-demo.mjs",
     "build": "node build.mjs",
     "test": "node build.mjs && node --test tests/*.test.mjs",
+    "test:search": "node verify-search.mjs",
     "test:reflow": "node reflow.mjs",
+    "profile": "node benchmark/profile.mjs",
+    "test:benchmark": "node benchmark.mjs --smoke",
+    "memory": "node benchmark.mjs --memory",
+    "trace": "node benchmark.mjs --trace",
+    "bench": "node benchmark.mjs",
     "test:browser": "node browser.mjs && node verify-tabs.mjs"
   },
   "dependencies": {

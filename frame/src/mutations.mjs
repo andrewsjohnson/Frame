@@ -1,3 +1,63 @@
+import { normalize, selectArm } from './values.mjs'
+
+// Both production renderers evaluate a write against its invocation-time
+// values. The manager owns ordering, cancellation, validation and rollback.
+export function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
+  const decl = ir.sources.find((s) => s.mutation && s.name === step.value.name)
+  const proposed = a.steps.find((s) => s.k === 'optimistic')
+  const accepted = a.steps.find((s) => s.k === 'edit')
+  const input = {}
+  for (const p of step.value.args) input[p.name] = run(p.value, capture)
+  function patch(block, env, checked) {
+    const result = {}
+    for (const x of block?.changes ?? []) {
+      const field = x.target.path[0]
+      const value = run(x.value, { ...env, ...result })
+      // A direct assignment of the checked reply has already crossed the
+      // type boundary. A transformed value must still pass the field check.
+      result[field] =
+        checked !== undefined && checked === value && types[field] === decl.result
+          ? checked
+          : normalize(ir, types[field], value)
+    }
+    return result
+  }
+  const optimistic = proposed ? patch(proposed, capture) : undefined
+  // Only use this transaction's own validated optimistic value as a hint.
+  // Never reuse the latest state for a reply to an older, overlapping write.
+  const direct =
+    optimistic &&
+    step.name &&
+    accepted?.changes.find(
+      ({ target, value }) =>
+        value.k === 'ref' &&
+        value.path.length === 1 &&
+        value.path[0] === step.name &&
+        types[target.path[0]] === decl.result &&
+        Object.hasOwn(optimistic, target.path[0])
+    )
+  return mutations.dispatch({
+    prior: direct ? optimistic[direct.target.path[0]] : undefined,
+    action: a.name,
+    at: step.at,
+    decl,
+    input,
+    optimistic,
+    confirmed: accepted?.changes.map((x) => x.target.path[0]) ?? [],
+    reject(reason) {
+      reset()
+      const { arm, block } = selectArm(step.recover, reason, capture)
+      return run(arm.body, block)
+    },
+    resolve(reply) {
+      reset()
+      const env = { ...capture, ...optimistic }
+      if (step.name) env[step.name] = reply
+      return patch(accepted, env, reply)
+    }
+  })
+}
+
 // Both sides check the entire named argument object. Rebuild it in declaration
 // order so the handler never receives extra properties supplied by a caller.
 export function actionArguments(decl, raw, check) {
@@ -12,10 +72,28 @@ export function actionArguments(decl, raw, check) {
   return Object.freeze(Object.fromEntries(decl.params.map((p) => [p.name, check(p.type, raw[p.name])])))
 }
 
+// In-memory handlers often have no need for a signal. A transport may
+// still access its context after unmount, so remember cancellation even
+// before the first read. The same signal is returned on every access.
+function writeContext(job) {
+  return {
+    id: job.id,
+    name: job.decl.name,
+    action: job.action,
+    get signal() {
+      if (!job.controller) {
+        job.controller = new AbortController()
+        if (job.aborted) job.controller.abort()
+      }
+      return job.controller.signal
+    }
+  }
+}
+
 // Keep a confirmed value and the outstanding writes for each touched field.
 // A success retires older writes on that field. A rejection removes only its
 // own contribution. Ordinary local edits always supersede earlier requests.
-export function createMutationManager(options, { snapshot, publish, invalidate, check }) {
+export function createMutationManager(options, { snapshot, publish, invalidate, check, update }) {
   let serial = 0,
     closed = false,
     layers = new Map()
@@ -46,8 +124,25 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
     let owns = !fields.size
     for (const key of fields) {
       const prior = layers.get(key)
-      const pending = new Map(prior?.pending)
-      let base = prior ? prior.base : before.state[key]
+      // A field with one writer needs only its base and the one proposed
+      // value. Promote it to an ordered map when requests actually overlap.
+      if (!prior) {
+        if (!start) continue
+        const base = before.state[key]
+        const value = Object.hasOwn(patch, key) ? patch[key] : undefined
+        next.set(key, { base, id, value })
+        changes[key] = value === undefined ? base : value
+        continue
+      }
+      if (!start && !prior.pending) {
+        if (id !== prior.id) continue
+        owns = true
+        changes[key] = success ? (Object.hasOwn(patch, key) ? patch[key] : prior.value) : prior.base
+        next.delete(key)
+        continue
+      }
+      const pending = prior.pending ? new Map(prior.pending) : new Map([[prior.id, prior.value]])
+      let base = prior.base
       if (start) {
         // A final-only field reserves its place without hiding older values.
         pending.set(id, Object.hasOwn(patch, key) ? patch[key] : undefined)
@@ -66,12 +161,26 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
       changes[key] = visible
     }
     const newest = start || latest.get(action) === id
-    const pending = start || [...live.values()].some((x) => x !== job && x.action === action)
+    const pending =
+      start || (live.size > 1 && [...live.values()].some((x) => x !== job && x.action === action))
     const ignored = !start && (!owns || (!fields.size && !newest))
     const status = Object.freeze({
       pending,
       error: newest && !ignored ? error : before.status[action].error
     })
+    // Install bookkeeping only once the whole replacement view validates,
+    // before the first listener can dispatch another action.
+    function install() {
+      layers = next
+      if (start) {
+        live.set(id, job)
+        latest.set(action, id)
+      } else live.delete(id)
+    }
+    if (update && !options.onMutation) {
+      update(changes, status, action, install)
+      return
+    }
     const phase = start
       ? job.optimistic
         ? 'optimistic'
@@ -93,47 +202,40 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
       ...(error ? { error } : {}),
       ...(success ? { invalidates: Object.freeze([...(decl.invalidates ?? [])]) } : {})
     })
-    // Install bookkeeping only after the whole replacement view validates,
-    // before the first listener can dispatch another action.
-    publish(
-      changes,
-      status,
-      {
-        kind: 'mutation',
-        at: job.at,
-        name: action + ' #' + id + ' · ' + labels[phase],
-        mutation: event
-      },
-      () => {
-        layers = next
-        if (start) {
-          live.set(id, job)
-          latest.set(action, id)
-        } else live.delete(id)
-      }
-    )
+    if (update) update(changes, status, action, install)
+    else
+      publish(
+        changes,
+        status,
+        {
+          kind: 'mutation',
+          at: job.at,
+          name: action + ' #' + id + ' · ' + labels[phase],
+          mutation: event
+        },
+        install
+      )
     notify(event)
   }
-  async function dispatch({ action, decl, input, at, optimistic, confirmed, resolve, reject }) {
+  async function dispatch({ action, decl, input, at, optimistic, confirmed, resolve, reject, prior }) {
     if (closed) return false
-    const controller = new AbortController()
     const id = options.nextMutationId?.() ?? ++serial
     const job = {
       action,
       decl,
       id,
       at,
-      controller,
+      controller: null,
+      aborted: false,
+      cancel: null,
       optimistic: !!optimistic,
       fields: new Set([...Object.keys(optimistic ?? {}), ...confirmed])
     }
-    const signal = controller.signal
     const args = actionArguments(decl, input, check)
     transition(job, 'start', optimistic ?? {})
     if (closed) return false
     let error = 'Action failed',
-      patch,
-      cancel
+      patch
     try {
       if (
         !Object.hasOwn(options.actions ?? {}, decl.name) ||
@@ -141,16 +243,17 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
       ) {
         error = 'No handler for ' + decl.name
       } else {
+        // Only this manager can abort the host signal. Resolve the local
+        // race directly, even for hosts that never listen or settle.
         const cancelled = new Promise((done) => {
-          cancel = () => done(null)
-          signal.addEventListener('abort', cancel, { once: true })
+          job.cancel = done
         })
         const reply = await Promise.race([
           cancelled,
-          options.actions[decl.name](args, { signal, id, name: decl.name, action })
+          options.actions[decl.name](args, writeContext(job))
         ])
         if (closed) return false
-        if (reply?.ok === true) patch = resolve(check(decl.result, reply.value))
+        if (reply?.ok === true) patch = resolve(check(decl.result, reply.value, prior))
         else if (reply?.ok === false && decl.failureType && Object.hasOwn(reply, 'failure')) {
           // A typed refusal can only supply an error. Never reconcile,
           // invalidate or repeat a write after a server rejection.
@@ -163,7 +266,7 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
       // Transport exceptions may contain private details. Only explicit
       // public rejection messages are visible in UI and history.
     } finally {
-      if (cancel) signal.removeEventListener('abort', cancel)
+      job.cancel = null
     }
     if (closed) return false
     if (patch) {
@@ -195,7 +298,11 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
     },
     dispose() {
       closed = true
-      for (const job of live.values()) job.controller.abort()
+      for (const job of live.values()) {
+        job.cancel?.(null)
+        job.aborted = true
+        job.controller?.abort()
+      }
       live.clear()
       layers.clear()
     }

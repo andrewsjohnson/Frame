@@ -207,6 +207,7 @@ test('an installed SDK tracks the test runtime without depending on unrelated ed
   const sdk = join(tmp, 'sdk')
   for (const folder of ['bin', 'tools', 'src', 'seed'])
     cpSync(new URL('../' + folder + '/', import.meta.url), join(sdk, folder), { recursive: true })
+  cpSync(new URL('../package.json', import.meta.url), join(sdk, 'package.json'))
   const run = () => {
     const r = execute(join(sdk, 'bin/frame.mjs'), 'test', '--changed', '--explain')
     assert.equal(r.status, 0, r.stdout + r.stderr)

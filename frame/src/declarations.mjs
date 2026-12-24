@@ -311,6 +311,29 @@ export interface Options {
   onError?(error: unknown): void
   onPaint?(): void
   onResource?(event: ResourceEvent): void
+  onProfile?(update: {
+    readonly renderer: 'local' | 'general'
+    readonly component: string
+    readonly revision: number
+    readonly recomputed: readonly string[]
+    readonly published: readonly number[]
+    readonly expressions: ReadonlyArray<{
+      readonly at: number
+      readonly kind: string
+      readonly count: number
+    }>
+    readonly collections: ReadonlyArray<{
+      readonly field: string
+      readonly operation: 'filter' | 'sortBy' | 'count'
+      readonly at: number
+      readonly mode: 'full' | 'fallback' | 'incremental' | 'delta'
+      readonly input: number
+      readonly output: number
+      readonly evaluated: number
+      readonly reused: number
+      readonly sorted?: number
+    }>
+  }): void
 }
 
 export interface ResourceEvent {

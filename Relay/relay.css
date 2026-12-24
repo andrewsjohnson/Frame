@@ -420,6 +420,35 @@ li {
 li {
   min-height: 55px;
 }
+/* Author display:grid otherwise overrides the browser's hidden rule. */
+.table li[hidden] {
+  display: none;
+}
+/* Desktop issue titles stay on one line. The 55px row includes its 1px
+   border. Smaller viewports must also allow wrapping titles. */
+@media (min-width: 821px) {
+  .table li {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 54px;
+  }
+  .table .issue-link:focus-visible {
+    outline-offset: -3px;
+  }
+}
+/* On small boards keep native layout. After the first screenfuls a
+   wrapping row uses its measured size when available. The estimate is
+   only a placeholder while offscreen, never a cap on the title height. */
+@media (max-width: 820px) {
+  .table li:nth-child(n + 21) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 65px;
+  }
+}
+@media (max-width: 630px) {
+  .table li:nth-child(n + 21) {
+    contain-intrinsic-block-size: auto 84px;
+  }
+}
 li:hover {
   background: #f8f9fd;
 }

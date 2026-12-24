@@ -66,12 +66,31 @@ try {
       el.addEventListener(type, (e) => window.compositionLog.push([type, e.isTrusted, e.data]))
     }
   })
-  for (const text of ['あお', '青い海']) {
-    await session.send('Input.imeSetComposition', {
+  // Cancel a real browser composition, then start a new one. A successful
+  // conversion after cancellation must still require an explicit save.
+  const compose = (text) =>
+    session.send('Input.imeSetComposition', {
       text,
       selectionStart: text.length,
       selectionEnd: text.length
     })
+  await compose('あお')
+  await compose('')
+  const cancelled = await p.evaluate(() => window.compositionLog.splice(0))
+  // Chromium can mark the protocol's empty compositionend untrusted.
+  // Require an actual browser start and update, then an empty end and no save.
+  assert.equal(cancelled.at(-1)[0], 'compositionend')
+  assert.equal(cancelled.at(-1)[2], '')
+  assert.ok(
+    cancelled.some(([type, trusted, data]) => type === 'compositionupdate' && trusted && data === 'あお')
+  )
+  assert.ok(cancelled.some(([type, trusted]) => type === 'compositionstart' && trusted))
+  assert.equal(await focused(), 'Title')
+  assert.equal(await p.evaluate(() => localStorage.getItem('tidepress:v1')), null)
+  assert.equal(await p.getByRole('alert').count(), 0)
+  await title.press('ControlOrMeta+a')
+  for (const text of ['あお', '青い海']) {
+    await compose(text)
     assert.equal(await title.inputValue(), text)
   }
   await session.send('Input.insertText', { text: '青い海' })
@@ -112,6 +131,7 @@ try {
   console.log(
     JSON.stringify({
       controls: order.length,
+      cancellation: cancelled,
       composition: events,
       alert: 'assertive',
       retry: 'persisted'

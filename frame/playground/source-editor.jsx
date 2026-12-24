@@ -513,7 +513,7 @@ export default function Editor({
         <span>
           Ln {pos[0]}, Col {pos[1]}
         </span>
-        <span>Frame 1.0.0</span>
+        <span>{FRAME_TITLE}</span>
       </div>
     </div>
   )

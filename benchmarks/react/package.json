@@ -1,0 +1,37 @@
+{
+  "name": "frame-comparison",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --strict --noEmit --jsx react-jsx --target es2022 --moduleResolution bundler Counter.tsx MemoCounter.tsx Quote.tsx ChildCounter.tsx ConditionalCounter.tsx Issues.tsx SubscribedIssues.tsx Save.tsx Checkout.tsx",
+    "test": "node --test budgets.test.mjs verify-rc3.test.mjs && npm run check && node verify.mjs && node verify-fields.mjs && node verify-bindings.mjs && node verify-rows.mjs && node verify-profile.mjs && npm run test:direct && node run.mjs --smoke && node apps.mjs --smoke && node apps.mjs --form --smoke && node apps.mjs --rows --series --smoke",
+    "direct": "node direct.mjs",
+    "test:direct": "node direct-ssr.mjs && node verify-direct-hydration.mjs",
+    "advanced": "node advanced.mjs",
+    "bench": "node run.mjs",
+    "apps": "node apps.mjs",
+    "rows": "node apps.mjs --rows",
+    "rows:series": "node apps.mjs --rows --series",
+    "gate:rows": "node apps.mjs --rows --require-memo-win",
+    "form": "node apps.mjs --form",
+    "gate": "node run.mjs --require-win",
+    "saves": "node apps.mjs --saves",
+    "budget": "node budgets.mjs",
+    "regression": "node regression.mjs",
+    "lab": "node pack-lab.mjs",
+    "test:lab": "node verify-lab.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@babel/core": "7.28.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "babel-plugin-react-compiler": "1.0.0",
+    "esbuild": "0.25.12",
+    "playwright-core": "1.57.0",
+    "typescript": "5.9.3"
+  }
+}

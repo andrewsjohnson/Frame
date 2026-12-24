@@ -895,938 +895,6 @@ class FrameError extends Error {
 function fail(node, message, code = 'E0100', hint = '') {
   throw new FrameError(code, message, node.at, hint)
 }
-const forbidden = new Set(['prototype', 'constructor', '__proto__'])
-function scan(source, offset = 0) {
-  const tokens = []
-  const lex =
-    /(\s+|\/\/[^\n]*)|([A-Za-z_][\w]*)|([0-9]+)|(#[a-fA-F0-9]{6}\b)|("(?:[^"\\\n]|\\.)*")|(=>|->|==|!=|<=|>=|\+=|-=|\*=|&&|\|\||\.\.|[(){}\[\]|:,.!?<>=+*%\/-])/y
-  let i = 0
-  while (i < source.length) {
-    lex.lastIndex = i
-    const m = lex.exec(source)
-    if (!m)
-      fail(
-        { at: offset + i },
-        source[i] === '"' ? 'Unclosed string' : `Unexpected character '${source[i]}'`
-      )
-    const t = {
-      at: offset + i,
-      v: m[0],
-      k: m[1] ? 'space' : m[2] ? 'id' : m[3] ? 'int' : m[4] ? 'color' : m[5] ? 'string' : 'punc'
-    }
-    if (t.k === 'id' && forbidden.has(t.v)) fail(t, 'Reserved identifier ' + t.v)
-    if (!m[1]) tokens.push(t)
-    i = lex.lastIndex
-  }
-  tokens.push({ at: offset + i, k: 'end', v: '<end>' })
-  return tokens
-}
-const precedence = new Map([
-  ['..', 1],
-  ['||', 2],
-  ['&&', 3],
-  ['==', 4],
-  ['!=', 4],
-  ['<', 5],
-  ['>', 5],
-  ['<=', 5],
-  ['>=', 5],
-  ['+', 6],
-  ['-', 6],
-  ['*', 7],
-  ['/', 7],
-  ['%', 7]
-])
-class Parser {
-  constructor(source, offset = 0) {
-    this.ts = scan(source, offset)
-    this.i = 0
-  }
-  get t() {
-    return this.ts[this.i]
-  }
-  eat(v) {
-    if (this.t.v === v) {
-      this.i++
-      return true
-    }
-    return false
-  }
-  need(v) {
-    if (!this.eat(v)) fail(this.t, `Expected '${v}', found '${this.t.v}'`)
-  }
-  name() {
-    if (
-      this.t.k !== 'id' ||
-      [
-        'true',
-        'false',
-        'bind',
-        'await',
-        'try',
-        'if',
-        'else',
-        'let',
-        'edit',
-        'state',
-        'resource',
-        'action',
-        'single',
-        'component',
-        'fn',
-        'view',
-        'record',
-        'type',
-        'match',
-        'for',
-        'in',
-        'return',
-        'model',
-        'own'
-      ].includes(this.t.v)
-    )
-      fail(this.t, 'Expected a name, found ' + this.t.v)
-    return this.ts[this.i++].v
-  }
-  many(close, read, comma = false) {
-    const items = []
-    while (!this.eat(close)) {
-      if (this.t.k === 'end') fail(this.t, `Missing '${close}'`)
-      items.push(read())
-      if (comma && this.t.v !== close) this.need(',')
-      else this.eat(',')
-    }
-    return items
-  }
-  path() {
-    const at = this.t.at,
-      path = [this.name()]
-    while (this.eat('.')) path.push(this.name())
-    return { k: 'ref', at, path }
-  }
-  typeName() {
-    if (this.eat('(')) {
-      const args = this.many(')', () => this.typeName(), true)
-      this.need('->')
-      return '(' + args.join(', ') + ') -> ' + this.typeName()
-    }
-    const head = this.name()
-    if (head === 'View' && this.eat('?')) return 'View?'
-    if (!this.eat('<')) return head
-    const arg = this.typeName()
-    // Split >= at the end of a generic type immediately followed by an initializer.
-    if (this.t.v === '>=') this.ts[this.i] = { ...this.t, v: '=', at: this.t.at + 1 }
-    else this.need('>')
-    return head + '<' + arg + '>'
-  }
-  generic(multiple = false) {
-    if (!this.eat('<')) return null
-    const names = [this.name()]
-    while (multiple && this.eat(',')) names.push(this.name())
-    this.need('>')
-    return names.join(',')
-  }
-  union(at) {
-    const name = this.name(),
-      param = this.generic(),
-      variants = []
-    this.need('=')
-    this.eat('|')
-    do {
-      const at = this.t.at,
-        name = this.name()
-      const types = this.eat('(') ? this.many(')', () => this.typeName(), true) : []
-      variants.push({ at, name, types })
-    } while (this.eat('|'))
-    return { name, param, at, variants }
-  }
-  matching(at, view) {
-    const value = this.expr()
-    return { k: 'match', at, value, arms: this.cases(view) }
-  }
-  cases(view, recovery = false) {
-    this.need('{')
-    return this.many('}', () => {
-      const at = this.t.at,
-        name = this.name()
-      const names = this.eat('(') ? this.many(')', () => this.name(), true) : []
-      this.need('=>')
-      const policy = {}
-      if (recovery && this.t.v === 'retry' && this.ts[this.i + 1].k === 'int') {
-        this.i++
-        const count = this.t
-        this.i++
-        this.need('after')
-        const n = this.t,
-          unit = this.ts[this.i + 1]
-        const scale = unit?.v === 'ms' ? 1 : unit?.v === 's' ? 1000 : 0
-        const delay = Number(n.v) * scale
-        if (
-          n.k !== 'int' ||
-          !scale ||
-          delay < 1 ||
-          delay > 2147483647 ||
-          Number(count.v) < 1 ||
-          Number(count.v) > 2147483647
-        )
-          fail(
-            count,
-            'Use a positive Int retry count and a delay in ms or s that fits an Int in milliseconds',
-            'E2404'
-          )
-        this.i += 2
-        this.need('else')
-        policy.retry = { count: Number(count.v), delay }
-      }
-      if (recovery && this.eat('fail')) policy.fail = true
-      const valueAt = this.t.at
-      const body = view ? (this.t.v === '{' ? this.views() : [this.viewNode()]) : this.expr()
-      return { name, names, body, at, valueAt, end: this.end(), ...policy }
-    })
-  }
-  recovery() {
-    const site = this.t
-    if (!this.eat('recover')) return {}
-    return { recover: { k: 'recover', at: site.at, arms: this.cases(false, true) } }
-  }
-  awaited(at, name) {
-    const value = this.expr()
-    return { k: 'await', at, ...(name && { name }), value, ...this.recovery() }
-  }
-  params(open, close, defaults = false, labels = false) {
-    this.need(open)
-    const params = this.many(
-      close,
-      () => {
-        const marker =
-          labels && ['_', 'named'].includes(this.t.v) && this.ts[this.i + 1]?.k === 'id'
-            ? this.name()
-            : null
-        const at = this.t.at,
-          name = this.name()
-        this.need(':')
-        const type = this.typeName(),
-          init = defaults && this.eat('=') ? this.expr() : null
-        return { at, name, type, init, ...(marker && { marker }) }
-      },
-      open === '('
-    )
-    // Unmarked RC2 signatures retain their original calling convention.
-    if (params.some((p) => p.marker)) {
-      let named = false
-      for (const p of params) {
-        if (['View', 'View?'].includes(p.type)) {
-          if (p.marker) fail(p, 'Slots use their declared names', 'E0302')
-          continue
-        }
-        p.positional = p.marker === '_'
-        if (named && p.positional) fail(p, 'Declare positional parameters first', 'E0302')
-        if (!p.positional) named = true
-      }
-    }
-    return params
-  }
-  args(widget = false) {
-    this.need('(')
-    return this.many(
-      ')',
-      () => {
-        const at = this.t.at
-        let name = null
-        if (this.t.k === 'id' && this.ts[this.i + 1].v === ':') {
-          name = this.name()
-          this.need(':')
-        }
-        if (name && [',', ')'].includes(this.t.v))
-          return {
-            at,
-            name,
-            value: { k: 'ref', path: [name], at },
-            valueAt: at,
-            end: this.end(),
-            shorthand: true
-          }
-        const valueAt = this.t.at
-        const value = widget && name ? this.propertyValue(name) : this.expr()
-        return { at, name, value, valueAt, end: this.end() }
-      },
-      true
-    )
-  }
-  string(token) {
-    const text = token.v.slice(1, -1),
-      parts = []
-    const add = (s) => {
-      if (s) {
-        try {
-          parts.push(JSON.parse('"' + s + '"'))
-        } catch {
-          fail(token, 'Invalid string escape')
-        }
-      }
-    }
-    let i = 0
-    for (const m of text.matchAll(/\{([^{}]*)\}/g)) {
-      add(text.slice(i, m.index))
-      const nested = new Parser(m[1], token.at + 2 + m.index)
-      parts.push(nested.expr())
-      nested.need('<end>')
-      i = m.index + m[0].length
-    }
-    add(text.slice(i))
-    return { k: 'format', parts, at: token.at }
-  }
-  atom() {
-    const t = this.t,
-      at = t.at
-    if (this.t.v === 'style' && this.ts[this.i + 1]?.v === '{') {
-      this.i++
-      return { k: 'style', at, entries: this.styleBody() }
-    }
-    if (this.eat('match')) return this.matching(at, false)
-    if (this.eat('[')) return { k: 'list', at, items: this.many(']', () => this.expr(), true) }
-    if (this.eat('(')) {
-      const a = this.expr()
-      this.need(')')
-      return a
-    }
-    if (this.eat('!') || this.eat('-')) return { k: 'unary', at, op: t.v, a: this.expr(8) }
-    if (this.eat('bind')) return { k: 'bind', at, ref: this.path() }
-    if (t.k === 'int') {
-      if (+t.v > 2147483647) fail(t, 'Integer literal exceeds 2147483647')
-      this.i++
-      const length = this.t.at === at + t.v.length && this.eat('px')
-      return { k: 'literal', at, type: length ? 'Length' : 'Int', value: +t.v }
-    }
-    if (t.k === 'string') {
-      this.i++
-      return this.string(t)
-    }
-    if (t.k === 'color') {
-      this.i++
-      return { k: 'literal', at, type: 'Color', value: t.v.toLowerCase() }
-    }
-    if (this.eat('true') || this.eat('false'))
-      return { k: 'literal', at, type: 'Bool', value: t.v === 'true' }
-    if (t.k !== 'id') fail(t, 'Expected a value, found ' + t.v)
-    if (t.v === 'perform' && this.ts[this.i + 1]?.k === 'id') {
-      this.i++
-      const op = this.path()
-      return { k: 'perform', at: op.at, name: op.path.join('.'), args: this.args() }
-    }
-    const a = this.path()
-    if (this.t.v === '(') {
-      const methodAt = a.path.length > 1 ? this.ts[this.i - 1].at : undefined
-      return {
-        k: 'call',
-        at,
-        name: a.path.join('.'),
-        args: this.args(),
-        ...(methodAt != null ? { methodAt } : {})
-      }
-    }
-    return a
-  }
-  // A lambda prefix is recognized only when the closing ')' precedes '=>'.
-  // Ordinary parenthesized expressions keep their existing precedence.
-  lambdaHead() {
-    if (this.t.k === 'id' && this.ts[this.i + 1]?.v === '=>') return true
-    if (this.t.v !== '(') return false
-    let depth = 0
-    for (let n = this.i; n < this.ts.length; n++) {
-      const v = this.ts[n].v
-      if (v === '(') depth++
-      if (v === ')' && --depth === 0) return this.ts[n + 1]?.v === '=>'
-    }
-    return false
-  }
-  expr(min = 1) {
-    if (min === 1 && this.lambdaHead()) {
-      const at = this.t.at
-      const parameter = () => {
-        const t = this.t,
-          name = this.name()
-        return { at: t.at, name, type: this.eat(':') ? this.typeName() : null }
-      }
-      const params = this.eat('(') ? this.many(')', parameter, true) : [parameter()]
-      this.need('=>')
-      return { k: 'lambda', at, params, body: this.expr() }
-    }
-    let a = this.atom()
-    while (this.t.v === '(' || this.t.v === '.') {
-      if (this.eat('.')) {
-        const at = this.t.at,
-          name = this.name()
-        a =
-          this.t.v === '('
-            ? { k: 'call', at, name, args: this.args(), receiver: a }
-            : { k: 'project', at, base: a, field: name }
-      } else a = { k: 'invoke', name: 'callback', at: a.at, callee: a, args: this.args() }
-    }
-    while (precedence.get(this.t.v) >= min) {
-      const { v: op, at } = this.ts[this.i++]
-      if (
-        [
-          '<end>',
-          ')',
-          '}',
-          ']',
-          ',',
-          'component',
-          'model',
-          'action',
-          'view',
-          'fn',
-          'type',
-          'record',
-          'state',
-          'let'
-        ].includes(this.t.v)
-      )
-        fail(
-          { at },
-          'Expected a value after ' + op,
-          'E0100',
-          'Finish the expression or remove the operator.'
-        )
-      const b = this.expr(precedence.get(op) + 1)
-      a = { k: 'binary', at, op, a, b }
-    }
-    return a
-  }
-  views() {
-    this.need('{')
-    return this.many('}', () => this.viewNode())
-  }
-  viewNode() {
-    const at = this.t.at
-    if (this.t.k === 'string') {
-      const value = this.atom()
-      return {
-        k: 'widget',
-        name: 'Text',
-        at,
-        bare: true,
-        args: [{ at, name: null, value, valueAt: at, end: this.end() }],
-        children: null,
-        key: null,
-        insert: this.end(),
-        hasParens: false,
-        trailing: false
-      }
-    }
-    if (this.eat('match')) return this.matching(at, true)
-    // A slot with a block supplies content, while a bare slot renders it.
-    if (this.t.v === 'slot' && this.ts[this.i + 1]?.k === 'id') {
-      this.i++
-      const slot = { k: 'slot', at: this.t.at, name: this.name() }
-      if (this.t.v === '{') slot.children = this.views()
-      return slot
-    }
-    if (this.eat('for')) {
-      const item = this.name()
-      this.need('in')
-      const list = this.expr()
-      if (!this.eat('key'))
-        fail(
-          this.t,
-          'A list view needs a stable key',
-          'E0602',
-          'Use for ' + item + ' in items key ' + item + '.id { ... }'
-        )
-      const key = this.expr()
-      return { k: 'for', at, item, list, key, children: this.views() }
-    }
-    if (this.eat('if')) {
-      let capture = null
-      if (this.eat('let')) {
-        capture = this.name()
-        this.need('=')
-      }
-      const test = this.expr(),
-        yes = this.views(),
-        no = this.eat('else') ? this.views() : []
-      return { k: 'if', at, capture, test, yes, no }
-    }
-    const name = this.name()
-    const hasParens = this.t.v === '('
-    const args = hasParens ? this.args(true) : []
-    const insert = hasParens ? this.ts[this.i - 1].at : this.end()
-    const trailing = hasParens && this.ts[this.i - 2]?.v === ','
-    // In a sibling list, key { ... } starts a named block, not a key expression.
-    const key = this.ts[this.i + 1]?.v !== '{' && this.eat('key') ? this.expr() : null
-    const children = this.t.v === '{' ? this.views() : null
-    return { k: 'widget', at, name, args, key, children, insert, hasParens, trailing }
-  }
-  action() {
-    const at = this.t.at,
-      single = this.eat('single'),
-      latest = !single && this.eat('latest')
-    this.need('action')
-    const name = this.name()
-    const params = this.params('(', ')')
-    let declared = null
-    if (this.eat('!')) {
-      this.need('{')
-      declared = this.many('}', () => this.name(), true)
-    }
-    this.need('{')
-    const steps = this.many('}', () => {
-      const at = this.t.at
-      if (this.eat('parallel')) {
-        if (!latest) fail({ at }, 'A parallel block requires a latest action', 'E2301')
-        this.need('{')
-        const reads = this.many('}', () => {
-          const site = this.t
-          const name = this.eat('let') ? this.name() : undefined
-          if (name) this.need('=')
-          if (!this.eat('try') || !this.eat('await'))
-            fail(
-              site,
-              'A parallel block accepts only source reads',
-              'E2302',
-              'Use let value = try await source(...) or move this step outside the block.'
-            )
-          return this.awaited(site.at, name)
-        })
-        if (!reads.length) fail({ at }, 'A parallel block needs at least one read', 'E2302')
-        return { k: 'parallel', at, reads }
-      }
-      if (this.eat('let')) {
-        const name = this.name()
-        this.need('=')
-        if (this.t.v === 'perform' && this.ts[this.i + 1]?.k === 'id') {
-          this.i++
-          const op = this.path()
-          const performed = op.path.length === 1
-          const value = {
-            k: performed ? 'call' : 'perform',
-            at: op.at,
-            name: op.path.join('.'),
-            args: this.args()
-          }
-          return { k: 'let', at, name, value, ...(performed && { performed }) }
-        }
-        if (this.eat('try')) {
-          this.need('await')
-          return this.awaited(at, name)
-        }
-        return { k: 'let', at, name, value: this.expr() }
-      }
-      const k = this.t.v
-      if (this.eat('edit') || this.eat('optimistic')) {
-        this.need('{')
-        const changes = this.many('}', () => {
-          const target = this.path(),
-            op = this.t.v
-          if (!['=', '+=', '-=', '*='].includes(op)) fail(this.t, 'Expected an assignment in ' + k)
-          this.i++
-          return { at: target.at, target, op, value: this.expr() }
-        })
-        return { k, at, changes }
-      }
-      if (this.eat('try')) {
-        this.need('await')
-        return this.awaited(at)
-      }
-      fail(
-        this.t,
-        'An action expects let, optimistic, edit or try await',
-        'E0401',
-        'Place state changes inside edit { ... }.'
-      )
-    })
-    return { at, name, params, single, ...(latest && { latest }), steps, declared }
-  }
-  resource(at) {
-    const name = this.name()
-    this.need('=')
-    const source = this.path()
-    const value = { k: 'request', at: source.at, name: source.path.join('.'), args: this.args() }
-    const seen = new Set()
-    const durations = { debounce: 0 }
-    let refreshOnFocus = false
-    while (this.eat('.')) {
-      const token = this.t,
-        op = this.name()
-      if (
-        !['debounce', 'cacheFor', 'staleAfter', 'refreshOnFocus', 'latest'].includes(op) ||
-        seen.has(op)
-      )
-        fail(
-          token,
-          'Unknown or repeated resource modifier ' + op,
-          'E0701',
-          'Use each policy at most once on a source read.'
-        )
-      seen.add(op)
-      this.need('(')
-      if (op === 'refreshOnFocus') refreshOnFocus = true
-      else if (op !== 'latest') {
-        const n = this.t,
-          unit = this.ts[this.i + 1],
-          units = { ms: 1, s: 1000, min: 60000, h: 3600000 }
-        const max = op === 'debounce' ? 60000 : 86400000
-        if (
-          n.k !== 'int' ||
-          !unit ||
-          unit.at !== n.at + n.v.length ||
-          !Object.hasOwn(units, unit.v) ||
-          Number(n.v) * units[unit.v] > max
-        )
-          fail(
-            n,
-            op + ' needs a whole duration from 0ms to ' + (op === 'debounce' ? '60s' : '24h'),
-            'E0701',
-            'Use ms, s, min or h immediately after the number.'
-          )
-        durations[op] = Number(n.v) * units[unit.v]
-        this.i += 2
-      } else if (this.t.v !== ')') fail(this.t, 'latest takes no arguments', 'E0701')
-      if (this.t.v !== ')') fail(this.t, 'Unexpected argument to ' + op, 'E0701')
-      this.need(')')
-    }
-    const { debounce, staleAfter = 0, cacheFor = staleAfter } = durations
-    if (staleAfter > cacheFor)
-      fail(
-        { at },
-        'staleAfter cannot exceed cacheFor',
-        'E0701',
-        'Retain the result at least as long as it stays fresh.'
-      )
-    const shared = seen.has('cacheFor') || seen.has('staleAfter') || refreshOnFocus
-    return {
-      k: 'resource',
-      at,
-      name,
-      value,
-      debounce,
-      policy: 'latest',
-      ...this.recovery(),
-      ...(shared ? { shared: true, cacheFor, staleAfter, refreshOnFocus } : {})
-    }
-  }
-  component(at, name, model = false) {
-    const params = this.params('(', ')', true, true),
-      fields = [],
-      actions = [],
-      owns = []
-    let views = null
-    this.need('{')
-    while (!this.eat('}')) {
-      const t = this.t
-      if (this.eat('state') || this.eat('let')) {
-        const name = this.name()
-        const annotation = this.eat(':') ? this.typeName() : null
-        this.need('=')
-        fields.push({ at: t.at, name, annotation, k: t.v, value: this.expr() })
-      } else if (this.eat('resource')) {
-        if (model) fail(t, 'Declare resources on the component that owns their lifetime', 'E0702')
-        fields.push(this.resource(t.at))
-      } else if (this.eat('own')) {
-        if (model) fail(t, 'Nested model ownership is not supported')
-        const name = this.name()
-        this.need('=')
-        const from = this.name(),
-          args = this.args()
-        owns.push({ at: t.at, name, from, args })
-      } else if (this.eat('view')) {
-        if (model) fail(t, 'Models do not declare a view')
-        if (views) fail(t, 'Only one view is allowed')
-        views = this.views()
-      } else if (['single', 'latest', 'action'].includes(t.v)) actions.push(this.action())
-      else fail(t, 'Expected state, let, resource, action, view or a closing brace')
-    }
-    if (!model && !views) fail({ at }, 'Missing view in ' + name)
-    return { at, name, params, fields, actions, views, owns }
-  }
-  end() {
-    const t = this.ts[this.i - 1]
-    return t.at + t.v.length
-  }
-  propertyValue(name) {
-    const t = this.t,
-      at = t.at
-    if (
-      ['opacity', 'scale'].includes(name) &&
-      t.k === 'int' &&
-      this.ts[this.i + 1]?.v === '.' &&
-      this.ts[this.i + 2]?.k === 'int'
-    ) {
-      this.i += 3
-      return { k: 'literal', at, type: 'Scalar', value: Number(t.v + '.' + this.ts[this.i - 1].v) }
-    }
-    if (name === 'transition' || name === 'animation') {
-      if (this.eat('none')) return { k: 'motion', at, name: 'none' }
-      // These are ordinary prop names on Frame and React components too.
-      // Only a literal duration selects the special motion grammar.
-      const durationAt = this.i + (name === 'animation' ? 1 : 0)
-      if (this.ts[durationAt]?.k !== 'int' || this.ts[durationAt + 1]?.v !== 'ms') return this.expr()
-      const effect = name === 'animation' ? this.name() : 'transition'
-      const n = this.t
-      if (
-        n.k !== 'int' ||
-        +n.v > 60000 ||
-        this.ts[this.i + 1]?.v !== 'ms' ||
-        this.ts[this.i + 1].at !== n.at + n.v.length
-      )
-        fail(n, 'Use a duration from 0ms to 60000ms', 'E0805')
-      this.i += 2
-      const easing =
-        this.t.k === 'id' && this.ts[this.i + 1]?.v !== ':' && !['when', 'web'].includes(this.t.v)
-          ? this.name()
-          : 'ease'
-      return { k: 'motion', at, name: effect, ms: +n.v, easing }
-    }
-    return this.expr()
-  }
-  styleBody() {
-    this.need('{')
-    return this.many('}', () => {
-      const at = this.t.at
-      if (this.eat('when')) {
-        const condition = this.path().path.join('.')
-        let op, width
-        if (condition === 'container.width') {
-          op = this.t.v
-          if (!['<', '<=', '>', '>='].includes(op))
-            fail(this.t, 'Compare the container width with a length', 'E0803')
-          this.i++
-          width = this.atom()
-          if (width.type !== 'Length') fail(width, 'A container breakpoint needs a px length', 'E0803')
-        }
-        return { k: 'when', at, condition, op, width, entries: this.styleBody() }
-      }
-      if (this.eat('web')) return { k: 'web', at, entries: this.styleBody() }
-      const name = this.name()
-      this.need(':')
-      const valueAt = this.t.at
-      const value = this.propertyValue(name)
-      return { k: 'property', at, name, value, valueAt, end: this.end() }
-    })
-  }
-  theme(at) {
-    const name = this.name(),
-      values = []
-    const group = (dark) => {
-      const loc = this.t.at,
-        category = this.name()
-      const leaf = () => {
-        const start = this.t.at,
-          key = this.name()
-        this.need('=')
-        const value = this.expr()
-        values.push({ name: category + '.' + key, at: start, dark, value, end: this.end() })
-      }
-      if (this.eat('.')) leaf()
-      else {
-        this.need('{')
-        this.many('}', leaf)
-      }
-    }
-    this.need('{')
-    this.many('}', () => {
-      if (this.eat('dark')) {
-        this.need('{')
-        this.many('}', () => group(true))
-      } else group(false)
-    })
-    return { at, name, values }
-  }
-  program(module = false) {
-    const themes = [],
-      records = [],
-      sources = [],
-      functions = [],
-      components = [],
-      unions = [],
-      models = []
-    while (this.t.k !== 'end') {
-      const { at, v } = this.t
-      // Placement is contextual, so existing fields and parameters named
-      // "client" or "server" retain their meaning.
-      const qualifier = {}
-      if (this.eat('server') || this.eat('client')) {
-        if (
-          this.t.v !== 'component' &&
-          !(v === 'server' && ['source', 'fn', 'action'].includes(this.t.v))
-        )
-          fail(
-            { at },
-            v === 'server'
-              ? 'Expected component, fn, source or action after server'
-              : 'Expected component after client',
-            'E1101'
-          )
-        qualifier.placement = v
-      }
-      if (this.eat('theme')) themes.push(this.theme(at))
-      else if (this.eat('style')) {
-        const name = this.name()
-        this.need(':')
-        const target = this.name()
-        functions.push({
-          at,
-          name,
-          namedStyle: true,
-          params: [],
-          result: 'Style<' + target + '>',
-          value: { k: 'style', at, entries: this.styleBody() }
-        })
-      } else if (this.eat('source') || (qualifier.placement === 'server' && this.eat('action'))) {
-        const mutation = this.ts[this.i - 1].v === 'action'
-        const name = this.path().path.join('.')
-        const params = this.params('(', ')')
-        this.need('->')
-        const result = this.typeName()
-        const failureType = this.eat('throws') ? this.typeName() : null
-        // A server action declares a callable public contract. Its implementation
-        // stays in the host and never becomes part of the checked program.
-        if (mutation) {
-          const invalidates = [],
-            invalidationSites = []
-          if (this.eat('invalidates')) {
-            do {
-              const target = this.path()
-              invalidates.push(target.path.join('.'))
-              invalidationSites.push({ at: target.at })
-            } while (this.eat(','))
-          }
-          sources.push({
-            at,
-            name,
-            params,
-            result,
-            mutation: true,
-            invalidates,
-            invalidationSites,
-            ...(failureType && { failureType })
-          })
-        } else {
-          sources.push({ at, name, ...qualifier, params, result, ...(failureType && { failureType }) })
-        }
-      } else if (this.eat('type')) unions.push(this.union(at))
-      else if (this.eat('model')) models.push(this.component(at, this.name(), true))
-      else if (this.eat('record')) records.push({ at, name: this.name(), params: this.params('{', '}') })
-      else if (this.eat('js')) {
-        this.need('fn')
-        const name = this.name()
-        const params = this.params('(', ')')
-        this.need('->')
-        const result = this.typeName()
-        const contract = jsContract(
-          (v) => this.eat(v),
-          (v) => this.need(v),
-          () => this.name()
-        )
-        this.need('from')
-        const token = this.t
-        if (token.k !== 'string') fail(token, 'Expected a quoted JavaScript module', 'E1701')
-        this.i++
-        const specifier = token.v.slice(1, -1)
-        const local = /^\.\/(?:[\w.-]+\/)*[\w.-]+\.(?:mjs|js)$/.test(specifier)
-        const pkg = /^(?:@[\w-]+\/)?[\w-][\w.-]*(?:\/[\w.-]+)*$/.test(specifier)
-        if ((!local && !pkg) || specifier.split('/').some((s, i) => s === '..' || (s === '.' && i > 0)))
-          fail(token, 'Expected an npm package or a local ./file.mjs or ./file.js', 'E1701')
-        functions.push({
-          at,
-          name,
-          params,
-          result,
-          param: null,
-          js: { specifier, exportName: name, ...contract }
-        })
-      } else if (this.eat('fn')) {
-        const name = this.name(),
-          param = this.generic(true),
-          params = this.params('(', ')', false, true)
-        this.need('->')
-        const result = this.typeName()
-        let hostEffects
-        if (this.eat('!')) {
-          this.need('{')
-          hostEffects = this.many('}', () => this.name(), true)
-        }
-        const block = !this.eat('=')
-        if (block) {
-          this.need('{')
-          this.eat('return')
-        }
-        const value = this.expr()
-        if (block) this.need('}')
-        functions.push({
-          at,
-          name,
-          ...qualifier,
-          param,
-          params,
-          result,
-          value,
-          ...(hostEffects && { hostEffects })
-        })
-      } else if (this.eat('react')) {
-        this.need('component')
-        const name = this.name()
-        const params = this.params('(', ')', true, true)
-        if (this.t.v === '{')
-          fail(this.t, 'A React component is provided by the host. Omit the body.', 'E1005')
-        components.push({
-          at,
-          name,
-          hostName: name,
-          react: true,
-          params,
-          fields: [],
-          actions: [],
-          views: [],
-          owns: []
-        })
-      } else if (this.eat('component'))
-        components.push({ ...this.component(at, this.name()), ...qualifier })
-      else
-        fail(
-          this.t,
-          'Expected component, server, client, react component, style, theme, model, type, source, fn or record'
-        )
-    }
-    const entry = components.findLast((c) => !c.react)?.name
-    if (!module && !entry) fail(this.t, 'Define a component to run')
-    return {
-      version: 4,
-      themes,
-      sources,
-      records,
-      functions,
-      components,
-      unions,
-      models,
-      entry
-    }
-  }
-}
-function parse(source, { module = false } = {}) {
-  if (source.length > 100000) throw new FrameError('E0102', 'Source exceeds 100,000 characters')
-  return new Parser(source).program(module)
-}
-
-// Both explicit signatures and type-inferred imports use this grammar.
-function jsContract(eat, need, id) {
-  if (eat('assume')) {
-    need('pure')
-    return { evidence: 'assumed', effects: [] }
-  }
-  if (eat('pure')) return { evidence: 'checked', effects: [] }
-  if (!eat('!')) return null
-  need('{')
-  const effects = []
-  if (!eat('}')) {
-    do {
-      effects.push(id())
-    } while (eat(','))
-    need('}')
-  }
-  return { evidence: 'declared', effects }
-}
 
 // Deterministic demo library. Geometry is independent of ink and of the canvas.
 function trace(count, seed = 4021) {
@@ -2524,38 +1592,6 @@ function querySource(client, read, { scope, staleTime = 0 } = {}) {
   }
 }
 
-// Sample host adapter. No part of the type checker or scheduler depends on it.
-const presetCatalog = [
-  { id: 2, title: 'Tidal glass', palette: 'Ocean', ink: '#66efcc', trails: 154 },
-  { id: 5, title: 'Solar flare', palette: 'Ember', ink: '#ff986f', trails: 184 },
-  { id: 11, title: 'Lunar bloom', palette: 'Iris', ink: '#b89aff', trails: 138 },
-  { id: 19, title: 'Blue hour', palette: 'Ocean', ink: '#6eafff', trails: 172 },
-  { id: 23, title: 'Copper light', palette: 'Ember', ink: '#ffc368', trails: 124 },
-  { id: 8, title: 'Afterglow', palette: 'Iris', ink: '#ed99d5', trails: 166 }
-]
-function findPresets({ query }) {
-  const term = String(query ?? '')
-    .trim()
-    .toLowerCase()
-  return presetCatalog
-    .filter((p) => (p.title + ' ' + p.palette).toLowerCase().includes(term))
-    .map((p) => ({ ...p }))
-}
-function searchPresets(args, { signal }) {
-  return new Promise((resolve, reject) => {
-    const stop = () => {
-      clearTimeout(timer)
-      reject(Error('Search cancelled'))
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', stop)
-      resolve(findPresets(args))
-    }, 480)
-    if (signal.aborted) stop()
-    else signal.addEventListener('abort', stop, { once: true })
-  })
-}
-
 // The runtime selects precompiled rules. Expression results never become selectors.
 // A declaration keeps its source interval so the inspector can follow a match arm.
 function styleAtom(expr, run, design) {
@@ -2654,7 +1690,8 @@ function displayArgument(node, name) {
   return node.k === 'widget' && !node.component && ['text', 'label', 'placeholder'].includes(name)
 }
 function canUpdateDisplay(a, b) {
-  if (!a.project || !b.project || a.entry !== b.entry) return false
+  if (a.entry !== b.entry) return false
+  if (!(a.project && b.project) && !(a.frameSites && b.frameSites)) return false
   function executable(ir) {
     const defs = new Map(ir.functions.map((f) => [f.name, f]))
     const required = new Set()
@@ -2681,8 +1718,12 @@ function canUpdateDisplay(a, b) {
   }
   return executable(a) === executable(b)
 }
-function emitCSS(ir) {
+function emitLocalCSS(ir) {
   return frameLayout + (ir.design?.css ?? '')
+}
+function emitCSS(ir) {
+  const palette = ir.components?.some((c) => c.hostName === 'PaletteTabs' || c.placement === 'server')
+  return palette ? frameLayout + paletteLayout + (ir.design?.css ?? '') : emitLocalCSS(ir)
 }
 
 // Web defaults live below authored styles. A host can place its own layers
@@ -2699,7 +1740,8 @@ const frameLayout = `@layer frameBase, frame;
   .frame-component [data-frame-node]{box-sizing:border-box}
   .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
 }
-@layer frame {
+`
+const paletteLayout = `@layer frame {
   .frame-palette-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,76px),1fr));gap:4px;padding:4px;background:#11151d;border:1px solid #363d49;border-radius:13px;min-width:0}
   .frame-palette-tabs button{min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;font:inherit;font-size:14px;font-weight:550;min-height:42px;white-space:normal;border:1px solid transparent;background:transparent;color:#ced4df;border-radius:9px;padding:7px;overflow-wrap:anywhere}
   .frame-palette-tabs button[aria-checked=true]{color:var(--frame-swatch);border-color:var(--frame-swatch);background:color-mix(in srgb,var(--frame-swatch) 11%,#11151d)}
@@ -2804,6 +1846,66 @@ function checkReactEntry(ir) {
     )
 }
 
+
+
+// Both production renderers evaluate a write against its invocation-time
+// values. The manager owns ordering, cancellation, validation and rollback.
+function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
+  const decl = ir.sources.find((s) => s.mutation && s.name === step.value.name)
+  const proposed = a.steps.find((s) => s.k === 'optimistic')
+  const accepted = a.steps.find((s) => s.k === 'edit')
+  const input = {}
+  for (const p of step.value.args) input[p.name] = run(p.value, capture)
+  function patch(block, env, checked) {
+    const result = {}
+    for (const x of block?.changes ?? []) {
+      const field = x.target.path[0]
+      const value = run(x.value, { ...env, ...result })
+      // A direct assignment of the checked reply has already crossed the
+      // type boundary. A transformed value must still pass the field check.
+      result[field] =
+        checked !== undefined && checked === value && types[field] === decl.result
+          ? checked
+          : normalize(ir, types[field], value)
+    }
+    return result
+  }
+  const optimistic = proposed ? patch(proposed, capture) : undefined
+  // Only use this transaction's own validated optimistic value as a hint.
+  // Never reuse the latest state for a reply to an older, overlapping write.
+  const direct =
+    optimistic &&
+    step.name &&
+    accepted?.changes.find(
+      ({ target, value }) =>
+        value.k === 'ref' &&
+        value.path.length === 1 &&
+        value.path[0] === step.name &&
+        types[target.path[0]] === decl.result &&
+        Object.hasOwn(optimistic, target.path[0])
+    )
+  return mutations.dispatch({
+    prior: direct ? optimistic[direct.target.path[0]] : undefined,
+    action: a.name,
+    at: step.at,
+    decl,
+    input,
+    optimistic,
+    confirmed: accepted?.changes.map((x) => x.target.path[0]) ?? [],
+    reject(reason) {
+      reset()
+      const { arm, block } = selectArm(step.recover, reason, capture)
+      return run(arm.body, block)
+    },
+    resolve(reply) {
+      reset()
+      const env = { ...capture, ...optimistic }
+      if (step.name) env[step.name] = reply
+      return patch(accepted, env, reply)
+    }
+  })
+}
+
 // Both sides check the entire named argument object. Rebuild it in declaration
 // order so the handler never receives extra properties supplied by a caller.
 function actionArguments(decl, raw, check) {
@@ -2818,10 +1920,28 @@ function actionArguments(decl, raw, check) {
   return Object.freeze(Object.fromEntries(decl.params.map((p) => [p.name, check(p.type, raw[p.name])])))
 }
 
+// In-memory handlers often have no need for a signal. A transport may
+// still access its context after unmount, so remember cancellation even
+// before the first read. The same signal is returned on every access.
+function writeContext(job) {
+  return {
+    id: job.id,
+    name: job.decl.name,
+    action: job.action,
+    get signal() {
+      if (!job.controller) {
+        job.controller = new AbortController()
+        if (job.aborted) job.controller.abort()
+      }
+      return job.controller.signal
+    }
+  }
+}
+
 // Keep a confirmed value and the outstanding writes for each touched field.
 // A success retires older writes on that field. A rejection removes only its
 // own contribution. Ordinary local edits always supersede earlier requests.
-function createMutationManager(options, { snapshot, publish, invalidate, check }) {
+function createMutationManager(options, { snapshot, publish, invalidate, check, update }) {
   let serial = 0,
     closed = false,
     layers = new Map()
@@ -2852,8 +1972,25 @@ function createMutationManager(options, { snapshot, publish, invalidate, check }
     let owns = !fields.size
     for (const key of fields) {
       const prior = layers.get(key)
-      const pending = new Map(prior?.pending)
-      let base = prior ? prior.base : before.state[key]
+      // A field with one writer needs only its base and the one proposed
+      // value. Promote it to an ordered map when requests actually overlap.
+      if (!prior) {
+        if (!start) continue
+        const base = before.state[key]
+        const value = Object.hasOwn(patch, key) ? patch[key] : undefined
+        next.set(key, { base, id, value })
+        changes[key] = value === undefined ? base : value
+        continue
+      }
+      if (!start && !prior.pending) {
+        if (id !== prior.id) continue
+        owns = true
+        changes[key] = success ? (Object.hasOwn(patch, key) ? patch[key] : prior.value) : prior.base
+        next.delete(key)
+        continue
+      }
+      const pending = prior.pending ? new Map(prior.pending) : new Map([[prior.id, prior.value]])
+      let base = prior.base
       if (start) {
         // A final-only field reserves its place without hiding older values.
         pending.set(id, Object.hasOwn(patch, key) ? patch[key] : undefined)
@@ -2872,12 +2009,26 @@ function createMutationManager(options, { snapshot, publish, invalidate, check }
       changes[key] = visible
     }
     const newest = start || latest.get(action) === id
-    const pending = start || [...live.values()].some((x) => x !== job && x.action === action)
+    const pending =
+      start || (live.size > 1 && [...live.values()].some((x) => x !== job && x.action === action))
     const ignored = !start && (!owns || (!fields.size && !newest))
     const status = Object.freeze({
       pending,
       error: newest && !ignored ? error : before.status[action].error
     })
+    // Install bookkeeping only once the whole replacement view validates,
+    // before the first listener can dispatch another action.
+    function install() {
+      layers = next
+      if (start) {
+        live.set(id, job)
+        latest.set(action, id)
+      } else live.delete(id)
+    }
+    if (update && !options.onMutation) {
+      update(changes, status, action, install)
+      return
+    }
     const phase = start
       ? job.optimistic
         ? 'optimistic'
@@ -2899,47 +2050,40 @@ function createMutationManager(options, { snapshot, publish, invalidate, check }
       ...(error ? { error } : {}),
       ...(success ? { invalidates: Object.freeze([...(decl.invalidates ?? [])]) } : {})
     })
-    // Install bookkeeping only after the whole replacement view validates,
-    // before the first listener can dispatch another action.
-    publish(
-      changes,
-      status,
-      {
-        kind: 'mutation',
-        at: job.at,
-        name: action + ' #' + id + ' · ' + labels[phase],
-        mutation: event
-      },
-      () => {
-        layers = next
-        if (start) {
-          live.set(id, job)
-          latest.set(action, id)
-        } else live.delete(id)
-      }
-    )
+    if (update) update(changes, status, action, install)
+    else
+      publish(
+        changes,
+        status,
+        {
+          kind: 'mutation',
+          at: job.at,
+          name: action + ' #' + id + ' · ' + labels[phase],
+          mutation: event
+        },
+        install
+      )
     notify(event)
   }
-  async function dispatch({ action, decl, input, at, optimistic, confirmed, resolve, reject }) {
+  async function dispatch({ action, decl, input, at, optimistic, confirmed, resolve, reject, prior }) {
     if (closed) return false
-    const controller = new AbortController()
     const id = options.nextMutationId?.() ?? ++serial
     const job = {
       action,
       decl,
       id,
       at,
-      controller,
+      controller: null,
+      aborted: false,
+      cancel: null,
       optimistic: !!optimistic,
       fields: new Set([...Object.keys(optimistic ?? {}), ...confirmed])
     }
-    const signal = controller.signal
     const args = actionArguments(decl, input, check)
     transition(job, 'start', optimistic ?? {})
     if (closed) return false
     let error = 'Action failed',
-      patch,
-      cancel
+      patch
     try {
       if (
         !Object.hasOwn(options.actions ?? {}, decl.name) ||
@@ -2947,16 +2091,17 @@ function createMutationManager(options, { snapshot, publish, invalidate, check }
       ) {
         error = 'No handler for ' + decl.name
       } else {
+        // Only this manager can abort the host signal. Resolve the local
+        // race directly, even for hosts that never listen or settle.
         const cancelled = new Promise((done) => {
-          cancel = () => done(null)
-          signal.addEventListener('abort', cancel, { once: true })
+          job.cancel = done
         })
         const reply = await Promise.race([
           cancelled,
-          options.actions[decl.name](args, { signal, id, name: decl.name, action })
+          options.actions[decl.name](args, writeContext(job))
         ])
         if (closed) return false
-        if (reply?.ok === true) patch = resolve(check(decl.result, reply.value))
+        if (reply?.ok === true) patch = resolve(check(decl.result, reply.value, prior))
         else if (reply?.ok === false && decl.failureType && Object.hasOwn(reply, 'failure')) {
           // A typed refusal can only supply an error. Never reconcile,
           // invalidate or repeat a write after a server rejection.
@@ -2969,7 +2114,7 @@ function createMutationManager(options, { snapshot, publish, invalidate, check }
       // Transport exceptions may contain private details. Only explicit
       // public rejection messages are visible in UI and history.
     } finally {
-      if (cancel) signal.removeEventListener('abort', cancel)
+      job.cancel = null
     }
     if (closed) return false
     if (patch) {
@@ -3001,12 +2146,439 @@ function createMutationManager(options, { snapshot, publish, invalidate, check }
     },
     dispose() {
       closed = true
-      for (const job of live.values()) job.controller.abort()
+      for (const job of live.values()) {
+        job.cancel?.(null)
+        job.aborted = true
+        job.controller?.abort()
+      }
       live.clear()
       layers.clear()
     }
   }
 }
+
+// Both evaluators use the same scalar semantics. The general evaluator
+// additionally supplies structural equality for records, lists and variants.
+function scalarBinary(op, a, b, compare) {
+  switch (op) {
+    case '+':
+      return typeof a === 'number' ? (a + b) | 0 : a + b
+    case '-':
+      return (a - b) | 0
+    case '*':
+      return Math.imul(a, b)
+    case '/':
+      if (!b) throw Error('Division by zero')
+      return (a / b) | 0
+    case '%':
+      if (!b) throw Error('Division by zero')
+      return a % b | 0
+    case '<':
+      return a < b
+    case '<=':
+      return a <= b
+    case '>':
+      return a > b
+    case '>=':
+      return a >= b
+    case '==':
+      return compare ? compare(a, b) : a === b
+    case '!=':
+      return compare ? !compare(a, b) : a !== b
+    case '..':
+      if (a > b) throw Error('Range must ascend')
+      return Object.freeze([a, b])
+  }
+}
+
+const scalarBuiltins = {
+  contains: (text, part) => text.includes(part),
+  trim: (text) => text.trim(),
+  lower: (text) => {
+    const s = text.toLowerCase()
+    if (s.length > 65536) throw Error('Text exceeds 65536 characters')
+    return s
+  },
+  min: Math.min,
+  max: Math.max,
+  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x))
+}
+
+const scalarModules = new WeakMap()
+function loadScalarModule(ir) {
+  if (!ir.wasm) return null
+  if (!scalarModules.has(ir)) {
+    try {
+      const bytes = Uint8Array.from(atob(ir.wasm.base64), (c) => c.charCodeAt(0))
+      const module = new WebAssembly.Module(bytes)
+      scalarModules.set(ir, new WebAssembly.Instance(module).exports)
+    } catch {
+      scalarModules.set(ir, null)
+    }
+  }
+  return scalarModules.get(ir)
+}
+
+function scalarValue(t, v) {
+  if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
+  if (t === 'Bool' && typeof v === 'boolean') return v
+  if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
+  if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
+}
+
+
+
+function listValue(xs) {
+  if (xs.length > 2048) throw Error('List exceeds 2048 items')
+  return Object.freeze(xs)
+}
+
+function normalize(program, t, v, prior) {
+  // Prior values of this same field have already passed this validation.
+  if (prior !== undefined && v === prior) return prior
+  const scalar = scalarValue(t, v)
+  if (scalar !== undefined) return scalar
+  if ((t === 'Action' || t.startsWith('Action<')) && typeof v === 'function') return v
+  if (t === 'Paths' && v?.kind === 'Paths' && Array.isArray(v.lines)) return v
+  const base = t.split('<')[0],
+    arg = t.slice(base.length + 1, -1)
+  if (base === 'Binding' && typeof v?.write === 'function')
+    return Object.freeze({ value: normalize(program, arg, v.value), write: v.write, current: v.current })
+  if (base === 'List' && Array.isArray(v) && v.length <= 2048) {
+    let unchanged = prior !== undefined
+    const items = Array.from(v, (x, i) => {
+      const item = normalize(program, arg, x, prior?.[i])
+      if (unchanged && !Object.is(item, prior[i])) unchanged = false
+      return item
+    })
+    return unchanged && items.length === prior.length ? prior : listValue(items)
+  }
+  const sum = program.unions?.find((u) => u.name === base)
+  if (sum && v && Array.isArray(v.values)) {
+    const variant = sum.variants.find((a) => a.name === v.tag)
+    if (variant && variant.types.length === v.values.length) {
+      const values = variant.types.map((type, i) => {
+        const actual = sum.param
+          ? type.replace(/[a-zA-Z_]\w*/g, (k) => (k === sum.param ? arg : k))
+          : type
+        return normalize(program, actual, v.values[i])
+      })
+      return Object.freeze({ tag: v.tag, values: Object.freeze(values) })
+    }
+  }
+  const def = program.records.find((d) => d.name === t)
+  if (
+    def &&
+    v &&
+    typeof v === 'object' &&
+    !Array.isArray(v) &&
+    Object.keys(v).length === def.params.length &&
+    def.params.every((f) => Object.hasOwn(v, f.name))
+  ) {
+    // Preserve identity only after checking every incoming field. A server
+    // can change a record even when it echoes the same ID and revision.
+    let out = prior === undefined ? {} : prior
+    for (const { name, type } of def.params) {
+      const next = normalize(program, type, v[name], prior?.[name])
+      if (out === prior) {
+        if (Object.is(next, prior[name])) continue
+        out = { ...prior }
+      }
+      if (name === '__proto__')
+        Object.defineProperty(out, name, {
+          value: next,
+          enumerable: true,
+          configurable: true,
+          writable: true
+        })
+      else out[name] = next
+    }
+    return out === prior ? prior : Object.freeze(out)
+  }
+  throw TypeError('Expected a ' + t + ' value')
+}
+
+function selectArm(node, value, env) {
+  const arm = node.arms.find((a) => a.name === value.tag)
+  const block = { ...env }
+  arm.names.forEach((n, i) => {
+    block[n] = value.values[i]
+  })
+  return { arm, block }
+}
+
+
+
+// Filter and sortBy can cache answers for immutable, first-order input.
+// Inspect every helper reached from the callback. In particular, a pure
+// signature alone says nothing about the implementation of a JS import.
+function collectionPlan(ir, e) {
+  const callback = e.args[1].value
+  if (callback.k !== 'function' && (callback.k !== 'lambda' || !callback.captures)) return null
+  const scalar = (type) => ['Int', 'String', 'Color', 'Bool', 'Length'].includes(type)
+  const t = e.type?.slice(5, -1)
+  const fields = ir.records?.find((r) => r.name === t)?.params
+  if (!scalar(t) && !fields?.every((f) => scalar(f.type))) return null
+  const checked = new Map()
+  function safe(x) {
+    if (!x || typeof x !== 'object') return true
+    if (x.k === 'perform' || x.k === 'invoke' || x.k === 'bind' || x.type === 'Paths') return false
+    if (x.k === 'function' || (x.k === 'call' && x.target === 'fn')) {
+      if (!checked.has(x.name)) {
+        checked.set(x.name, false)
+        const f = ir.functions.find((fn) => fn.name === x.name)
+        if (!f || f.hostEffects || (f.js ? !f.js.plan || f.js.effects?.length : !safe(f.value)))
+          return false
+        checked.set(x.name, true)
+      }
+      if (!checked.get(x.name)) return false
+    }
+    return Object.values(x).every(safe)
+  }
+  if (!safe(callback)) return null
+  return { captures: callback.captures ?? [], fields: fields?.map((p) => p.name) }
+}
+
+// Compare a candidate in full, even when a field happens to be unique.
+// Frame normalizes host replies into fresh objects. An identity-only index
+// would lose reuse for a whole board each time such a reply arrives.
+function collectionMatches(items, prior, fields) {
+  const positions = new Array(prior.length)
+  let index
+  const key = fields?.[0]
+  const shift = prior.length - items.length
+  function same(i, j) {
+    if (j === undefined || j < 0 || j >= prior.length || positions[j] !== undefined) return false
+    const a = items[i],
+      b = prior[j]
+    if (a === b) return true
+    if (!fields) return false
+    for (const name of fields) if (a[name] !== b[name]) return false
+    return true
+  }
+  function take(i) {
+    let j = i
+    if (!same(i, i)) {
+      // A contiguous insertion or removal shifts the entire suffix.
+      j = i + shift
+      if (!shift || !same(i, j)) {
+        // Index moved inputs by identity, with the first scalar as a hint
+        // for normalized copies. A collision can only cost a cache miss.
+        if (!index) {
+          index = new Map()
+          for (let k = 0; k < prior.length; k++) {
+            index.set(prior[k], k)
+            if (key) index.set(prior[k][key], k)
+          }
+        }
+        j = index.get(items[i])
+        if (j === undefined && key) j = index.get(items[i][key])
+        if (!same(i, j)) return
+      }
+    }
+    positions[j] = i
+    return j
+  }
+  return { positions, take }
+}
+
+// Keep the previous order among retained keys. Break ties by the *new*
+// input position, including after moves or reversals. Reinsert moved ties
+// along with newly evaluated keys in one stable merge.
+function mergeCollection(keys, old, moves, changed) {
+  const compare = (a, b) => (keys[a] < keys[b] ? -1 : keys[a] > keys[b] ? 1 : a - b)
+  if (!old) return changed.sort(compare)
+  const kept = []
+  for (const j of old.order) {
+    const i = moves[j]
+    if (i === undefined) continue
+    if (kept.length && compare(kept[kept.length - 1], i) > 0) changed.push(i)
+    else kept.push(i)
+  }
+  if (!changed.length) return kept
+  if (changed.length > 1) changed.sort(compare)
+  const order = []
+  let a = 0,
+    b = 0
+  while (a < kept.length || b < changed.length) {
+    if (b === changed.length || (a < kept.length && compare(kept[a], changed[b]) < 0))
+      order.push(kept[a++])
+    else order.push(changed[b++])
+  }
+  return order
+}
+
+// The evaluator passes a fresh staging object for each derived field.
+// Caches enter its committed dependency record only after a successful view.
+// A narrowing filter can remember one complete result for its current
+// immutable source. Tag outputs so a downstream sort can restore its order
+// too. These tokens never link to the source array or to an older board.
+function collectionPass(ir, read, equal, enabled) {
+  const plans = new WeakMap()
+  const origins = new WeakMap()
+  function sourceOf(items) {
+    let token = origins.get(items)
+    if (!token) origins.set(items, (token = {}))
+    return token
+  }
+  return function project(pass, e, env, args, fallback, budget) {
+    if (!plans.has(e)) plans.set(e, enabled ? collectionPlan(ir, e) : null)
+    const plan = plans.get(e)
+    const [items, evaluate] = args
+    const sorting = e.name === 'sortBy'
+    let reused = 0
+    function result(output, mode, sorted) {
+      if (pass.stats)
+        pass.stats.push(
+          Object.freeze({
+            field: pass.field,
+            operation: e.name,
+            at: e.at,
+            mode,
+            input: items.length,
+            output: output.length,
+            evaluated: items.length - reused,
+            reused,
+            ...(sorting && { sorted })
+          })
+        )
+      return output
+    }
+    if (!plan || pass.next?.has(e)) return result(fallback(...args), 'fallback', items.length)
+    const captures = plan.captures.map((path) => read(env, path))
+    const previous = pass.prior?.get(e)
+    // Some hosts replace a list with an equivalent checked copy. A derived
+    // field can skip that commit and still refer to the last input. Check the
+    // whole list, never just a key, before carrying over a filter's source.
+    const old = previous && equal(previous.captures, captures) ? previous : null
+    const sameSource =
+      previous?.items === items || (!sorting && previous && !old && equal(previous.items, items))
+    const origin = sorting ? origins.get(items) : sameSource ? previous.origin : sourceOf(items)
+    const wide =
+      previous && origin && previous.origin === origin && (sorting || sameSource)
+        ? previous.complete
+          ? previous
+          : previous.wide
+        : null
+    const restore =
+      old && previous.items === items
+        ? old
+        : wide && (sorting ? wide.items === items : sameSource) && equal(wide.captures, captures)
+          ? wide
+          : null
+    if (restore && restore.cost <= budget.remaining()) {
+      budget.spend(restore.cost)
+      reused = items.length
+      ;(pass.next ??= new Map()).set(e, restore)
+      return result(restore.output, 'incremental', 0)
+    }
+    const started = budget.remaining()
+    const matches = old && collectionMatches(items, old.items, plan.fields)
+    const values = new Array(items.length)
+    const costs = new Array(items.length)
+    const changed = []
+    const output = []
+    for (let i = 0; i < items.length; i++) {
+      const j = matches?.take(i)
+      const before = budget.remaining()
+      if (j !== undefined && old.costs[j] <= before) {
+        // Preserve Frame's expression limit. Near exhaustion, evaluate the
+        // callback normally so any failure retains its original source site.
+        costs[i] = old.costs[j]
+        budget.spend(costs[i])
+        values[i] = old.values[j]
+        reused++
+      } else {
+        if (j !== undefined) matches.positions[j] = undefined
+        values[i] = evaluate(items[i])
+        costs[i] = before - budget.remaining()
+        if (sorting) changed.push(i)
+      }
+      if (!sorting && values[i]) output.push(items[i])
+    }
+    let order
+    if (sorting) {
+      order = mergeCollection(values, old, matches?.positions, changed)
+      for (const i of order) output.push(items[i])
+    }
+    const next = (pass.next ??= new Map())
+    const answer = listValue(output)
+    if (!sorting) origins.set(answer, origin)
+    // The largest input seen by a sort may be a filtered subset. Only
+    // retain the largest when both inputs came from the same filter source.
+    const complete = sorting
+      ? !wide || items.length >= wide.items.length
+      : output.length === items.length
+    next.set(e, {
+      items,
+      values,
+      costs,
+      captures,
+      order,
+      origin,
+      complete,
+      wide: complete ? undefined : wide,
+      output: answer,
+      cost: started - budget.remaining()
+    })
+    return result(answer, old ? 'incremental' : 'full', changed.length)
+  }
+}
+
+// This optional observer records source sites, never the evaluated values.
+// A transaction starts at recomputation, after action arguments are resolved.
+// Repeated evaluations of a row template share one bounded counter per site.
+function createUpdateTrace(options, renderer, component) {
+  let sites
+  let revision = 0
+  return {
+    wrap(compute) {
+      return (e, env, read) => {
+        if (sites && Number.isInteger(e.at)) {
+          const key = e.at + '/' + e.k
+          const site = sites.get(key)
+          if (site) site.count++
+          else sites.set(key, { at: e.at, kind: e.k, count: 1 })
+        }
+        return compute(e, env, read)
+      }
+    },
+    begin() {
+      sites = new Map()
+    },
+    end() {
+      const result = Object.freeze(Array.from(sites.values(), (site) => Object.freeze(site)))
+      sites = undefined
+      return result
+    },
+    send({ expressions, collections, recomputed }, published = []) {
+      const event = Object.freeze({
+        component,
+        renderer,
+        revision: ++revision,
+        expressions,
+        recomputed: Object.freeze(recomputed),
+        collections: Object.freeze(collections),
+        published: Object.freeze(published)
+      })
+      try {
+        options.onProfile?.(event)
+      } catch (error) {
+        // Instrumentation cannot roll back a committed transaction or
+        // turn a successful server reply into a failed write.
+        try {
+          options.onError?.(error)
+        } catch {}
+      }
+    }
+  }
+}
+
+
+
+
+
+
 
 
 
@@ -3061,47 +2633,7 @@ function pathName(path) {
   return name
 }
 function binary(op, a, b) {
-  switch (op) {
-    case '+':
-      return typeof a === 'number' ? (a + b) | 0 : a + b
-    case '-':
-      return (a - b) | 0
-    case '*':
-      return Math.imul(a, b)
-    case '/':
-      if (!b) throw Error('Division by zero')
-      return (a / b) | 0
-    case '%':
-      if (!b) throw Error('Division by zero')
-      return a % b | 0
-    case '<':
-      return a < b
-    case '<=':
-      return a <= b
-    case '>':
-      return a > b
-    case '>=':
-      return a >= b
-    case '==':
-      return equal(a, b)
-    case '!=':
-      return !equal(a, b)
-    case '..':
-      if (a > b) throw Error('Range must ascend')
-      return freeze([a, b])
-  }
-}
-function listValue(xs) {
-  if (xs.length > 2048) throw Error('List exceeds 2048 items')
-  return freeze(xs)
-}
-function selectArm(node, value, env) {
-  const arm = node.arms.find((a) => a.name === value.tag)
-  const block = { ...env }
-  arm.names.forEach((n, i) => {
-    block[n] = value.values[i]
-  })
-  return { arm, block }
+  return scalarBinary(op, a, b, equal)
 }
 const lib = {
   filter: (xs, keep) => listValue(xs.filter((x) => keep(x))),
@@ -3112,36 +2644,13 @@ const lib = {
     indexed.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0))
     return listValue(indexed.map((x) => x.value))
   },
-  contains: (text, part) => text.includes(part),
-  trim: (text) => text.trim(),
-  lower: (text) => {
-    const s = text.toLowerCase()
-    if (s.length > 65536) throw Error('Text exceeds 65536 characters')
-    return s
-  },
+  ...scalarBuiltins,
   reverse: (xs) => freeze([...xs].reverse()),
   rotate: (xs) => (xs.length ? freeze([...xs.slice(1), xs[0]]) : xs),
   append: (xs, x) => listValue([...xs, x]),
   count: (xs) => xs.length,
   remove: (xs, x) => freeze(xs.filter((v) => !equal(v, x))),
-  min: Math.min,
-  max: Math.max,
-  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x)),
   trace
-}
-const scalarModules = new WeakMap()
-function loadScalarModule(ir) {
-  if (!ir.wasm) return null
-  if (!scalarModules.has(ir)) {
-    try {
-      const bytes = Uint8Array.from(atob(ir.wasm.base64), (c) => c.charCodeAt(0))
-      const module = new WebAssembly.Module(bytes)
-      scalarModules.set(ir, new WebAssembly.Instance(module).exports)
-    } catch {
-      scalarModules.set(ir, null)
-    }
-  }
-  return scalarModules.get(ir)
 }
 // This interpreter only accepts the first-order data emitted by the local
 // verifier. Operands are already normalized primitives. Keep JS arithmetic
@@ -3183,12 +2692,19 @@ function jsResult(ir, f, value) {
     throw TypeError('Invalid JavaScript result from ' + f.js.exportName + ': ' + error.message)
   }
 }
-function engine(ir, extensions, useWasm, readHost) {
+function engine(ir, extensions, useWasm, readHost, observer) {
   const kernels = useWasm ? loadScalarModule(ir) : null
   const pure = { ...lib, ...extensions }
   const fns = new Map(ir.functions.map((f) => [f.name, f]))
   let fuel = 0,
-    permittedReads = []
+    permittedReads = [],
+    pass
+  const budget = {
+    remaining: () => fuel,
+    spend: (n) => {
+      fuel -= n
+    }
+  }
   function apply(f, args) {
     if (f.js) {
       const name = f.js.exportName
@@ -3211,12 +2727,13 @@ function engine(ir, extensions, useWasm, readHost) {
   // Mapped modules give each source offset its own generated call site.
   // Keep the ordinary evaluator direct and preserve the deepest failing node.
   const sites = ir.frameSites
-  const evaluate = sites
+  const direct = sites
     ? (e, env, onRead) => {
         const site = sites[e.at]
         return site ? site.invoke(diagnose, e, env, onRead) : compute(e, env, onRead)
       }
     : compute
+  const evaluate = observer ? observer.wrap(direct) : direct
   function diagnose(e, env, onRead) {
     try {
       return compute(e, env, onRead)
@@ -3245,6 +2762,27 @@ function engine(ir, extensions, useWasm, readHost) {
       case 'lambda': {
         // Capture immutable roots once, tracking exact field reads even
         // when this closure escapes or the input collection is empty.
+        // Pure record projections are common in filter, map and sortBy. Avoid
+        // building a closure environment for each item while charging the same
+        // expression budget. Keep source sites when mapping or tracing.
+        const negate = e.body.k === 'unary' && e.body.op === '!'
+        const ref = negate ? e.body.a : e.body
+        if (
+          !sites &&
+          !observer &&
+          !e.captures.length &&
+          e.params.length === 1 &&
+          ref.k === 'ref' &&
+          ref.path.length === 2 &&
+          ref.path[0] === e.params[0].name
+        ) {
+          const key = ref.path[1]
+          return (item) => {
+            fuel -= negate ? 2 : 1
+            if (fuel < 0) throw Error('Work limit reached during this update')
+            return negate ? !item[key] : item[key]
+          }
+        }
         const captured = {}
         for (const path of e.captures) {
           captured[path[0]] = env[path[0]]
@@ -3327,6 +2865,20 @@ function engine(ir, extensions, useWasm, readHost) {
         if (e.target === 'variant') return freeze({ tag: e.name, values: freeze(args) })
         if (e.target === 'builtin') {
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
+          // Collection operations in a callback can execute thousands of
+          // times per field. Only track the outer pipeline, after its input
+          // arguments (including any chained operations) have run.
+          if (pass && ['filter', 'sortBy', 'map', 'reduce'].includes(e.name)) {
+            const current = pass
+            pass = undefined
+            try {
+              if (e.name === 'filter' || e.name === 'sortBy')
+                return current.project(current, e, env, args, pure[e.name], budget)
+              return pure[e.name](...args)
+            } finally {
+              pass = current
+            }
+          }
           return pure[e.name](...args)
         }
         if (e.target === 'fn') return apply(fns.get(e.name), args)
@@ -3334,7 +2886,9 @@ function engine(ir, extensions, useWasm, readHost) {
       }
     }
   }
-  function run(e, env, onRead, reads = []) {
+  function run(e, env, onRead, reads = [], collections) {
+    const prior = pass
+    pass = collections
     const previous = permittedReads
     permittedReads = reads
     try {
@@ -3344,6 +2898,7 @@ function engine(ir, extensions, useWasm, readHost) {
       throw new FrameError('R0001', err.message, e.at)
     } finally {
       permittedReads = previous
+      pass = prior
     }
   }
   return {
@@ -3355,50 +2910,6 @@ function engine(ir, extensions, useWasm, readHost) {
   }
 }
 
-function normalize(program, t, v, prior) {
-  // Prior values of this same field have already passed this validation.
-  if (prior !== undefined && v === prior) return prior
-  if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
-  if (t === 'Bool' && typeof v === 'boolean') return v
-  if ((t === 'Action' || t.startsWith('Action<')) && typeof v === 'function') return v
-  if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
-  if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
-  if (t === 'Paths' && v?.kind === 'Paths' && Array.isArray(v.lines)) return v
-  const base = t.split('<')[0],
-    arg = t.slice(base.length + 1, -1)
-  if (base === 'Binding' && typeof v?.write === 'function')
-    return freeze({ value: normalize(program, arg, v.value), write: v.write, current: v.current })
-  if (base === 'List' && Array.isArray(v) && v.length <= 2048)
-    return listValue(Array.from(v, (x, i) => normalize(program, arg, x, prior?.[i])))
-  const sum = program.unions?.find((u) => u.name === base)
-  if (sum && v && Array.isArray(v.values)) {
-    const variant = sum.variants.find((a) => a.name === v.tag)
-    if (variant && variant.types.length === v.values.length) {
-      const values = variant.types.map((type, i) => {
-        const actual = sum.param
-          ? type.replace(/[a-zA-Z_]\w*/g, (k) => (k === sum.param ? arg : k))
-          : type
-        return normalize(program, actual, v.values[i])
-      })
-      return freeze({ tag: v.tag, values: freeze(values) })
-    }
-  }
-  const def = program.records.find((d) => d.name === t)
-  if (
-    def &&
-    v &&
-    typeof v === 'object' &&
-    !Array.isArray(v) &&
-    Object.keys(v).length === def.params.length &&
-    def.params.every((f) => Object.hasOwn(v, f.name))
-  )
-    return freeze(
-      Object.fromEntries(
-        def.params.map((f) => [f.name, normalize(program, f.type, v[f.name], prior?.[f.name])])
-      )
-    )
-  throw TypeError('Expected a ' + t + ' value')
-}
 const initialStatus = freeze({ pending: false, error: null })
 
 // Only the checked variant and pure helpers enter this detached evaluation.
@@ -3413,6 +2924,66 @@ function recoverResource(ir, decl, reason) {
 }
 
 // One instance per mounted component. Snapshots remain stable until the next commit.
+// A keyed loop can keep a row while both the original immutable record and
+// every other input the row reads are unchanged. Follow external dependencies
+// conservatively, including arguments captured by events, styles and branches.
+// Nested loops and external functions keep the full evaluation path.
+function staticInputs(nodes, ir, local) {
+  const inputs = new Set()
+  let allowed = true
+  function inspect(node) {
+    if (!node || typeof node !== 'object' || !allowed) return
+    if (
+      node.k === 'for' ||
+      node.k === 'slot' ||
+      node.k === 'invoke' ||
+      node.k === 'function' ||
+      (node.k === 'call' && node.target === 'fn' && ir.functions.some((f) => f.js))
+    ) {
+      allowed = false
+      return
+    }
+    if (node.k === 'ref' && node.path[0] !== local) inputs.add(node.path[0])
+    for (const value of Object.values(node)) inspect(value)
+  }
+  inspect(nodes)
+  return allowed ? [...inputs] : null
+}
+function rowPlan(loop, ir) {
+  if (loop.key.k !== 'ref' || loop.key.path[0] !== loop.item || loop.key.path.length > 2) return null
+  const inputs = staticInputs(loop.children, ir, loop.item)
+  return inputs && { key: loop.key.path[1], inputs }
+}
+
+// Fixed siblings of dynamic content can update independently. A static site
+// has a single identity per component. Never share one across loop iterations.
+// The plan only contains source references. Every mount owns its own values.
+function regionPlan(c, ir) {
+  const regions = new Map()
+  function visit(nodes) {
+    for (const node of nodes) {
+      if (node.k === 'widget') {
+        const deps = staticInputs(node, ir)
+        if (deps) regions.set(node, deps)
+        // Look through containers with lists, cases or other dynamic content.
+        if (node.children && (!deps || deps.length)) visit(node.children)
+      } else if (node.k === 'if') {
+        visit(node.yes)
+        visit(node.no)
+      } else if (node.k === 'match') {
+        for (const arm of node.arms) visit(arm.body)
+      }
+    }
+  }
+  visit(c.views)
+  return regions
+}
+
+const stableViews = new WeakSet()
+function isReusableView(node) {
+  return stableViews.has(node)
+}
+
 function mount(ir, options = {}) {
   if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(ir.version))
     throw Error('Unsupported Frame IR version')
@@ -3436,7 +3007,13 @@ function mount(ir, options = {}) {
         providers[key] = configured ?? (key === 'time' ? Date.now : Math.random)
       }
     }
-  let { run, reset, exports: wasm } = engine(ir, options.builtins, options.wasm !== false, readHost)
+  if (options.onProfile && !options.profile) options = { ...options, profile: true }
+  const observer = options.profile ? createUpdateTrace(options, 'general', c.name) : null
+  let {
+    run,
+    reset,
+    exports: wasm
+  } = engine(ir, options.builtins, options.wasm !== false, readHost, observer)
   let props,
     state = freeze({}),
     status = freeze({}),
@@ -3557,7 +3134,7 @@ function mount(ir, options = {}) {
   const mutations = ir.sources?.some((s) => s.mutation)
     ? createMutationManager(options, {
         snapshot: () => snapshot,
-        check: (t, v) => normalize(ir, t, v),
+        check: (t, v, prior) => normalize(ir, t, v, prior),
         invalidate: (name) => manager.invalidate(name),
         publish(changes, next, event, install) {
           const stateAfter = Object.keys(changes).length ? freeze({ ...state, ...changes }) : state
@@ -3591,7 +3168,9 @@ function mount(ir, options = {}) {
     }
     return component ? eventRef(e.path[0], e.type) : e.path[0]
   }
-  let rendered, repaintNodes, repaintProgram
+  let regions = options.builtins ? null : regionPlan(c, ir)
+  let rendered, repaintNodes, repaintProgram, rowCache, pendingRows
+  let priorRegions, pendingRegions
   function render(nodes, env, prefix = '') {
     const list = []
     // In live mode an unrelated label inserted above a child should not
@@ -3604,7 +3183,18 @@ function mount(ir, options = {}) {
       const id = prefix + (options.hot ? kind + '#' + ordinal : i)
       if (++rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
       if (v.k === 'for') {
-        if (v.binding) {
+        const direct =
+          v.binding &&
+          v.list.k === 'ref' &&
+          v.key.k === 'ref' &&
+          v.key.path.length === 2 &&
+          v.key.path[0] === v.item &&
+          v.key.path[1] === v.binding.field &&
+          v.list.path.length === v.binding.source.length &&
+          v.list.path.every((k, i) => k === v.binding.source[i])
+        // For a direct writable list the loop's own key check covers the source.
+        // A filtered or sorted projection must still check hidden records.
+        if (v.binding && !direct) {
           const all = new Set()
           for (const x of read(env, v.binding.source)) {
             const id = x[v.binding.field]
@@ -3617,19 +3207,62 @@ function mount(ir, options = {}) {
             all.add(id)
           }
         }
-        const keys = new Set()
-        for (const item of run(v.list, env)) {
-          const block = { ...env, [v.item]: item }
-          const key = JSON.stringify(run(v.key, block))
-          if (keys.has(key))
+        const previous = rowCache?.get(id)
+        const plan = repaintNodes || options.builtins ? null : (previous?.plan ?? rowPlan(v, ir))
+        const inputs = plan?.inputs.map((name) => env[name])
+        const reusable = previous && plan && inputs.every((x, i) => Object.is(x, previous.inputs[i]))
+        const items = run(v.list, env)
+        if (reusable && previous.items === items) {
+          rendered += previous.size
+          if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
+          pendingRows ??= new Map()
+          pendingRows.set(id, previous)
+          list.push(...previous.flat)
+          return
+        }
+        const rows = new Map()
+        const first = list.length
+        const before = rendered
+        for (const item of items) {
+          let block
+          if (!plan) block = { ...env, [v.item]: item }
+          const value = plan ? (plan.key ? item[plan.key] : item) : run(v.key, block)
+          if (rows.has(value))
             throw new FrameError(
               'R0602',
-              'Duplicate list key ' + key,
+              'Duplicate list key ' + JSON.stringify(value) + (direct ? ' in writable source' : ''),
               v.key.at,
               'Choose a unique, stable key for each item.'
             )
-          keys.add(key)
-          list.push(...render(v.children, block, id + 'f' + key.length + ':' + key + '/'))
+          const prior = reusable && previous.rows.get(value)
+          if (prior && Object.is(prior.item, item)) {
+            rendered += prior.size
+            if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
+            rows.set(value, prior)
+            list.push(...prior.nodes)
+            continue
+          }
+          const key = JSON.stringify(value)
+          const start = rendered
+          const nodes = render(
+            v.children,
+            block ?? { ...env, [v.item]: item },
+            id + 'f' + key.length + ':' + key + '/'
+          )
+          if (plan) for (const node of nodes) stableViews.add(node)
+          rows.set(value, plan ? { item, nodes, size: rendered - start } : true)
+          list.push(...nodes)
+        }
+        if (plan) {
+          pendingRows ??= new Map()
+          pendingRows.set(id, {
+            plan,
+            inputs,
+            items,
+            rows,
+            flat: list.slice(first),
+            size: rendered - before
+          })
         }
         return
       }
@@ -3660,6 +3293,19 @@ function mount(ir, options = {}) {
           })
         return
       }
+      const deps = !repaintNodes && regions?.get(v)
+      const cached = deps && priorRegions?.get(v)
+      if (
+        cached &&
+        cached.node.id === id &&
+        deps.every((name, i) => Object.is(cached.inputs[i], env[name]))
+      ) {
+        rendered += cached.descendants
+        if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
+        list.push(cached.node)
+        return
+      }
+      const start = rendered
       const previousNode = repaintNodes?.get(id)
       const args = Object.fromEntries(
         v.args.map(({ name, value }) => {
@@ -3720,9 +3366,23 @@ function mount(ir, options = {}) {
         ...(v.react ? { react: true, hostName: v.hostName } : {}),
         children: v.children ? render(v.children, env, id + '.') : []
       })
+      if (deps) {
+        const node = list.at(-1)
+        stableViews.add(node)
+        pendingRegions.set(v, {
+          node,
+          inputs: deps.map((name) => env[name]),
+          descendants: rendered - start
+        })
+      }
     })
     return list
   }
+  function projections() {
+    if (options.builtins || (options.incremental === false && !options.profile)) return null
+    return collectionPass(ir, read, equal, options.incremental !== false)
+  }
+  let project = projections()
   function commit(newState = state, newStatus = status, newProps = props, event, change, install) {
     if (disposed) return
     reset()
@@ -3732,13 +3392,21 @@ function mount(ir, options = {}) {
       nextCache = new Map(),
       planned = new Map(),
       resources = {}
+    observer?.begin()
+    const recomputed = options.profile ? [] : null
+    const collections = options.profile ? [] : null
     for (const d of c.fields) {
       if (d.k === 'state') continue
       let item = cache.get(d.name)
       if (!item || item.deps.some((dep) => !equal(dep.value, read(env, dep.path)))) {
         const deps = []
-        const value = run(d.value, env, (path, value) => deps.push({ path, value }))
-        item = { value, deps, runs: (item?.runs || 0) + 1 }
+        recomputed?.push(d.name)
+        const pass =
+          project && d.k === 'let'
+            ? { project, field: d.name, prior: item?.collections, stats: collections }
+            : null
+        const value = run(d.value, env, (path, value) => deps.push({ path, value }), undefined, pass)
+        item = { value, deps, runs: (item?.runs || 0) + 1, collections: pass?.next }
       }
       nextCache.set(d.name, item)
       let value = item.value
@@ -3755,7 +3423,17 @@ function mount(ir, options = {}) {
       metrics[d.name] = { runs: item.runs, reads: [...new Set(item.deps.map((x) => x.path.join('.')))] }
     }
     rendered = 0
-    const view = render(c.views, env)
+    // A failed update must leave the previous rows and their bindings intact.
+    let view, rows, sections
+    try {
+      // One value per static site bounds retention even after long sessions.
+      pendingRegions = regions?.size ? new Map(priorRegions) : null
+      view = render(c.views, env)
+      rows = pendingRows
+      sections = pendingRegions
+    } finally {
+      pendingRows = pendingRegions = undefined
+    }
     const before = snapshot
     if (mutations && state !== newState && !event?.mutation)
       mutations.supersede(Object.keys(newState).filter((k) => !equal(state[k], newState[k])))
@@ -3764,6 +3442,8 @@ function mount(ir, options = {}) {
     status = newStatus
     props = newProps
     cache = nextCache
+    rowCache = rows
+    priorRegions = sections
     snapshot = freeze({
       name: c.name,
       design: ir.design,
@@ -3775,23 +3455,30 @@ function mount(ir, options = {}) {
       derived: freeze(derived),
       resources: freeze(resources),
       metrics,
+      ...(recomputed && {
+        recomputed: freeze(recomputed),
+        collections: freeze(collections),
+        expressions: observer.end()
+      }),
       status,
       view,
       revision: (snapshot?.revision ?? -1) + 1
     })
+    const committed = snapshot
     manager.install(planned)
     // Only record successful transactions. Mounting, derived work and prop
     // forwarding are consequences of an event and don't create more steps.
     if (event) options.onStateChange?.(event, before, snapshot, options.instancePath)
     if (before && before.status !== status) options.onStatusChange?.()
     listeners.forEach((fn) => fn())
+    if (before && options.onProfile) observer.send(committed)
   }
   // Stage the new appearance before notifying any observers. A rejected
   // expression cannot replace the current program or start an operation.
   let updateCaptions = false
   function prepareStyles(next, captions = false) {
     const nextComponent = next.components.find((x) => x.name === c.name)
-    const nextEngine = engine(next, options.builtins, options.wasm !== false, readHost)
+    const nextEngine = engine(next, options.builtins, options.wasm !== false, readHost, observer)
     const env = { ...values(props), ...state, ...status, ...snapshot.derived }
     const derived = { ...snapshot.derived },
       updated = new Map(cache)
@@ -3834,9 +3521,25 @@ function mount(ir, options = {}) {
       fields = c.fields.filter((x) => x.k === 'state')
       run = nextEngine.run
       reset = nextEngine.reset
+      project = projections()
+      // Staged style/caption edits replace the typed nodes that keyed
+      // collection plans. Retain only derived values and dependencies.
+      for (const [name, item] of updated)
+        if (item.collections) updated.set(name, { ...item, collections: undefined })
       cache = updated
+      rowCache = priorRegions = undefined
+      regions = options.builtins ? null : regionPlan(c, ir)
       snapshot = freeze({
         ...snapshot,
+        ...(options.profile && {
+          recomputed: freeze(
+            nextComponent.fields
+              .filter((f) => f.k === 'let' && f.type.includes('Style<'))
+              .map((f) => f.name)
+          ),
+          expressions: freeze([]),
+          collections: freeze([])
+        }),
         design: next.design,
         derived: freeze(derived),
         view,
@@ -3862,18 +3565,34 @@ function mount(ir, options = {}) {
         throw Error('Invalid field')
     if (bound.has(root)) return props[root].write(v, gesture, path.slice(1))
     if (!Object.hasOwn(types, root)) throw Error('Not a writable field')
-    const next = setPath(state, path, v)
-    const value = normalize(ir, types[root], next[root], state[root])
-    if (!equal(state[root], value))
-      commit(setPath(state, [root], value), status, props, {
-        kind: 'bind',
-        name: pathName(path),
-        detail: path.some((k) => k?.[rowKey])
-          ? { before: read(state, path), after: read(value, path.slice(1)) }
-          : undefined,
-        at: fields.find((f) => f.name === root).at,
-        gesture
-      })
+    let value
+    const addr = path[1]
+    if (addr?.[rowKey] && path.length > 2 && types[root].startsWith('List<')) {
+      // A keyed write replaces exactly one immutable record. Validate that
+      // record before copying the array. A stale event must resolve by key.
+      const items = state[root]
+      const i = items.findIndex((item) => item[addr.field] === addr.key)
+      if (i < 0) throw Error('This item is no longer in the list')
+      const changed = setPath(items[i], path.slice(2), v)
+      const item = normalize(ir, types[root].slice(5, -1), changed, items[i])
+      if (equal(items[i], item)) return
+      const next = items.slice()
+      next[i] = item
+      value = freeze(next)
+    } else {
+      const next = setPath(state, path, v)
+      value = normalize(ir, types[root], next[root], state[root])
+      if (equal(state[root], value)) return
+    }
+    commit(setPath(state, [root], value), status, props, {
+      kind: 'bind',
+      name: pathName(path),
+      detail: path.some((k) => k?.[rowKey])
+        ? { before: read(state, path), after: read(value, path.slice(1)) }
+        : undefined,
+      at: fields.find((f) => f.name === root).at,
+      gesture
+    })
   }
   function readHost(op, evaluate) {
     if (op.name === 'clock.now') {
@@ -3899,41 +3618,9 @@ function mount(ir, options = {}) {
     return run(s.value, { ...start, ...locals }, undefined, reads)
   }
   function sendMutation(a, step, start, locals) {
-    const decl = ir.sources.find((s) => s.mutation && s.name === step.value.name)
-    const proposed = a.steps.find((s) => s.k === 'optimistic')
-    const accepted = a.steps.find((s) => s.k === 'edit')
     reset()
     for (const s of a.steps) if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
-    const capture = { ...start, ...locals }
-    const input = Object.fromEntries(step.value.args.map((p) => [p.name, run(p.value, capture)]))
-    function patch(block, env) {
-      const result = {}
-      for (const x of block?.changes ?? []) {
-        const field = x.target.path[0]
-        result[field] = normalize(ir, types[field], run(x.value, { ...env, ...result }))
-      }
-      return result
-    }
-    const optimistic = proposed ? patch(proposed, capture) : undefined
-    return mutations.dispatch({
-      action: a.name,
-      at: step.at,
-      decl,
-      input,
-      optimistic,
-      confirmed: accepted?.changes.map((x) => x.target.path[0]) ?? [],
-      reject(reason) {
-        reset()
-        const { arm, block } = selectArm(step.recover, reason, capture)
-        return run(arm.body, block)
-      },
-      resolve(reply) {
-        reset()
-        const env = { ...capture, ...optimistic }
-        if (step.name) env[step.name] = reply
-        return patch(accepted, env)
-      }
-    })
+    return dispatchMutation(ir, a, step, { ...start, ...locals }, types, mutations, reset, run)
   }
   // One owner per action per instance. Abort is advisory for a host. The
   // race also releases dispatch when a host ignores its signal forever.
@@ -4183,6 +3870,8 @@ function mount(ir, options = {}) {
     },
     dispose() {
       disposed = true
+      cache.clear()
+      rowCache = priorRegions = undefined
       mutations?.dispose()
       manager.dispose()
       listeners.clear()
@@ -4247,37 +3936,12 @@ function createPaletteTabs(React) {
   }
 }
 
-
-
-
-
-
-
-
-// React and storage are provided by the application. No global DOM or disk access on import.
-function createReactHost(React, ir, defaults = {}) {
-  const { createElement: h, useState, useEffect, useLayoutEffect, useSyncExternalStore, useRef } = React
-  const PaletteTabs = createPaletteTabs(React)
-  const layout = typeof window === 'undefined' ? useEffect : useLayoutEffect
-  const inks = ['#67e8cb', '#6aabff', '#ae9aff', '#ff8878', '#ffc662']
-  const names = ['Mint', 'Sky', 'Iris', 'Coral', 'Amber']
-  function Drawing({ paths, ink, paper, onPaint, attrs }) {
-    const canvas = useRef(null)
-    layout(() => {
-      paint(canvas.current, paths, ink, paper)
-      onPaint?.()
-    }, [paths, ink, paper, onPaint])
-    return h('canvas', {
-      ...attrs,
-      ref: canvas,
-      width: 1440,
-      height: 630,
-
-      role: 'img',
-      'aria-label': paths.count + ' trails in ' + ink
-    })
-  }
-  function TextInput({ p, bind, submit, attrs }) {
+// Both React paths use the same controlled input, composition guard and
+// deferred draft semantics. The adapter supplies a checked Frame binding.
+function createTextInput(React) {
+  const { createElement: h, useState, useRef } = React
+  const layout = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect
+  return function TextInput({ p, bind, submit, attrs }) {
     const [draft, setDraft] = useState(null)
     const session = useRef(null)
     const field = useRef(null)
@@ -4339,6 +4003,40 @@ function createReactHost(React, ir, defaults = {}) {
       }
     })
   }
+}
+
+
+
+
+
+
+
+
+
+// React and storage are provided by the application. No global DOM or disk access on import.
+function createReactHost(React, ir, defaults = {}) {
+  const { createElement: h, useState, useEffect, useLayoutEffect, useSyncExternalStore, useRef } = React
+  const PaletteTabs = createPaletteTabs(React)
+  const layout = typeof window === 'undefined' ? useEffect : useLayoutEffect
+  const inks = ['#67e8cb', '#6aabff', '#ae9aff', '#ff8878', '#ffc662']
+  const names = ['Mint', 'Sky', 'Iris', 'Coral', 'Amber']
+  function Drawing({ paths, ink, paper, onPaint, attrs }) {
+    const canvas = useRef(null)
+    layout(() => {
+      paint(canvas.current, paths, ink, paper)
+      onPaint?.()
+    }, [paths, ink, paper, onPaint])
+    return h('canvas', {
+      ...attrs,
+      ref: canvas,
+      width: 1440,
+      height: 630,
+
+      role: 'img',
+      'aria-label': paths.count + ' trails in ' + ink
+    })
+  }
+  const TextInput = createTextInput(React)
   function Owner({ name, inputs, config, host, path = ir.entry }) {
     const [instance] = useState(
       () =>
@@ -4382,6 +4080,8 @@ function createReactHost(React, ir, defaults = {}) {
   }
   function Render({ instance, config = defaults, path = ir.entry, host = {} }) {
     const gesture = useRef()
+    const memo = useRef(null)
+    const elements = (memo.current ??= new WeakMap())
     const s = useSyncExternalStore(instance.subscribe, instance.getSnapshot, instance.getSnapshot)
     function report(e) {
       if (config.onError) config.onError(e)
@@ -4399,6 +4099,8 @@ function createReactHost(React, ir, defaults = {}) {
       }
     }, [root, config])
     const design = s.design
+    // Cached event handlers must not keep earlier full snapshots alive.
+    const sheet = design
     const theme =
       design && Object.hasOwn(design.themes, host.frameTheme) ? host.frameTheme : design?.primary
     const mode = ['light', 'dark', 'auto'].includes(host.frameMode) ? host.frameMode : undefined
@@ -4411,7 +4113,29 @@ function createReactHost(React, ir, defaults = {}) {
         slot.nodes ? slot.nodes.map((v) => draw(v, slot.owner, base, slot.design)) : slot.value
       )
     }
-    function draw(v, owner, base, design = s.design, inline = false) {
+    function draw(v, owner, base, design = sheet, inline = false) {
+      // Reusing the element lets React skip reconciliation of an unchanged
+      // region. Keep context, host overrides, inspectors and replay independent.
+      if (!isReusableView(v) || config.inspect || host.partProps || owner !== instance || v.recorded)
+        return element(v, owner, base, design, inline)
+      const prev = elements.get(v)
+      if (
+        prev &&
+        prev.owner === owner &&
+        prev.base === base &&
+        prev.design === design &&
+        prev.inline === inline &&
+        prev.theme === theme &&
+        prev.mode === mode &&
+        prev.registry === registry &&
+        prev.config === config
+      )
+        return prev.node
+      const node = element(v, owner, base, design, inline)
+      elements.set(v, { node, owner, base, design, inline, theme, mode, registry, config })
+      return node
+    }
+    function element(v, owner, base, design, inline) {
       const p = v.args,
         key = viewKey(v)
       // An inert recorded child has already run. Draw its captured tree
@@ -4611,7 +4335,7 @@ function createReactHost(React, ir, defaults = {}) {
         style: host.style
       },
       root && config.stylesheet !== false
-        ? h('style', { 'data-frame-css': s.name }, frameLayout + (design?.css ?? ''))
+        ? h('style', { 'data-frame-css': s.name }, emitCSS({ components: (config.program?.current ?? ir).components, design }))
         : null,
       s.view.map((v) => draw(v, instance, path))
     )
@@ -4730,7 +4454,7 @@ function createLivePreview(React, ir, options = {}, prior) {
   try {
     const m = stage(ir.entry, options.props || {}, ir.entry)
     // Effects start only after every visible instance can be constructed.
-    for (const instance of active.values()) instance.activate()
+    if (!options.deferActivation) for (const instance of active.values()) instance.activate()
     const { Render } = createReactHost(React, ir, config)
     return { m, Render, active, dispose, restyle }
   } catch (err) {
@@ -4745,7 +4469,7 @@ const program = {"version":16,"entry":"Studio","models":[],"themes":[],"componen
 
 
 const cssText=emitCSS(program)
-function configure(options={}) {return createReactHost(React,program,{sources:{'api.search':searchPresets},...options}).App}
+function configure(options={}) {return createReactHost(React,program,options).App}
 
 
 return configure

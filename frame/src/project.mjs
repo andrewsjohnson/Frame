@@ -541,6 +541,10 @@ export function projectLocation(ir, offset) {
 }
 
 function diagnose(e, ir, byId) {
+  for (const extra of e.additional ?? []) mapDiagnostic(extra, ir, byId)
+  throw mapDiagnostic(e, ir, byId)
+}
+function mapDiagnostic(e, ir, byId) {
   if (!(e instanceof FrameError)) throw e
   if (!e.file) Object.assign(e, projectLocation(ir, e.at))
   function display(id) {
@@ -551,7 +555,7 @@ function diagnose(e, ir, byId) {
   }
   e.message = e.message.replace(/\b__Fm_\w+/g, display)
   e.hint = e.hint.replace(/\b__Fm_\w+/g, display)
-  throw e
+  return e
 }
 
 // Constructor lookup is nominal while checking. Runtime tags are part of

@@ -1,0 +1,453 @@
+{
+  "frame": "1.3.0",
+  "chromium": "143.0.7499.0",
+  "node": "v24.24.0",
+  "documentSha256": "ddef053bbc4c48460de4014ba9682e22a2bf2cc86d192cb4071ad390a82f32e9",
+  "cycles": 7,
+  "profiles": [
+    {
+      "width": 1280,
+      "height": 800,
+      "rate": 1,
+      "cycles": [
+        {
+          "filter": {
+            "layoutMs": 22.90000000037253,
+            "framesMs": 24.799999999813735,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9408836,
+          "restore": {
+            "layoutMs": 17.399999999441206,
+            "framesMs": 39.19999999925494,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9472896
+        },
+        {
+          "filter": {
+            "layoutMs": 14.099999999627471,
+            "framesMs": 17.799999999813735,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9590732,
+          "restore": {
+            "layoutMs": 11,
+            "framesMs": 30.40000000037253,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9593492
+        },
+        {
+          "filter": {
+            "layoutMs": 19.59999999962747,
+            "framesMs": 24,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9633368,
+          "restore": {
+            "layoutMs": 15.699999999254942,
+            "framesMs": 36.39999999944121,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9753424
+        },
+        {
+          "filter": {
+            "layoutMs": 17.200000000186265,
+            "framesMs": 19.5,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9819240,
+          "restore": {
+            "layoutMs": 16.100000000558794,
+            "framesMs": 36.700000000186265,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9808616
+        },
+        {
+          "filter": {
+            "layoutMs": 19.09999999962747,
+            "framesMs": 21.5,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9849676,
+          "restore": {
+            "layoutMs": 14,
+            "framesMs": 35.30000000074506,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9841472
+        },
+        {
+          "filter": {
+            "layoutMs": 17.200000000186265,
+            "framesMs": 19.299999999813735,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9855172,
+          "restore": {
+            "layoutMs": 15.100000000558794,
+            "framesMs": 160.6000000005588,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9847244
+        },
+        {
+          "filter": {
+            "layoutMs": 21,
+            "framesMs": 22.5,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9886452,
+          "restore": {
+            "layoutMs": 15.799999999813735,
+            "framesMs": 43.59999999962747,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9882580
+        }
+      ],
+      "initialHeap": 9370004
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "rate": 1,
+      "cycles": [
+        {
+          "filter": {
+            "layoutMs": 25.799999999813735,
+            "framesMs": 28.700000000186265,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9410912,
+          "restore": {
+            "layoutMs": 24.5,
+            "framesMs": 47.40000000037253,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9474816
+        },
+        {
+          "filter": {
+            "layoutMs": 20.399999999441206,
+            "framesMs": 22.09999999962747,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9591884,
+          "restore": {
+            "layoutMs": 21.800000000745058,
+            "framesMs": 36.90000000037253,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9594644
+        },
+        {
+          "filter": {
+            "layoutMs": 33,
+            "framesMs": 34.799999999813735,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9632612,
+          "restore": {
+            "layoutMs": 19.399999999441206,
+            "framesMs": 36.39999999944121,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9753112
+        },
+        {
+          "filter": {
+            "layoutMs": 59.19999999925494,
+            "framesMs": 61.5,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9818944,
+          "restore": {
+            "layoutMs": 20.59999999962747,
+            "framesMs": 39.5,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9821976
+        },
+        {
+          "filter": {
+            "layoutMs": 26.09999999962747,
+            "framesMs": 27.699999999254942,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9862764,
+          "restore": {
+            "layoutMs": 15.799999999813735,
+            "framesMs": 34.89999999944121,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9854492
+        },
+        {
+          "filter": {
+            "layoutMs": 19.200000000186265,
+            "framesMs": 23.700000000186265,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9867996,
+          "restore": {
+            "layoutMs": 17,
+            "framesMs": 35.5,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9860012
+        },
+        {
+          "filter": {
+            "layoutMs": 22.700000000186265,
+            "framesMs": 24.59999999962747,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9899224,
+          "restore": {
+            "layoutMs": 22.600000000558794,
+            "framesMs": 41.299999999813735,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9894248
+        }
+      ],
+      "initialHeap": 9369412
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "rate": 4,
+      "cycles": [
+        {
+          "filter": {
+            "layoutMs": 102.29999999981374,
+            "framesMs": 114.59999999962747,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9411272,
+          "restore": {
+            "layoutMs": 121.40000000037253,
+            "framesMs": 219.80000000074506,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9480828
+        },
+        {
+          "filter": {
+            "layoutMs": 106.8999999994412,
+            "framesMs": 108.8999999994412,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9598408,
+          "restore": {
+            "layoutMs": 79.3999999994412,
+            "framesMs": 114.79999999981374,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9601156
+        },
+        {
+          "filter": {
+            "layoutMs": 83.90000000037253,
+            "framesMs": 93,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9633324,
+          "restore": {
+            "layoutMs": 114.19999999925494,
+            "framesMs": 190.59999999962747,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9753360
+        },
+        {
+          "filter": {
+            "layoutMs": 274.5,
+            "framesMs": 290.79999999981374,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9819628,
+          "restore": {
+            "layoutMs": 84.5,
+            "framesMs": 184.1000000005588,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9822820
+        },
+        {
+          "filter": {
+            "layoutMs": 227.5,
+            "framesMs": 269.5,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9843760,
+          "restore": {
+            "layoutMs": 194.5,
+            "framesMs": 282.70000000018626,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9835628
+        },
+        {
+          "filter": {
+            "layoutMs": 71.70000000018626,
+            "framesMs": 96.90000000037253,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9888340,
+          "restore": {
+            "layoutMs": 118.70000000018626,
+            "framesMs": 189.6000000005588,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9880704
+        },
+        {
+          "filter": {
+            "layoutMs": 73.79999999981374,
+            "framesMs": 79.3999999994412,
+            "visible": 11,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "filteredHeap": 9881620,
+          "restore": {
+            "layoutMs": 108.5,
+            "framesMs": 160.79999999981374,
+            "visible": 1000,
+            "retained": 1000,
+            "mounted": 1000,
+            "noOverflow": true
+          },
+          "restoredHeap": 9876292
+        }
+      ],
+      "initialHeap": 9373168
+    }
+  ]
+}

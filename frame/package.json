@@ -1,6 +1,6 @@
 {
   "name": "frame-language",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "type": "module",
   "private": true,
   "engines": {
@@ -8,13 +8,38 @@
   },
   "description": "Frame typed UI language, live development server, React renderer, scalar WebAssembly and native terminal tools",
   "bin": {
-    "frame": "bin/frame.mjs"
+    "frame": "bin/frame.mjs",
+    "create-frame": "bin/create-frame.mjs"
   },
-  "exports": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./profile": {
+      "types": "./src/profile.d.mts",
+      "import": "./src/profile.mjs"
+    },
+    "./vite": {
+      "types": "./vite/index.d.mts",
+      "import": "./vite/index.mjs"
+    }
+  },
   "scripts": {
     "test": "node bin/frame.mjs test",
     "test:node": "node --test tests/*.test.mjs",
     "dev": "node bin/frame.mjs dev examples/Gallery.frame",
     "test:changed": "node bin/frame.mjs test --changed"
-  }
+  },
+  "files": [
+    "AGENTS.md",
+    "bin",
+    "src",
+    "tools",
+    "vite",
+    "vendor",
+    "seed/host.mjs",
+    "docs/*.md",
+    "docs/Content.frame",
+    "examples/*.frame",
+    "examples/interop",
+    "tests/Counter.test.frame"
+  ]
 }

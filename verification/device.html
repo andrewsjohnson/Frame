@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Frame · Device checks</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color: #1b2927;
+      background: #f7f6f1;
+      font:
+        16px/1.48 system-ui,
+        sans-serif;
+      --ink: #1b2927;
+      --rule: #c5c9bd;
+      --accent: #ad371b;
+      --green: #185b4b;
+    }
+    body {
+      margin: 0;
+    }
+    main {
+      max-width: 970px;
+      margin: auto;
+      padding: 2.2rem max(5vw, 1.15rem);
+    }
+    header,
+    footer,
+    .bar,
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+    header,
+    footer {
+      justify-content: space-between;
+    }
+    header {
+      border-bottom: 2px solid;
+      padding-bottom: 0.9rem;
+    }
+    .brand {
+      letter-spacing: -0.07em;
+      font-weight: 740;
+      font-size: 1.5rem;
+      line-height: 1;
+    }
+    .brand:before {
+      content: '';
+      width: 0.62em;
+      height: 0.62em;
+      display: inline-block;
+      margin-right: 0.32em;
+      box-shadow: inset 0 0 0 0.15em var(--accent);
+    }
+    small,
+    .num,
+    .count,
+    .meta {
+      font:
+        600 0.76rem/1.5 ui-monospace,
+        monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+    }
+    h1,
+    h2 {
+      font-family: Georgia, serif;
+      font-weight: 400;
+      letter-spacing: -0.036em;
+      line-height: 1.05;
+      text-wrap: balance;
+    }
+    h1 {
+      font-size: clamp(2.7rem, 7vw, 5rem);
+      margin: 2rem 0 0.7rem;
+    }
+    h2 {
+      font-size: 1.9rem;
+      margin: 0;
+    }
+    p {
+      margin: 0 0 1rem;
+      max-width: 61ch;
+    }
+    button,
+    select {
+      border: 1px solid var(--ink);
+      border-radius: 3px;
+      background: transparent;
+      color: var(--ink);
+      font: inherit;
+      font-size: 0.93rem;
+      padding: 0.62em 0.95em;
+      min-height: 44px;
+      cursor: pointer;
+    }
+    .primary,
+    button:hover {
+      color: white;
+      background: var(--ink);
+    }
+    .primary:hover {
+      background: var(--green);
+    }
+    button:disabled {
+      cursor: default;
+      opacity: 0.5;
+    }
+    :focus-visible {
+      outline: 3px solid #1663be;
+      outline-offset: 3px;
+    }
+    .count {
+      color: var(--green);
+    }
+    progress {
+      width: 100%;
+      display: block;
+      height: 6px;
+      accent-color: var(--green);
+      margin: 0.5rem 0 1.2rem;
+    }
+    article {
+      display: grid;
+      grid-template-columns: 2rem 1fr;
+      gap: 0.8rem;
+      padding: 1.4rem 0 1.6rem;
+      border-top: 1px solid var(--rule);
+      break-inside: avoid;
+    }
+    article p {
+      margin: 0.7rem 0 1rem;
+    }
+    .num {
+      color: var(--accent);
+      padding-top: 0.35rem;
+    }
+    .meta {
+      color: var(--green);
+      display: block;
+      margin: 0 0 0.4rem;
+    }
+    .details {
+      font-size: 0.88rem;
+      color: #4c5652;
+      margin-top: 0.8rem;
+      max-width: 62ch;
+    }
+    footer {
+      border-top: 2px solid;
+      padding-top: 1rem;
+    }
+    footer p {
+      font-size: 0.88rem;
+      max-width: 55ch;
+      margin: 0;
+    }
+    #stage {
+      background: white;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+    }
+    .bar {
+      background: #f7f6f1;
+      padding: 0.4rem 0.7rem;
+      border-bottom: 1px solid var(--rule);
+    }
+    .bar button {
+      padding: 0.3rem 0.7rem;
+    }
+    .bar strong {
+      font-size: 0.96rem;
+    }
+    #help {
+      padding: 0.65rem 0.9rem;
+      background: #fff4dc;
+      overflow: auto;
+      max-height: 35vh;
+      margin: 0;
+      max-width: none;
+    }
+    iframe {
+      border: 0;
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+    }
+    #live {
+      font-size: 0.86rem;
+      margin-left: auto;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 520px) {
+      main {
+        padding-top: 1.4rem;
+      }
+      article {
+        grid-template-columns: 1fr;
+        gap: 0.4rem;
+      }
+      article .num {
+        padding: 0;
+      }
+      .bar strong {
+        display: none;
+      }
+      .bar {
+        gap: 0.3rem;
+      }
+      .bar button {
+        font-size: 0.82rem;
+      }
+      #live {
+        margin-left: 0;
+      }
+      .actions {
+        gap: 0.5rem;
+      }
+      select,
+      button {
+        max-width: 100%;
+      }
+    }
+  </style>
+  <main id="home">
+    <header>
+      <span class="brand">Frame</span><small>FRAME_VERSION &nbsp; / &nbsp; Device checks</small>
+    </header>
+    <h1>Try it on your device.</h1>
+    <p>
+      Open in Safari with a fresh browser profile. Use the bundled examples, then return to mark what you
+      observed. Leave anything you couldn’t test pending.
+    </p>
+    <p class="details">
+      Use fictional titles. The demos use separate local storage. Results stay on this page until you
+      close or refresh it. The report contains your selections and event counts only.
+    </p>
+    <div id="count" class="count" role="status"></div>
+    <progress aria-label="Checks reviewed" id="progress" max="6" value="0"></progress>
+    <section id="list" aria-label="Manual checks"></section>
+    <footer>
+      <p>
+        Keep one report per device. Record the browser, operating system, zoom, input source and
+        assistive technology separately. Hosted checks use the local Next.js app in the source archive.
+      </p>
+      <button id="download" class="primary">Save results</button>
+    </footer>
+  </main>
+  <div id="stage" hidden>
+    <div class="bar">
+      <button id="back">← Checklist</button><strong id="label"></strong>
+      <button id="show" aria-expanded="false" aria-controls="help">Steps</button>
+      <button id="again">Reload demo</button>
+      <span id="live"></span>
+    </div>
+    <p id="help" hidden></p>
+  </div>
+  <script>
+    const apps = 'BUNDLE_DATA'
+    const checks = [
+      [
+        'book',
+        'Reading order',
+        'Use VoiceOver. Open Arguments & children in the handbook. Find the Score heading, the score, + Add one and Again, in that order. Each button should appear once. Activate both and listen for 2 pts.'
+      ],
+      [
+        'relay',
+        'Focus at high zoom',
+        'Zoom until Open navigation appears. Open it and press Escape. Focus should return to its button. Tab through the editor and bulk controls. Look for visible focus and no sideways page scrolling. Repeat with larger text.'
+      ],
+      [
+        'studio',
+        'Dialog and VoiceOver',
+        'At normal zoom, Tab to About this studio and press Enter. Listen for the dialog name. Tab and Shift+Tab should stay inside. Press Escape to return focus to the opener. Repeat at maximum zoom.'
+      ],
+      [
+        'studio',
+        'Japanese input',
+        'In Title, select all and type あおいうみ with a Japanese keyboard. Convert to 青い海 and press Enter to accept. Confirm the title stays editable. Start a second composition and cancel it. Neither action should save. Check the counts before returning.'
+      ],
+      [
+        'studio',
+        'Error and recovery',
+        'Change Title to X and press Enter. Listen for the length error. X should stay focused and editable. Correct it to 青い海, save deliberately and use Reload demo. Check for the saved title. If storage is blocked, expect a clear error and an editable draft. Retest over HTTP.'
+      ],
+      [
+        'studio',
+        'Export during an edit',
+        'Select Red canyon and export a PNG. Immediately edit the title. Check that one Red-canyon.png downloads at 4000 × 2160, the later edit remains and completion is announced.'
+      ]
+    ]
+    const $ = (id) => document.getElementById(id)
+    const byApp = { book: 'Handbook', relay: 'Relay', studio: 'Tidepress' }
+    const records = checks.map(([, name]) => ({ name, result: 'Pending' }))
+    const selectors = [],
+      notes = []
+    let active, frame, key, stats
+    function progress() {
+      const n = records.filter((r) => r.result !== 'Pending').length
+      $('progress').value = n
+      $('count').textContent =
+        n + ' of 6 reviewed · ' + records.filter((r) => r.result === 'Pass').length + ' passed'
+    }
+    function feedback() {
+      return stats.starts + ' started · ' + stats.ends + ' ended · ' + stats.writes + ' save attempts'
+    }
+    function mount() {
+      if (frame) frame.remove()
+      frame = document.createElement('iframe')
+      const el = frame
+      const [app, name] = checks[active]
+      const file = apps[app]
+      el.title = byApp[app] + ' — ' + name
+      el.onload = () => {
+        if (el !== frame) return
+        // Fragment links in srcdoc otherwise resolve against the checklist.
+        if (app === 'book') {
+          el.contentDocument.addEventListener('click', (event) => {
+            const target = event.target.closest('a[href^="#"]')
+            if (!target || event.defaultPrevented) return
+            event.preventDefault()
+            el.contentWindow.location.hash = target.getAttribute('href')
+          })
+        }
+        if (active !== 3) return
+        try {
+          const w = el.contentWindow
+          const doc = el.contentDocument
+          for (const type of ['compositionstart', 'compositionend'])
+            doc.addEventListener(
+              type,
+              (e) => {
+                if (e.target.getAttribute('aria-label') !== 'Title') return
+                if (!e.isTrusted) stats.untrusted++
+                if (type === 'compositionstart') stats.starts++
+                else stats.ends++
+                $('live').textContent = feedback()
+              },
+              true
+            )
+          const original = w.Storage.prototype.setItem
+          w.Storage.prototype.setItem = function (k, v) {
+            if (k === key) {
+              stats.writes++
+              $('live').textContent = feedback()
+            }
+            return original.call(this, k, v)
+          }
+          stats.observed = true
+          $('live').textContent = feedback()
+        } catch {
+          stats.observed = false
+          $('live').textContent = 'Event counts unavailable'
+        }
+      }
+      const html = new TextDecoder().decode(Uint8Array.from(atob(file.body), (c) => c.charCodeAt(0)))
+      el.srcdoc = file.key ? html.replace(file.key, key) : html
+      $('stage').append(el)
+    }
+    function openDemo(i) {
+      active = i
+      key = 'frame:device-check:' + crypto.getRandomValues(new Uint32Array(4)).join('-')
+      stats = { starts: 0, ends: 0, writes: 0, untrusted: 0, observed: false }
+      $('home').hidden = true
+      $('stage').hidden = false
+      $('label').textContent = checks[i][1]
+      $('help').textContent = checks[i][2]
+      $('help').hidden = true
+      $('show').setAttribute('aria-expanded', 'false')
+      $('live').textContent = ''
+      selectors[i].value = records[i].result = 'Pending'
+      mount()
+      $('back').focus()
+    }
+    $('show').onclick = () => {
+      $('help').hidden = !$('help').hidden
+      $('show').setAttribute('aria-expanded', String(!$('help').hidden))
+    }
+    $('again').onclick = mount
+    $('back').onclick = () => {
+      if (active === 3) {
+        records[active].events = { ...stats }
+        notes[active].textContent = stats.observed
+          ? feedback() + '. Confirm the candidate and cancellation yourself.'
+          : 'Event counts unavailable. Check the title and save state directly.'
+        selectors[active].options[1].disabled = stats.writes > 0
+      }
+      try {
+        frame.contentWindow.localStorage.removeItem(key)
+      } catch {}
+      frame.remove()
+      frame = null
+      $('stage').hidden = true
+      $('home').hidden = false
+      progress()
+      selectors[active].focus()
+    }
+    for (const [i, [app, name, steps]] of checks.entries()) {
+      const article = document.createElement('article')
+      article.innerHTML =
+        '<span class="num">0' +
+        (i + 1) +
+        '</span><div><span class="meta">' +
+        byApp[app] +
+        '</span><h2>' +
+        name +
+        '</h2><p>' +
+        steps +
+        '</p><div class="actions"><button class="primary">Open ' +
+        byApp[app] +
+        '</button><select><option>Pending</option><option>Pass</option><option>Fail</option><option>Blocked</option></select></div><div class="details"></div></div>'
+      const button = article.querySelector('button')
+      button.setAttribute('aria-label', 'Open ' + byApp[app] + ' for ' + name)
+      button.onclick = () => openDemo(i)
+      const select = (selectors[i] = article.querySelector('select'))
+      select.setAttribute('aria-label', 'Result for ' + name)
+      select.onchange = () => {
+        records[i].result = select.value
+        progress()
+      }
+      notes[i] = article.querySelector('.details')
+      $('list').append(article)
+    }
+    $('download').onclick = () => {
+      const data = JSON.stringify({ frame: 'FRAME_VERSION', manual: true, checks: records }, null, 2)
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+      a.download = 'Frame-device-results.json'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+    }
+    progress()
+  </script>
+</html>

@@ -1,4 +1,75 @@
-# Frame 1.0 release record
+# Frame release record
+
+## Frame 1.3.0 stable · December 23, 2026
+
+This release promotes the verified RC3 compiler and runtime unchanged. Use [the upgrade instructions](compatibility.md) to rebuild client, server and TypeScript outputs together. No Frame source migration is required.
+
+- [Incremental collections](collections.md) reuse eligible filter and sort work. Fixed keyed lists can update a record and derived count without reconstructing every row.
+- The [production renderer](updates.md) skips redundant initial validation during hydration and preserves unchanged records on eligible optimistic saves. [Profiling](profiling.md) connects expression and DOM work to the source.
+- [Direct](direct.md) remains an opt-in experiment. Regular React builds are the default.
+- The 1,000-issue Relay example keeps its board mounted while filtering. This saves DOM work and costs memory. On narrow screens, the browser can now defer offscreen rows with wrapping titles after the first 20. In a 390-pixel Chromium simulation, median time through layout when clearing a search fell from 230.2 ms to 20.6 ms across seven cycles. Do not assume the same tradeoff holds for unbounded lists.
+
+The RC3 follow-up passed the original 38 checks. All 11 Relay actions stayed within budget against the original RC2 application in both page orders. Two timing alerts between identical pages in the reversed order remain in the raw report. They did not repeat with balanced page assignments. [Device checks](device.md) remain post-release work, including Safari, native Japanese input, screen readers and physical high zoom. Constrained hardware still needs validation. The older candidate sections below describe the state at each milestone.
+
+## Frame 1.3.0-rc.3 · December 23, 2026
+
+The stable release remains 1.2.0. This private candidate changes the React renderer and Relay host. No source migration is needed. Rebuild the server and browser modules together.
+
+- Relay keeps a single complete board while the user filters. A search from 1,000 issues to 11 matches and back retained every row. Changing the board or its order invalidates the saved list. This trades memory during filtering for fewer React and DOM operations.
+- [Local rendering](updates.md) validates initial props once per store. Fixed lists can skip refs for immutable captions. Multiple loops over the same list share knowledge of which fields may change.
+- The browser comparisons record elapsed time through layout for Relay searches. The separate 500-row hydration test checks the original server inputs, keyboard focus and subsequent edits. It reports elapsed time and, in Chromium, renderer CPU time. A second test measures repeated hydration on warmed pages.
+
+### Follow-up identified at RC3
+
+- Repeat the fresh-page hydration comparisons on an idle machine with both start orders. Check the variability of first commits separately from repeated attachments.
+- Profile memory and interaction time on constrained devices with large filtered boards. Keep the full-list optimization specific to Relay's bounded board.
+- Complete the [device checklist](device.md) for physical Safari, native input methods and manual accessibility. Continue evaluating Direct as an opt-in experiment.
+
+## Frame 1.3.0-rc.2 · December 23, 2026
+
+This private candidate leaves the stable line at 1.2.0. Rebuild your generated modules to try these changes. Existing Frame source needs no migration.
+
+- Return from a narrow search to a complete [filtered and sorted list](collections.md) without repeating callbacks when the full result is still valid.
+- Preserve unchanged records when a typed server response confirms an optimistic edit. A malformed result still fails validation.
+- Render fewer React elements around fixed rows. The Relay host separately reuses issue content when only selection changes.
+- Try [Direct React builds](direct.md) for a small control. The CLI reports the selected output. The regular renderer remains the default.
+
+### Follow-up planned at RC2
+
+- Repeat the Relay and fixed-row comparisons on quiet hardware. Track clear-search remount work separately from filtering, confirmation separately from optimistic submission, and initial memory separately from warm edits.
+- Extend the Direct experiment only after comparing equivalent behavior, hydration, update time and bundle size. Next candidates include dynamic button state, multiple checked assignments, source maps and profiling support. Measure shared chunks before offering Vite integration.
+- Keep the [physical browser and accessibility checklist](device.md) open through manual verification. Browser automation covers a subset of those behaviors.
+
+## Frame 1.3.0-rc.1 · December 23, 2026
+
+This private candidate builds on the 1.2.1-rows.0 preview. The stable release remains 1.2.0. Rebuild clients, server modules and declarations together. No syntax changes are required.
+
+- Fixed keyed rows can update individual controls and a derived count. Filtered and sorted collections in the general renderer can [reuse predicate and key results](collections.md). The input scan and immutable output still cost work.
+- Eligible local views can insert and remove simple status labels directly. The write tests cover pending, confirmation, refusal and cleanup.
+- [Profiling](profiling.md) reports evaluated expressions and list operations. Add the optional DOM observer to inspect changes at marked source sites.
+- Performance validation includes compiled React, row subscriptions, a 1,000-issue Relay workflow, startup and local regression checks. Cold start and memory overhead still need attention. [Physical device checks](device.md) remain open.
+
+## Frame 1.2.0 · December 22, 2026
+
+- Local plans can update fixed text fields and sliders in place. Plain conditional labels and fixed-caption buttons can keep their host nodes. The [checkout example](../examples/Checkout.frame) exercises these paths.
+- Eligible single server writes now use local updates. Both renderers share input and reply checks, ownership of pending fields, cancellation, typed refusal messages and rollback.
+- Local components use a smaller scalar evaluator with the same integer rules, text limits, mapped errors and evaluation budget. Production builds select the input and write helpers required by the view.
+- The [update guide](updates.md) explains the boundaries. Rebuild the generated client, declarations and server files together. Existing Frame source requires no syntax changes. [Physical device checks](device.md) remain open.
+
+## Frame 1.1.0 · December 22, 2026
+
+Frame 1.1 keeps the [1.x contract](compatibility.md). Rebuild existing components and generated declarations together. Existing source needs no syntax migration.
+
+- **Production rendering.** The local update path supports stateless scalar children, conditional content, and text fields with the same submission, blur and composition handling as the general renderer. Dynamic screens can reuse independent view regions and keyed rows. Changed records, external row dependencies and duplicate keys are checked.
+- **Compiler feedback.** Read [Update impact](updates.md) in the playground, the [editor](editor.md) or `frame inspect`. The plan identifies possible work for a field and explains why an entry needs general rendering.
+- **Language server.** Eligible unchanged declarations reuse their prior checks. Changed public signatures force a fresh check. The server tracks declaration dependencies, reports multiple independent diagnostics, and provides local navigation, guarded renames and quick fixes.
+- **TypeScript workflow.** The [Vite plugin](vite.md) shares runtime modules. Project checks find literal imports on a clean checkout. The optional VS Code extension handles direct TSX navigation, documentation, references, imports and supported prop renames.
+
+The browser suite now compares simple counters, an extracted child, conditional content, dependent prices, checkout input, keyed boards and optimistic saves. It checks behavior before reporting timings. Use the benchmark guide in the source archive for methodology and results. Performance depends on the interaction and host.
+
+Real input methods, VoiceOver, hardware zoom and Safari storage and exports still need [device checks](device.md).
+
+## Frame 1.0 release record
 
 **1.0.0 · December 22, 2026**
 

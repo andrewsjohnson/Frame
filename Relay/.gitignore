@@ -2,3 +2,7 @@ node_modules/
 generated/
 .frame-cache/
 Relay.html
+results-relay-*.json
+results-dom-*.json
+results-memory-*.json
+Relay-Demo.html

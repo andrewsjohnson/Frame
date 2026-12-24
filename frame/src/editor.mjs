@@ -1518,7 +1518,7 @@ function spelling(source, at, word, ir, code) {
   ranks.sort((a, b) => a.diff - b.diff)
   if (ranks.length && ranks[0].diff !== ranks[1]?.diff) return ranks[0].name
 }
-function issueAt(error, source, ir) {
+export function issueAt(error, source, ir) {
   const { code = 'Runtime', message, hint = '' } = error
   let at = Math.max(0, Math.min(error.at || 0, source.length))
   // Contract errors point at the start of a qualified name. Repair only
@@ -1560,6 +1560,7 @@ function issueAt(error, source, ir) {
   if (at === source.length) {
     const missing = message.match(/^(?:Missing|Expected) '([)\]}])'/)
     if (missing) issue.fix = { text: missing[1], label: 'Insert ' + missing[1] }
+    else if (message.endsWith('or a closing brace')) issue.fix = { text: '}', label: 'Insert }' }
   }
   return issue
 }

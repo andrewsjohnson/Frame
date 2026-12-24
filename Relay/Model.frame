@@ -25,6 +25,13 @@ export record Filters {
     order: Ordering
 }
 
+export record Criteria {
+    project: Int,
+    owner: Int,
+    status: Int,
+    query: String
+}
+
 export type Refusal = Conflict | Invalid(String) | Unavailable
 
 export server action board.commit(expected: Int, issues: List<Issue>) -> Board throws Refusal
@@ -39,7 +46,7 @@ export fn arrange(xs: List<Issue>, by: Ordering) -> List<Issue> = match by {
     Workflow => xs.sortBy(i => i.status)
 }
 
-export fn matches(i: Issue, f: Filters) -> Bool = (f.project == 0 || f.project == i.project) && (f.owner == -1 || f.owner == i.owner) && inStage(
+export fn matches(i: Issue, f: Criteria) -> Bool = (f.project == 0 || f.project == i.project) && (f.owner == -1 || f.owner == i.owner) && inStage(
     i.status,
     f.status
-) && "{i.title} {i.notes} FR-{i.id}".lower().contains(f.query.trim().lower())
+) && (f.query == "" || "{i.title} {i.notes} FR-{i.id}".lower().contains(f.query))

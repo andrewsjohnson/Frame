@@ -2,6 +2,7 @@
 import MarkdownIt from 'markdown-it'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { isAbsolute, relative, sep } from 'node:path'
 import { compile, formatFrame } from '../src/index.mjs'
 import { emitReact } from '../src/web.mjs'
 
@@ -44,6 +45,11 @@ const groups = {
   },
   Workflow: {
     editor: 'Editor setup',
+    updates: 'Update impact',
+    collections: 'Incremental lists',
+    profiling: 'Profile an update',
+    direct: 'Direct React builds',
+    vite: 'Vite and TypeScript',
     format: 'Formatting',
     testing: 'Tests',
     catalog: 'Component catalog',
@@ -78,23 +84,26 @@ const nav = Object.entries(groups)
 
 const chapters = []
 const root = path('../')
+const archive = path('../../')
 
 function link(raw, source) {
   if (raw.startsWith('https://')) return raw
   const u = new URL(raw, new URL(source, import.meta.url))
   const filename = fileURLToPath(u)
   if (!existsSync(filename)) throw Error('Missing reference: ' + source + ' -> ' + raw)
-  const ref = filename.startsWith(root)
-    ? filename.slice(root.length)
-    : 'Relay/' + filename.split('/Relay/').at(-1)
-  if (ref === 'examples/tidepress/' || ref === 'examples/tidepress/README.md') return '#tidepress'
+  // Preserve portable links for sources in sibling apps and benchmarks.
+  const entry = relative(archive, filename).split(sep).join('/')
+  if (isAbsolute(entry) || entry === '..' || entry.startsWith('../'))
+    throw Error('Reference outside the source archive: ' + raw)
+  const ref = filename.startsWith(root) ? entry.slice('frame/'.length) : entry
+  if (ref === 'examples/tidepress' || ref === 'examples/tidepress/README.md') return '#tidepress'
   if (ref === 'Relay/README.md') return '#relay'
   const key = ref.replace(/^docs\//, '').replace(/\.md$/, '')
   if (names[key]) return '#' + key + (u.hash ? '--' + u.hash.slice(1) : '')
   const id = 'source-' + slug(ref)
   const app = ref.endsWith('.html')
   const body = app
-    ? `<p>In the extracted SDK, open <code>frame/${escape(ref)}</code> in your browser. Each demo includes its own runtime.</p>`
+    ? `<p>In the extracted SDK, open <code>${escape(entry)}</code> in your browser. Each demo includes its own runtime.</p>`
     : block(readFileSync(filename, 'utf8'), ref.split('.').at(-1))
   extra.set(
     id,

@@ -1,0 +1,18 @@
+component Readout(value: Int) {
+    view { Title("Count is {value}") }
+}
+
+component Counter(initial: Int = 0) {
+    state count = initial
+    state step = 1
+
+    action increment() {
+        edit { count += step }
+    }
+
+    view {
+        Readout(count)
+        Slider("Step", bind step, range: 1..10)
+        Button("Add {step}", onPress: increment)
+    }
+}

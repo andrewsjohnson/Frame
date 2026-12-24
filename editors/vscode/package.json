@@ -1,0 +1,98 @@
+{
+  "name": "frame-language",
+  "displayName": "Frame Language",
+  "description": "Frame language tools with React and TypeScript navigation, prop rename, auto-imports and automatic project types.",
+  "publisher": "frame-local",
+  "version": "1.3.0",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters"
+  ],
+  "main": "./dist/extension.cjs",
+  "contributes": {
+    "languages": [
+      {
+        "id": "frame",
+        "extensions": [
+          ".frame"
+        ],
+        "aliases": [
+          "Frame",
+          "frame"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "frame",
+        "scopeName": "source.frame",
+        "path": "./frame.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "frame.goToSource",
+        "title": "Frame: Go to Frame Source"
+      },
+      {
+        "command": "frame.renameProp",
+        "title": "Frame: Rename Prop in Project"
+      },
+      {
+        "command": "frame.sync",
+        "title": "Frame: Sync TypeScript Declarations"
+      }
+    ],
+    "configuration": {
+      "title": "Frame",
+      "properties": {
+        "frame.autoSync": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Run the project’s installed Frame CLI to synchronize declarations on workspace open and saves."
+        }
+      }
+    },
+    "menus": {
+      "editor/context": [
+        {
+          "command": "frame.goToSource",
+          "when": "resourceScheme == file && editorLangId =~ /^(frame|typescriptreact|javascriptreact)$/",
+          "group": "navigation@11"
+        },
+        {
+          "command": "frame.renameProp",
+          "when": "resourceScheme == file && editorLangId =~ /^(frame|typescriptreact|javascriptreact)$/",
+          "group": "1_modification@4"
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run build && node --test test.mjs bridge.test.mjs",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --skip-license -o frame-language.vsix"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "3.6.2",
+    "esbuild": "0.27.7",
+    "vscode-languageclient": "9.0.1"
+  },
+  "activationEvents": [
+    "workspaceContains:**/*.frame"
+  ]
+}

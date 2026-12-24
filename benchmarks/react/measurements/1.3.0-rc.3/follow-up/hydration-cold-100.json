@@ -1,0 +1,901 @@
+{
+  "frame": "1.3.0-rc.3",
+  "baseline": "1.3.0-rc.2",
+  "engine": "chromium",
+  "version": "143.0.7499.0",
+  "react": "19.3.1",
+  "node": "v24.24.0",
+  "rows": 100,
+  "metric": "hydrateMs",
+  "identicalMarkup": true,
+  "focusBeforeHydration": true,
+  "threadClock": "blink.user_timing.tts",
+  "pairs": [
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 17.300000000046566,
+        "Previous": 25.800000000046566
+      },
+      "traceWallMs": {
+        "Frame": 17.434,
+        "Previous": 25.948
+      },
+      "threadCpuMs": {
+        "Frame": 16.948,
+        "Previous": 25.451
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 26.400000000023283,
+        "Frame": 28.5
+      },
+      "traceWallMs": {
+        "Previous": 26.578,
+        "Frame": 28.547
+      },
+      "threadCpuMs": {
+        "Previous": 25.073,
+        "Frame": 28.206
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 89.79999999993015,
+        "Previous": 36.5
+      },
+      "traceWallMs": {
+        "Frame": 90.175,
+        "Previous": 36.791
+      },
+      "threadCpuMs": {
+        "Frame": 90.836,
+        "Previous": 35.801
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 32.800000000046566,
+        "Frame": 45.29999999993015
+      },
+      "traceWallMs": {
+        "Previous": 33.389,
+        "Frame": 45.745
+      },
+      "threadCpuMs": {
+        "Previous": 32.755,
+        "Frame": 44.734
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 38.40000000002328,
+        "Previous": 17.599999999976717
+      },
+      "traceWallMs": {
+        "Frame": 38.616,
+        "Previous": 17.769
+      },
+      "threadCpuMs": {
+        "Frame": 38.145,
+        "Previous": 17.573
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 28.800000000046566,
+        "Frame": 18.300000000046566
+      },
+      "traceWallMs": {
+        "Previous": 28.86,
+        "Frame": 18.354
+      },
+      "threadCpuMs": {
+        "Previous": 28.165,
+        "Frame": 18.182
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 23.29999999993015,
+        "Previous": 27.20000000006985
+      },
+      "traceWallMs": {
+        "Frame": 23.367,
+        "Previous": 27.481
+      },
+      "threadCpuMs": {
+        "Frame": 23.247,
+        "Previous": 27.128
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 43.199999999953434,
+        "Frame": 39.800000000046566
+      },
+      "traceWallMs": {
+        "Previous": 43.344,
+        "Frame": 39.815
+      },
+      "threadCpuMs": {
+        "Previous": 42.573,
+        "Frame": 38.767
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 23.199999999953434,
+        "Previous": 40.199999999953434
+      },
+      "traceWallMs": {
+        "Frame": 23.394,
+        "Previous": 41.334
+      },
+      "threadCpuMs": {
+        "Frame": 23.284,
+        "Previous": 40.303
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 33.39999999990687,
+        "Frame": 26.400000000023283
+      },
+      "traceWallMs": {
+        "Previous": 33.708,
+        "Frame": 26.618
+      },
+      "threadCpuMs": {
+        "Previous": 29.978,
+        "Frame": 26.321
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 59.09999999997672,
+        "Previous": 49.70000000006985
+      },
+      "traceWallMs": {
+        "Frame": 60.682,
+        "Previous": 49.866
+      },
+      "threadCpuMs": {
+        "Frame": 50.115,
+        "Previous": 45.34
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 29.300000000046566,
+        "Frame": 32
+      },
+      "traceWallMs": {
+        "Previous": 29.954,
+        "Frame": 32.407
+      },
+      "threadCpuMs": {
+        "Previous": 28.591,
+        "Frame": 29.1
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 33.300000000046566,
+        "Previous": 46
+      },
+      "traceWallMs": {
+        "Frame": 33.396,
+        "Previous": 46.116
+      },
+      "threadCpuMs": {
+        "Frame": 32.682,
+        "Previous": 45.893
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 50.5,
+        "Frame": 22.70000000006985
+      },
+      "traceWallMs": {
+        "Previous": 50.621,
+        "Frame": 22.889
+      },
+      "threadCpuMs": {
+        "Previous": 37.477,
+        "Frame": 22.749
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 209.59999999997672,
+        "Previous": 36.699999999953434
+      },
+      "traceWallMs": {
+        "Frame": 209.786,
+        "Previous": 36.912
+      },
+      "threadCpuMs": {
+        "Frame": 201.877,
+        "Previous": 36.809
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 26.29999999993015,
+        "Frame": 24.5
+      },
+      "traceWallMs": {
+        "Previous": 26.723,
+        "Frame": 24.707
+      },
+      "threadCpuMs": {
+        "Previous": 26.391,
+        "Frame": 24.538
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 39.800000000046566,
+        "Previous": 28.900000000023283
+      },
+      "traceWallMs": {
+        "Frame": 40.049,
+        "Previous": 29.087
+      },
+      "threadCpuMs": {
+        "Frame": 39.812,
+        "Previous": 25.517
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 27.800000000046566,
+        "Frame": 33.29999999993015
+      },
+      "traceWallMs": {
+        "Previous": 28.021,
+        "Frame": 33.717
+      },
+      "threadCpuMs": {
+        "Previous": 27.853,
+        "Frame": 32.511
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 108.09999999997672,
+        "Previous": 25.20000000006985
+      },
+      "traceWallMs": {
+        "Frame": 108.429,
+        "Previous": 25.353
+      },
+      "threadCpuMs": {
+        "Frame": 107.326,
+        "Previous": 25.169
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 30.099999999976717,
+        "Frame": 18.099999999976717
+      },
+      "traceWallMs": {
+        "Previous": 30.098,
+        "Frame": 18.264
+      },
+      "threadCpuMs": {
+        "Previous": 26.623,
+        "Frame": 18.185
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 35.09999999997672,
+        "Previous": 24.800000000046566
+      },
+      "traceWallMs": {
+        "Frame": 35.377,
+        "Previous": 24.924
+      },
+      "threadCpuMs": {
+        "Frame": 35.131,
+        "Previous": 24.748
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 23.100000000093132,
+        "Frame": 18.599999999976717
+      },
+      "traceWallMs": {
+        "Previous": 23.215,
+        "Frame": 18.767
+      },
+      "threadCpuMs": {
+        "Previous": 23.081,
+        "Frame": 18.549
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 20.599999999976717,
+        "Previous": 36.199999999953434
+      },
+      "traceWallMs": {
+        "Frame": 20.808,
+        "Previous": 36.356
+      },
+      "threadCpuMs": {
+        "Frame": 20.624,
+        "Previous": 32.882
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 27.20000000006985,
+        "Frame": 28.800000000046566
+      },
+      "traceWallMs": {
+        "Previous": 27.497,
+        "Frame": 29.018
+      },
+      "threadCpuMs": {
+        "Previous": 23.637,
+        "Frame": 28.858
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 25,
+        "Previous": 23.400000000023283
+      },
+      "traceWallMs": {
+        "Frame": 25.174,
+        "Previous": 23.598
+      },
+      "threadCpuMs": {
+        "Frame": 24.781,
+        "Previous": 23.394
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 25.70000000006985,
+        "Frame": 18.29999999993015
+      },
+      "traceWallMs": {
+        "Previous": 25.975,
+        "Frame": 18.963
+      },
+      "threadCpuMs": {
+        "Previous": 22.634,
+        "Frame": 18.854
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 21.900000000023283,
+        "Previous": 22.20000000006985
+      },
+      "traceWallMs": {
+        "Frame": 22.124,
+        "Previous": 22.465
+      },
+      "threadCpuMs": {
+        "Frame": 21.969,
+        "Previous": 22.344
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 24.199999999953434,
+        "Frame": 17.199999999953434
+      },
+      "traceWallMs": {
+        "Previous": 24.259,
+        "Frame": 17.298
+      },
+      "threadCpuMs": {
+        "Previous": 20.981,
+        "Frame": 17.229
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 54.300000000046566,
+        "Previous": 21.199999999953434
+      },
+      "traceWallMs": {
+        "Frame": 54.404,
+        "Previous": 21.414
+      },
+      "threadCpuMs": {
+        "Frame": 50.495,
+        "Previous": 21.247
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 21.5,
+        "Frame": 28.099999999976717
+      },
+      "traceWallMs": {
+        "Previous": 21.926,
+        "Frame": 28.287
+      },
+      "threadCpuMs": {
+        "Previous": 21.148,
+        "Frame": 23.782
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 19.300000000046566,
+        "Previous": 21.400000000023283
+      },
+      "traceWallMs": {
+        "Frame": 19.487,
+        "Previous": 21.464
+      },
+      "threadCpuMs": {
+        "Frame": 19.264,
+        "Previous": 18.196
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 21.599999999976717,
+        "Frame": 19.599999999976717
+      },
+      "traceWallMs": {
+        "Previous": 21.743,
+        "Frame": 19.783
+      },
+      "threadCpuMs": {
+        "Previous": 21.631,
+        "Frame": 19.724
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 24.199999999953434,
+        "Previous": 29.099999999976717
+      },
+      "traceWallMs": {
+        "Frame": 24.397,
+        "Previous": 29.332
+      },
+      "threadCpuMs": {
+        "Frame": 24.283,
+        "Previous": 28.708
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 31.400000000023283,
+        "Frame": 23.800000000046566
+      },
+      "traceWallMs": {
+        "Previous": 31.597,
+        "Frame": 24.015
+      },
+      "threadCpuMs": {
+        "Previous": 31.041,
+        "Frame": 23.573
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 36.10000000009313,
+        "Previous": 20.599999999976717
+      },
+      "traceWallMs": {
+        "Frame": 36.239,
+        "Previous": 20.941
+      },
+      "threadCpuMs": {
+        "Frame": 32.975,
+        "Previous": 20.685
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 25.29999999993015,
+        "Frame": 18.29999999993015
+      },
+      "traceWallMs": {
+        "Previous": 25.448,
+        "Frame": 18.372
+      },
+      "threadCpuMs": {
+        "Previous": 25.164,
+        "Frame": 18.296
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 27.699999999953434,
+        "Previous": 23.099999999976717
+      },
+      "traceWallMs": {
+        "Frame": 27.921,
+        "Previous": 23.286
+      },
+      "threadCpuMs": {
+        "Frame": 27.848,
+        "Previous": 23.129
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 29.900000000023283,
+        "Frame": 21.199999999953434
+      },
+      "traceWallMs": {
+        "Previous": 30.006,
+        "Frame": 21.38
+      },
+      "threadCpuMs": {
+        "Previous": 26.373,
+        "Frame": 21.293
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 17.699999999953434,
+        "Previous": 23.5
+      },
+      "traceWallMs": {
+        "Frame": 17.942,
+        "Previous": 23.695
+      },
+      "threadCpuMs": {
+        "Frame": 17.694,
+        "Previous": 22.926
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 17.900000000023283,
+        "Frame": 21.300000000046566
+      },
+      "traceWallMs": {
+        "Previous": 18.063,
+        "Frame": 21.725
+      },
+      "threadCpuMs": {
+        "Previous": 17.638,
+        "Frame": 21.357
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 25.20000000006985,
+        "Previous": 33.70000000006985
+      },
+      "traceWallMs": {
+        "Frame": 25.327,
+        "Previous": 33.812
+      },
+      "threadCpuMs": {
+        "Frame": 24.919,
+        "Previous": 30.23
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 32,
+        "Frame": 34.199999999953434
+      },
+      "traceWallMs": {
+        "Previous": 32.193,
+        "Frame": 34.295
+      },
+      "threadCpuMs": {
+        "Previous": 31.079,
+        "Frame": 30.669
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 28.5,
+        "Previous": 20.29999999993015
+      },
+      "traceWallMs": {
+        "Frame": 28.857,
+        "Previous": 20.499
+      },
+      "threadCpuMs": {
+        "Frame": 27.321,
+        "Previous": 20.302
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 20.79999999993015,
+        "Frame": 17.399999999906868
+      },
+      "traceWallMs": {
+        "Previous": 20.835,
+        "Frame": 17.662
+      },
+      "threadCpuMs": {
+        "Previous": 20.564,
+        "Frame": 17.554
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 18.300000000046566,
+        "Previous": 22.300000000046566
+      },
+      "traceWallMs": {
+        "Frame": 19.933,
+        "Previous": 22.468
+      },
+      "threadCpuMs": {
+        "Frame": 19.868,
+        "Previous": 22.328
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 20.699999999953434,
+        "Frame": 20.70000000006985
+      },
+      "traceWallMs": {
+        "Previous": 20.746,
+        "Frame": 20.85
+      },
+      "threadCpuMs": {
+        "Previous": 20.676,
+        "Frame": 20.718
+      }
+    },
+    {
+      "order": [
+        "Frame",
+        "Previous"
+      ],
+      "timings": {
+        "Frame": 18.900000000023283,
+        "Previous": 24.100000000093132
+      },
+      "traceWallMs": {
+        "Frame": 19.009,
+        "Previous": 24.272
+      },
+      "threadCpuMs": {
+        "Frame": 18.812,
+        "Previous": 24.016
+      }
+    },
+    {
+      "order": [
+        "Previous",
+        "Frame"
+      ],
+      "timings": {
+        "Previous": 27.20000000006985,
+        "Frame": 16.199999999953434
+      },
+      "traceWallMs": {
+        "Previous": 27.365,
+        "Frame": 16.367
+      },
+      "threadCpuMs": {
+        "Previous": 24.152,
+        "Frame": 16.179
+      }
+    }
+  ],
+  "summary": {
+    "hydrateMs": {
+      "Frame": 24.349999999976717,
+      "Previous": 26.349999999976717,
+      "slower": 21,
+      "medianDeltaMs": -2.0499999999883585,
+      "deltaByFirstMs": {
+        "Frame": 0.6499999999650754,
+        "Previous": -3.3999999999650754
+      }
+    },
+    "threadCpuMs": {
+      "Frame": 24.0325,
+      "Previous": 25.1665,
+      "slower": 21,
+      "medianDeltaMs": -1.879999999999999,
+      "deltaByFirstMs": {
+        "Frame": 1.2274999999999991,
+        "Previous": -3.333500000000001
+      }
+    }
+  }
+}

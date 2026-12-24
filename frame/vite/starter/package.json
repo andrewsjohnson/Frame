@@ -1,0 +1,28 @@
+{
+  "name": "frame-app",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "sync": "frame sync",
+    "check": "frame check",
+    "test": "frame test",
+    "build": "frame check && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "frame-language": "file:vendor/frame-language.tgz",
+    "vite": "7.3.1",
+    "@vitejs/plugin-react": "5.1.2",
+    "typescript": "5.9.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0"
+  }
+}

@@ -1,9 +1,10 @@
-import { styleAttributes, sameBehavior, frameLayout, canUpdateDisplay } from './design.mjs'
+import { styleAttributes, sameBehavior, emitCSS, canUpdateDisplay } from './design.mjs'
 import { createResourceCache } from './pool.mjs'
-import { mount } from './machine.mjs'
+import { mount, isReusableView } from './machine.mjs'
 import { paint } from './trails.mjs'
 import { isFragment, checkHosts, checkReactEntry } from './interop.mjs'
 import { createPaletteTabs } from './palette.mjs'
+import { createTextInput } from './text-input.mjs'
 
 // React and storage are provided by the application. No global DOM or disk access on import.
 export function createReactHost(React, ir, defaults = {}) {
@@ -28,68 +29,7 @@ export function createReactHost(React, ir, defaults = {}) {
       'aria-label': paths.count + ' trails in ' + ink
     })
   }
-  function TextInput({ p, bind, submit, attrs }) {
-    const [draft, setDraft] = useState(null)
-    const session = useRef(null)
-    const field = useRef(null)
-    const shown = p.commitOnBlur && draft !== null ? draft : p.value.value
-    // Wrap editable labels on narrow screens without changing their single-line
-    // data or Enter behavior. Limit oversized inputs to a scrollable area.
-    layout(() => {
-      const el = field.current
-      if (!el || !p.commitOnBlur || globalThis.CSS?.supports?.('field-sizing', 'content')) return
-      let previousWidth
-      const measure = () => {
-        if (el.clientWidth === previousWidth) return
-        previousWidth = el.clientWidth
-        el.style.height = 'auto'
-        el.style.height = el.scrollHeight + 2 + 'px'
-      }
-      measure()
-      if (typeof ResizeObserver === 'undefined') return
-      const observer = new ResizeObserver(measure)
-      observer.observe(el)
-      return () => observer.disconnect()
-    }, [shown, p.commitOnBlur])
-    const start = () => (session.current ??= Symbol())
-    function finish(value) {
-      if (p.commitOnBlur && draft !== null && (!p.required || value.trim())) bind(value, start())
-      setDraft(null)
-      session.current = null
-    }
-    return h(p.commitOnBlur ? 'textarea' : 'input', {
-      ref: field,
-      ...(p.commitOnBlur ? { rows: 1, 'aria-multiline': false } : { type: 'text' }),
-      ...attrs,
-      'data-commit': p.commitOnBlur ? 'blur' : 'input',
-      'aria-label': p.label,
-      placeholder: p.placeholder ?? p.label,
-      value: shown,
-      autoComplete: 'off',
-      maxLength: 65536,
-      required: p.required ?? false,
-      onChange: (e) => {
-        if (p.commitOnBlur) setDraft(e.currentTarget.value.replace(/[\r\n]+/g, ' '))
-        else bind(e.currentTarget.value, start())
-      },
-      onBlur: (e) => finish(e.currentTarget.value),
-      onKeyDown: (e) => {
-        // Some input methods clear isComposing just before the acceptance key.
-        // The legacy Process code still marks that Enter as belonging to the IME.
-        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
-        if (e.key === 'Escape' && p.commitOnBlur) {
-          e.preventDefault()
-          setDraft(null)
-        }
-        if (e.key === 'Enter') {
-          e.preventDefault()
-          const value = e.currentTarget.value
-          finish(value)
-          if (p.onSubmit && p.submitEnabled !== false && (!p.required || value.trim())) submit()
-        }
-      }
-    })
-  }
+  const TextInput = createTextInput(React)
   function Owner({ name, inputs, config, host, path = ir.entry }) {
     const [instance] = useState(
       () =>
@@ -133,6 +73,8 @@ export function createReactHost(React, ir, defaults = {}) {
   }
   function Render({ instance, config = defaults, path = ir.entry, host = {} }) {
     const gesture = useRef()
+    const memo = useRef(null)
+    const elements = (memo.current ??= new WeakMap())
     const s = useSyncExternalStore(instance.subscribe, instance.getSnapshot, instance.getSnapshot)
     function report(e) {
       if (config.onError) config.onError(e)
@@ -150,6 +92,8 @@ export function createReactHost(React, ir, defaults = {}) {
       }
     }, [root, config])
     const design = s.design
+    // Cached event handlers must not keep earlier full snapshots alive.
+    const sheet = design
     const theme =
       design && Object.hasOwn(design.themes, host.frameTheme) ? host.frameTheme : design?.primary
     const mode = ['light', 'dark', 'auto'].includes(host.frameMode) ? host.frameMode : undefined
@@ -162,7 +106,29 @@ export function createReactHost(React, ir, defaults = {}) {
         slot.nodes ? slot.nodes.map((v) => draw(v, slot.owner, base, slot.design)) : slot.value
       )
     }
-    function draw(v, owner, base, design = s.design, inline = false) {
+    function draw(v, owner, base, design = sheet, inline = false) {
+      // Reusing the element lets React skip reconciliation of an unchanged
+      // region. Keep context, host overrides, inspectors and replay independent.
+      if (!isReusableView(v) || config.inspect || host.partProps || owner !== instance || v.recorded)
+        return element(v, owner, base, design, inline)
+      const prev = elements.get(v)
+      if (
+        prev &&
+        prev.owner === owner &&
+        prev.base === base &&
+        prev.design === design &&
+        prev.inline === inline &&
+        prev.theme === theme &&
+        prev.mode === mode &&
+        prev.registry === registry &&
+        prev.config === config
+      )
+        return prev.node
+      const node = element(v, owner, base, design, inline)
+      elements.set(v, { node, owner, base, design, inline, theme, mode, registry, config })
+      return node
+    }
+    function element(v, owner, base, design, inline) {
       const p = v.args,
         key = viewKey(v)
       // An inert recorded child has already run. Draw its captured tree
@@ -362,7 +328,7 @@ export function createReactHost(React, ir, defaults = {}) {
         style: host.style
       },
       root && config.stylesheet !== false
-        ? h('style', { 'data-frame-css': s.name }, frameLayout + (design?.css ?? ''))
+        ? h('style', { 'data-frame-css': s.name }, emitCSS({ components: (config.program?.current ?? ir).components, design }))
         : null,
       s.view.map((v) => draw(v, instance, path))
     )
@@ -481,7 +447,7 @@ export function createLivePreview(React, ir, options = {}, prior) {
   try {
     const m = stage(ir.entry, options.props || {}, ir.entry)
     // Effects start only after every visible instance can be constructed.
-    for (const instance of active.values()) instance.activate()
+    if (!options.deferActivation) for (const instance of active.values()) instance.activate()
     const { Render } = createReactHost(React, ir, config)
     return { m, Render, active, dispose, restyle }
   } catch (err) {

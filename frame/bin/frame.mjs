@@ -30,15 +30,19 @@ import { emitDeclarations } from '../src/declarations.mjs'
 import { emitCSS, semanticProgram } from '../src/design.mjs'
 import { guide, describeProject, version } from '../tools/guidance.mjs'
 import { serveLSP } from '../tools/lsp.mjs'
+import { syncTypes } from '../tools/sync-types.mjs'
+import { checkProject, syncProject } from '../tools/project-types.mjs'
 const help = `Frame ${version}  /  stable
 
   frame lsp                               run the language server over stdio
   frame fmt [--write|--check] file.frame ...   print one file or write/check a batch
-  frame init directory                    create a new app, test and AGENTS.md
+  frame init directory [--vite]           create a new app, test and AGENTS.md
+  frame sync [file.frame ...]             sync declarations for project imports or explicit entries
+  frame check                             sync entries and type-check this project
   frame docs [--primer|topic]             read local Frame examples
   frame context [file.frame] [--focus Component | --since baseline.json] [--json]
   frame impact Component [file.frame] [--json]   trace consumers and candidate tests
-  frame inspect Component [file.frame] [--json]
+  frame inspect Component [file.frame] [--json]   explain production update dependencies
   frame effects file.frame [--json] [--strict]  audit JavaScript effect claims
   frame check file.frame [--fingerprint]  hash the checked program without source offsets
   frame check file.test.frame             check test syntax, inputs and assertions
@@ -49,6 +53,7 @@ const help = `Frame ${version}  /  stable
   frame run file.frame                    run native terminal program
   frame build file.frame [--target js|html|css|react|react-client|rsc|types|native|wasm|c|ir] [-o path]
 
+Use --direct for experimental React specialization with automatic fallback.
 HTML builds are self-contained. React modules import the host's React.
 Use react-client for a React Server Components client entry.
 Use --source-map with react, react-client or rsc for inline maps and runtime locations.
@@ -133,6 +138,23 @@ async function main() {
   }
   if (cmd === 'lsp') return serveLSP(version)
   if (cmd === 'fmt' || cmd === 'format') return formatFiles(process.argv.slice(3))
+  if ((cmd === 'sync' || cmd === 'check') && file === undefined) {
+    const { entries, removed, checked } = cmd === 'sync' ? syncProject() : checkProject()
+    console.log(
+      (cmd === 'sync' ? 'Synced' : 'OK') +
+        '  ' +
+        entries.length +
+        ' Frame entr' +
+        (entries.length === 1 ? 'y' : 'ies') +
+        (removed.length ? ' · ' + removed.length + ' stale declaration(s) removed' : '') +
+        (checked ? ' · ' + checked + ' TypeScript project(s)' : '')
+    )
+    return
+  }
+  if (cmd === 'sync') {
+    for (const input of [file, ...flags]) console.log(syncTypes(input))
+    return
+  }
   if (cmd === 'docs' || cmd === 'init') return guide(cmd, process.argv.slice(3))
   if (['context', 'inspect', 'impact'].includes(cmd)) {
     const args = process.argv.slice(3)
@@ -226,12 +248,14 @@ async function main() {
   if (!['check', 'build', 'run'].includes(cmd) || !file) throw Error(help)
   let target = cmd === 'run' ? 'native' : 'html',
     out,
+    direct = false,
     sourceMap = false,
     fingerprint = false,
     force = false
   while (flags.length) {
     const f = flags.shift()
     if (f === '--target' && cmd === 'build') target = flags.shift()
+    else if (f === '--direct' && cmd === 'build') direct = true
     else if (f === '--source-map' && cmd === 'build') sourceMap = true
     else if (f === '-o' && cmd === 'build' && flags[0]) out = flags.shift()
     else if (f === '--fingerprint' && cmd === 'check') fingerprint = true
@@ -256,7 +280,18 @@ async function main() {
   project = openProject(file)
   if (sourceMap && !['react', 'react-client', 'rsc'].includes(target))
     throw Error('--source-map requires --target react, react-client or rsc')
-  const maps = sourceMap ? { sourceMap: project.sources, entry: basename(file) } : undefined
+  if (direct && !['react', 'react-client'].includes(target)) throw Error('--direct needs a React target')
+  let fallback = sourceMap ? 'source maps require the regular renderer' : null
+  const maps = sourceMap
+    ? { sourceMap: project.sources, entry: basename(file) }
+    : direct
+      ? {
+          direct,
+          onDirectFallback: (reason) => {
+            fallback = reason
+          }
+        }
+      : undefined
   const library = target === 'js' || cmd === 'check'
   const ir = project.compile({ library, wasm: target !== 'js' })
   if (cmd === 'check') {
@@ -357,6 +392,8 @@ async function main() {
     writeFileSync(path, emit(ir, maps), { flag: force ? 'w' : 'wx' })
   }
   console.log('Built ' + target + '  ' + path)
+  if (direct)
+    console.log(fallback ? 'Direct fallback · ' + fallback : 'Direct · specialized React output')
 }
 try {
   await main()

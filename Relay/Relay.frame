@@ -1,4 +1,15 @@
-import { Issue, Board, Filters, Ordering, Refusal, board.commit, matches, arrange, upsert } from "./Model"
+import {
+    Issue,
+    Board,
+    Filters,
+    Criteria,
+    Ordering,
+    Refusal,
+    board.commit,
+    matches,
+    arrange,
+    upsert
+} from "./Model"
 
 record Revision {
     board: Board,
@@ -36,7 +47,14 @@ client component Relay(initial: Board, start: Issue = Issue(0, "", "", 1, 0, 1, 
     let creating = original.id == nextId || (save.pending && original.title == "")
     let dirty = draft != original
     let busy = save.pending || bulk.pending
-    let rows = arrange(boardState.issues.filter(i => matches(i, filters)), filters.order)
+    let criteria = Criteria(
+        filters.project,
+        filters.owner,
+        filters.status,
+        filters.query.trim().lower()
+    )
+    let matching = boardState.issues.filter(i => matches(i, criteria))
+    let rows = arrange(matching, filters.order)
 
     action filterBy(options: Filters) {
         edit {
@@ -90,9 +108,8 @@ client component Relay(initial: Board, start: Issue = Issue(0, "", "", 1, 0, 1, 
         }
     }
 
-    single action bulk(patches: List<Issue>) {
+    single action bulk(changes: List<Issue>) {
         let expected = boardState.revision
-        let changes = reduce(patches, boardState.issues, upsert)
         optimistic {
             boardState = Board(expected, changes)
         }
