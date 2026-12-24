@@ -161,7 +161,8 @@ function readsName(e, name) {
   if (!e || typeof e !== 'object') return null
   if (e.k === 'ref' && e.path[0] === name) return e
   if (e.k === 'lambda' && e.params.some((p) => p.name === name)) return null
-  if (e.k === 'choose' && e.capture === name) return readsName(e.test, name) ?? readsName(e.no, name)
+  if (e.k === 'choose' && e.capture === name)
+    return readsName(e.test, name) ?? readsName(e.no, name)
   if (e.k === 'match') {
     const subject = readsName(e.value, name)
     if (subject) return subject
@@ -1510,25 +1511,13 @@ function validate(ir, probeAt, verifyJS, editor) {
     function typeOfRef(node) {
       if (node?.k === 'function') {
         const f = fns.get(node.name)
-        return (
-          f &&
-          fnType(
-            f.params.map((p) => p.type),
-            f.result
-          )
-        )
+        return f && fnType(f.params.map((p) => p.type), f.result)
       }
       if (node?.k !== 'ref' || node.path.length !== 1) return
       const local = scope.get(node.path[0])
       if (local) return local.type
       const f = fns.get(node.path[0])
-      return (
-        f &&
-        fnType(
-          f.params.map((p) => p.type),
-          f.result
-        )
-      )
+      return f && fnType(f.params.map((p) => p.type), f.result)
     }
     function size(node) {
       if (!node) return
@@ -1545,11 +1534,8 @@ function validate(ir, probeAt, verifyJS, editor) {
         if (!local && f && variables(f.param).includes(result)) {
           const i = f.params.findIndex((p) => p.type === result)
           if (i >= 0) {
-            const argument =
-              node.args.find((a) => a.name === f.params[i].name) ??
-              (node.receiver && i === 0
-                ? { value: node.receiver }
-                : node.args[i - (node.receiver ? 1 : 0)])
+            const argument = node.args.find((a) => a.name === f.params[i].name) ??
+              (node.receiver && i === 0 ? { value: node.receiver } : node.args[i - (node.receiver ? 1 : 0)])
             return size(argument?.value)
           }
         }
