@@ -183,6 +183,8 @@ jobs:
           cache-dependency-path: Relay/package-lock.json
       - run: npm ci
       - run: npm test
+      - name: Verify Relay artifact freshness
+        run: git diff --exit-code --stat -- Relay.html
       - run: npm run demo
       - name: Locate Chrome
         run: |
@@ -193,7 +195,7 @@ jobs:
       - run: npm run test:reflow
 
   handbook:
-    name: Handbook and playground smoke
+    name: Handbook, playground and Tidepress smoke
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -246,7 +248,9 @@ jobs:
           cache-dependency-path: |
             frame/docs/package-lock.json
             frame/playground/package-lock.json
+            frame/examples/tidepress/package-lock.json
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm run build
       - name: Install playground dependencies
         working-directory: frame/playground
@@ -255,10 +259,26 @@ jobs:
         working-directory: frame/playground
         run: |
           npm run build
-          node pack.mjs
+          node pack.mjs --studio
+      - name: Verify handbook and playground artifact freshness
+        run: git diff --exit-code --stat -- ../demo/Handbook.html ../demo/Playground.html ../demo/Tidepress-Playground.html
       - name: Locate Chrome
         run: |
           chrome="$(command -v google-chrome || command -v google-chrome-stable)"
           test -x "$chrome"
           echo "FRAME_CHROME=$chrome" >> "$GITHUB_ENV"
       - run: npm test
+      - name: Install Tidepress dependencies
+        working-directory: frame/examples/tidepress
+        run: npm ci
+      - name: Rebuild and verify Tidepress artifact freshness
+        working-directory: frame/examples/tidepress
+        run: |
+          npm run offline
+          git diff --exit-code --stat -- ../../demo/Tidepress.html
+      - name: Verify Tidepress offline browser and export
+        working-directory: frame/examples/tidepress
+        run: |
+          export TIDEPRESS_CHROME="$FRAME_CHROME"
+          npm run test:browser
+          npm run test:export
