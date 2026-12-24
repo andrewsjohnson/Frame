@@ -57,6 +57,40 @@ A [project](modules.md) can import declarations from other files. A [JavaScript 
 
 Use ordinary arithmetic, comparisons, `==`, `!=`, `!`, short-circuit `&&` and `||`, and parentheses. String addition concatenates. `1..10` is a closed slider range. A literal like `12px` has a different type from `12`. Functions have explicit input and result types, one expression in a block or after `=`, and no recursion. Pure built-ins include `min`, `max`, `clamp` and `trace`. The first three accept either `Int` or `Float` values. `Int` and `Float` do not mix. Convert with `float(n)`, or with `round(x)`, `floor(x)` and `ceil(x)`, which fail if the result does not fit an `Int`. A whole literal such as `2` adapts where a `Float` is expected. `fixed(x, 2)` formats a `Float` with a set number of decimal places, for example for prices. Binary floating point is inexact, so `0.1 + 0.2 == 0.3` is false. Keep exact money in `Int` cents. A project function named `float`, `round`, `floor`, `ceil` or `fixed` takes precedence over the built-in. Positional arguments precede named arguments.
 
+### Dates and moments
+
+A `Date` is a day on the calendar, such as a birthday. An `Instant` is one exact moment, such as when an order was placed. Both compare with `<`, `>`, `==` and work as `sortBy` keys. Optional forms are `Date?` and `Instant?`.
+
+```frame
+component Due() {
+    let start = date(2026, 1, 31)
+    let next = start.addMonths(1)
+
+    view {
+        Column {
+            Text("Due {next.dateText()}")
+            Text("In {daysBetween(start, next)} days")
+        }
+    }
+}
+```
+
+| Function | Result |
+| --- | --- |
+| `date(year, month, day)` | A `Date`. A day that does not exist is a runtime error. |
+| `toDate(text)` | `Date?` from `2026-12-24`. |
+| `toInstant(text)` | `Instant?` from ISO 8601 text with `Z` or an offset, such as `2026-12-24T16:00:00-05:00`. |
+| `dateText`, `instantText` | ISO text. An instant is always written in UTC. |
+| `year`, `month`, `day`, `weekday` | Parts of a `Date`. Monday is weekday 1. |
+| `addDays`, `addMonths`, `addYears` | A new `Date`. January 31 plus one month is the last day of February. |
+| `daysBetween(from, to)` | Whole days, negative when `to` is earlier. |
+| `addSeconds`, `addMinutes`, `addHours` | A new `Instant`. |
+| `secondsBetween(from, to)` | Whole seconds. More than about 68 years does not fit an `Int`. |
+
+Years run from 0001 to 9999. Server and browser hold both types as ISO text, and TypeScript sees `string`. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with `perform clock.instant()`.
+
+A program that declares its own `Date` or `Instant` type keeps it, and a function of yours with one of these names takes precedence over the built-in. Time zones, localized formats and relative text are not built in yet.
+
 ### Text and list functions
 
 Call these as functions or in a chain, as in `name.trim().length()`.

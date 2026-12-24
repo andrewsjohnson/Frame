@@ -12,11 +12,14 @@ function load(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8')
 }
 // Small offline packer for our own known ES modules. Source programs are serialized as data.
+// A type or clock name in the checked program means the time module is needed.
+// A false match from text in the program only costs its size.
+const usesTime = (data) => /\b(Date|Instant)\b|clock\.instant/.test(JSON.stringify(data))
 // Select, Link and Image are marked by the checker. A live preview receives its
 // program later, so it always has their code.
 const usesControls = (node) =>
   !!node && typeof node === 'object' && (node.settles === true || Object.values(node).some(usesControls))
-function inlineRuntime(side, plan, sorts, controls) {
+function inlineRuntime(side, plan, sorts, controls, time) {
   const local = side === 'local'
   const files = local
     ? [
@@ -62,17 +65,23 @@ function inlineRuntime(side, plan, sorts, controls) {
     if (local && name === 'resources') return body.slice(body.indexOf('export function jsonSource'))
     return body
   }
+  // The scalar rules import the time module, or a stand-in for it.
+  const stub = 'const timeBuiltins = {}, timeValue = () => {}\n'
+  if (time) files.splice(files.indexOf('scalar'), 0, 'time')
   // Only programs that sort in a language need the code that reads its table.
   // A live preview receives its program later, so it always has the code.
-  return files
-    .filter((f) => f !== 'collation' || sorts)
-    .map((f) =>
-      part(f)
-        .replace(/^export \{[^}]*\}\s*$/gm, '')
-        .replace(/^import\s+(?:\{[^}]*\}|\w+)\s+from\s+['"][^'"]+['"];?/gm, '')
-        .replace(/^export /gm, '')
-    )
-    .join('\n')
+  return (
+    (time ? '' : stub) +
+    files
+      .filter((f) => f !== 'collation' || sorts)
+      .map((f) =>
+        part(f)
+          .replace(/^export \{[^}]*\}\s*$/gm, '')
+          .replace(/^import\s+(?:\{[^}]*\}|\w+)\s+from\s+['"][^'"]+['"];?/gm, '')
+          .replace(/^export /gm, '')
+      )
+      .join('\n')
+  )
 }
 
 // The Vite plugin resolves these imports from the same SDK as the compiler.
@@ -175,7 +184,8 @@ function runtime(ir, side = 'standard', shared, plan) {
           side,
           plan,
           !data || [data, data.server, data.client].some((x) => x?.collations),
-          !data || usesControls(data)
+          !data || usesControls(data),
+          !data || usesTime(data)
         )) +
     '\nconst program = ' +
     JSON.stringify(data).replace(/</g, '\\u003c') +

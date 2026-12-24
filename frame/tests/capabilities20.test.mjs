@@ -133,7 +133,7 @@ test('editor suggests operations inside action captures and knows sampled locals
   assert.ok(choices('let a = per').some((x) => x.name === 'perform'))
   assert.deepEqual(
     choices('let a = perform ').map((x) => x.name),
-    ['clock.now', 'random.int']
+    ['clock.instant', 'clock.now', 'random.int']
   )
   assert.equal(choices('let a = perform random.i')[0].name, 'int')
   assert.match(

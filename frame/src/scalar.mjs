@@ -1,3 +1,5 @@
+import { timeBuiltins, timeValue } from './time.mjs'
+
 // Both evaluators use the same scalar semantics. The general evaluator
 // additionally supplies structural equality for records, lists and variants.
 // Float arithmetic is IEEE 754 double precision. A result must stay finite.
@@ -34,7 +36,7 @@ export function scalarBinary(op, a, b, compare, float) {
       return (a / b) | 0
     case '%':
       if (!b) throw Error('Division by zero')
-      return a % b | 0
+      return (a % b) | 0
     case '<':
       return a < b
     case '<=':
@@ -58,6 +60,7 @@ function limited(text) {
   return text
 }
 export const scalarBuiltins = {
+  ...timeBuiltins,
   contains: (text, part) => text.includes(part),
   trim: (text) => text.trim(),
   lower: (text) => limited(text.toLowerCase()),
@@ -111,6 +114,7 @@ export function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
   if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
+  if (t === 'Date' || t === 'Instant') return timeValue(t, v)
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
 }

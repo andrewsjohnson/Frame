@@ -109,8 +109,27 @@ export const builtins = {
   find: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: '?<T>' },
   any: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: 'Bool' },
   all: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: 'Bool' },
-  lookup: { param: 'T,K', args: ['items:List<T>', 'key:(T) -> K', 'value:K'], result: '?<T>' }
+  lookup: { param: 'T,K', args: ['items:List<T>', 'key:(T) -> K', 'value:K'], result: '?<T>' },
+  date: { args: ['year:Int', 'month:Int', 'day:Int'], result: 'Date' },
+  toDate: { args: ['text:String'], result: '?<Date>' },
+  toInstant: { args: ['text:String'], result: '?<Instant>' },
+  dateText: { args: ['date:Date'], result: 'String' },
+  instantText: { args: ['instant:Instant'], result: 'String' },
+  year: { args: ['date:Date'], result: 'Int' },
+  month: { args: ['date:Date'], result: 'Int' },
+  day: { args: ['date:Date'], result: 'Int' },
+  weekday: { args: ['date:Date'], result: 'Int' },
+  addDays: { args: ['date:Date', 'count:Int'], result: 'Date' },
+  addMonths: { args: ['date:Date', 'count:Int'], result: 'Date' },
+  addYears: { args: ['date:Date', 'count:Int'], result: 'Date' },
+  daysBetween: { args: ['from:Date', 'to:Date'], result: 'Int' },
+  addSeconds: { args: ['instant:Instant', 'count:Int'], result: 'Instant' },
+  addMinutes: { args: ['instant:Instant', 'count:Int'], result: 'Instant' },
+  addHours: { args: ['instant:Instant', 'count:Int'], result: 'Instant' },
+  secondsBetween: { args: ['from:Instant', 'to:Instant'], result: 'Int' }
 }
+// Time types came after 1.0, so a project's own Date or Instant type wins.
+export const timeTypes = ['Date', 'Instant']
 // map also accepts a callback that takes each item's position.
 const indexedMap = { ...builtins.map, args: ['items:List<T>', 'transform:(T, Int) -> U'] }
 // Built-ins added after 1.0 yield to a project's own declaration of the same
@@ -132,7 +151,7 @@ export const resourceType = {
     { name: 'Ready', types: ['T'] }
   ]
 }
-const basic = ['Int', 'Float', 'String', 'Bool', 'Color', 'Length']
+const basic = ['Int', 'Float', 'String', 'Bool', 'Color', 'Length', ...timeTypes]
 const dataTypes = new Set([...basic, 'Paths'])
 function unique(map, decl, data = decl) {
   if (map.has(decl.name)) fail(decl, 'Duplicate declaration of ' + decl.name, 'E0201')
@@ -443,6 +462,8 @@ function readContract(src, types) {
 // layer per invocation and can reconcile each local field independently.
 export const hostOperations = {
   'clock.now': { effect: 'Time', result: 'String', params: [] },
+  // clock.now keeps returning text under the 1.x contract.
+  'clock.instant': { effect: 'Time', result: 'Instant', params: [] },
   'random.int': {
     effect: 'Random',
     result: 'Int',
@@ -659,7 +680,7 @@ function validate(ir, probeAt, verifyJS, editor) {
   const design = designChecker(ir, widgets)
   const globalNames = new Map(
     [
-      ...dataTypes,
+      ...[...dataTypes].filter((name) => !timeTypes.includes(name)),
       ...Object.keys(widgets).filter((name) => !newerWidgets.has(name)),
       ...Object.keys(builtins).filter((name) => !yielding.has(name)),
       'List',
@@ -702,6 +723,9 @@ function validate(ir, probeAt, verifyJS, editor) {
     }
   }
   const types = new Map([...records, ...sums])
+  // A program that declares one of these names keeps its own meaning for it,
+  // and does without the built-in functions that would return the other one.
+  const ownsTimeType = (signature) => timeTypes.some((t) => types.has(t) && signature.includes(t))
   // typeExists recursively enforces the data-only invariant inside lists,
   // records and sum types. A top-level component parameter normally has
   // additional choices such as Paths, Action and Binding.
@@ -950,6 +974,8 @@ function validate(ir, probeAt, verifyJS, editor) {
           fail(e, 'A host read requires an action capture or an effect declaration', 'E2101')
         if (!Object.hasOwn(hostOperations, e.name)) fail(e, 'Unknown host operation ' + e.name, 'E2001')
         const def = hostOperations[e.name]
+        if (timeTypes.includes(def.result) && types.has(def.result))
+          fail(e, `${e.name} is not available beside a project's own ${def.result} type`, 'E2001')
         e.effect = def.effect
         // Inputs to a single primitive operation are pure.
         effectZone = false
@@ -1080,13 +1106,18 @@ function validate(ir, probeAt, verifyJS, editor) {
         break
       case 'format':
         for (const part of e.parts)
-          if (typeof part !== 'string' && !basic.includes(sub(part)))
-            fail(
-              part,
-              'Only scalar values can be interpolated',
-              'E0304',
-              isOptional(part.type) ? missingHint : ''
-            )
+          if (typeof part !== 'string') {
+            const t = sub(part)
+            const temporal = timeTypes.includes(t) && !types.has(t)
+            // A project's own Date is a record, so it is rejected here as well.
+            if (!basic.includes(t) || timeTypes.includes(t))
+              fail(
+                part,
+                'Only scalar values can be interpolated',
+                'E0304',
+                isOptional(t) ? missingHint : temporal ? `Use ${t.toLowerCase()}Text(value).` : ''
+              )
+          }
         e.type = 'String'
         break
       case 'ref': {
@@ -1297,6 +1328,7 @@ function validate(ir, probeAt, verifyJS, editor) {
         if (equality && a !== b && join(a, b)) a = b = join(a, b)
         if (!equality && isOptional(a))
           fail(e.a, 'Expected a present value, found ' + a, 'E0301', missingHint)
+        const temporal = timeTypes.includes(a) && !types.has(a)
         if (a === 'Int' && b === 'Float' && e.a.k === 'literal') a = e.a.type = 'Float'
         if ((a === 'Int' && b === 'Float') || (a === 'Float' && b === 'Int')) mixedNumbers(e.b, a, b)
         expect(e.b, b, a)
@@ -1311,6 +1343,15 @@ function validate(ir, probeAt, verifyJS, editor) {
           e.type = 'Bool'
         } else if (op === '||' || op === '&&') {
           expect(e.a, a, 'Bool')
+          e.type = 'Bool'
+        } else if (temporal) {
+          if (!['<', '>', '<=', '>='].includes(op))
+            fail(
+              e,
+              'Arithmetic does not apply to ' + a,
+              'E0301',
+              a === 'Date' ? 'Use addDays or daysBetween.' : 'Use addSeconds or secondsBetween.'
+            )
           e.type = 'Bool'
         } else if (op === '+' && a === 'String') e.type = 'String'
         else if (a === 'Length' && ['+', '-'].includes(op)) e.type = 'Length'
@@ -1451,6 +1492,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           e.target = 'variant'
         } else if (
           Object.hasOwn(builtins, e.name) &&
+          !ownsTimeType([...builtins[e.name].args, builtins[e.name].result].join()) &&
           (e.builtin || !(yielding.has(e.name) && (fns.has(e.name) || records.has(e.name))))
         ) {
           // Pass a position only to a callback that declares one, so every other
@@ -1504,9 +1546,11 @@ function validate(ir, probeAt, verifyJS, editor) {
         if (
           e.target === 'builtin' &&
           e.name === 'sortBy' &&
-          !['String', 'Int', 'Float'].includes(signature(e.args[1].value.type).result)
+          !['String', 'Int', 'Float', ...timeTypes.filter((t) => !types.has(t))].includes(
+            signature(e.args[1].value.type).result
+          )
         )
-          fail(e.args[1], 'sortBy requires a String, Int or Float key', 'E0312')
+          fail(e.args[1], 'sortBy requires a String, Int, Float, Date or Instant key', 'E0312')
         if (e.target === 'builtin' && e.name === 'sortBy' && e.args[2]) checkLocale(e)
         if (e.target === 'builtin' && e.name === 'lookup') {
           const key = e.args[1].value
@@ -1559,13 +1603,25 @@ function validate(ir, probeAt, verifyJS, editor) {
     function typeOfRef(node) {
       if (node?.k === 'function') {
         const f = fns.get(node.name)
-        return f && fnType(f.params.map((p) => p.type), f.result)
+        return (
+          f &&
+          fnType(
+            f.params.map((p) => p.type),
+            f.result
+          )
+        )
       }
       if (node?.k !== 'ref' || node.path.length !== 1) return
       const local = scope.get(node.path[0])
       if (local) return local.type
       const f = fns.get(node.path[0])
-      return f && fnType(f.params.map((p) => p.type), f.result)
+      return (
+        f &&
+        fnType(
+          f.params.map((p) => p.type),
+          f.result
+        )
+      )
     }
     function size(node) {
       if (!node) return
@@ -1582,8 +1638,11 @@ function validate(ir, probeAt, verifyJS, editor) {
         if (!local && f && variables(f.param).includes(result)) {
           const i = f.params.findIndex((p) => p.type === result)
           if (i >= 0) {
-            const argument = node.args.find((a) => a.name === f.params[i].name) ??
-              (node.receiver && i === 0 ? { value: node.receiver } : node.args[i - (node.receiver ? 1 : 0)])
+            const argument =
+              node.args.find((a) => a.name === f.params[i].name) ??
+              (node.receiver && i === 0
+                ? { value: node.receiver }
+                : node.args[i - (node.receiver ? 1 : 0)])
             return size(argument?.value)
           }
         }

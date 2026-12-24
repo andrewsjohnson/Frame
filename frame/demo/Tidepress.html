@@ -868,6 +868,7 @@ Error generating stack: `+a.message+`
 const {React,createRoot}=FrameVendor
 const Studio=(()=>{
 
+const timeBuiltins = {}, timeValue = () => {}
 // An optional type is stored as ?<T>, which no program can spell. Values are
 // either null or a plain T. Show people the T? that they wrote.
 function showType(text) {
@@ -2336,6 +2337,8 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
   }
 }
 
+
+
 // Both evaluators use the same scalar semantics. The general evaluator
 // additionally supplies structural equality for records, lists and variants.
 // Float arithmetic is IEEE 754 double precision. A result must stay finite.
@@ -2372,7 +2375,7 @@ function scalarBinary(op, a, b, compare, float) {
       return (a / b) | 0
     case '%':
       if (!b) throw Error('Division by zero')
-      return a % b | 0
+      return (a % b) | 0
     case '<':
       return a < b
     case '<=':
@@ -2396,6 +2399,7 @@ function limited(text) {
   return text
 }
 const scalarBuiltins = {
+  ...timeBuiltins,
   contains: (text, part) => text.includes(part),
   trim: (text) => text.trim(),
   lower: (text) => limited(text.toLowerCase()),
@@ -2449,6 +2453,7 @@ function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
   if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
+  if (t === 'Date' || t === 'Instant') return timeValue(t, v)
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
 }
@@ -2551,8 +2556,12 @@ function selectArm(node, value, env) {
 function collectionPlan(ir, e) {
   const callback = e.args[1].value
   if (callback.k !== 'function' && (callback.k !== 'lambda' || !callback.captures)) return null
-  const scalar = (type) =>
-    ['Int', 'Float', 'String', 'Color', 'Bool', 'Length'].includes(type?.replace(/^\?<(\w+)>$/, '$1'))
+  const scalar = (type) => {
+    const name = type?.replace(/^\?<(\w+)>$/, '$1')
+    // A project's own Date or Instant is inspected like any other record.
+    if (ir.records?.some((r) => r.name === name)) return false
+    return ['Int', 'Float', 'String', 'Color', 'Bool', 'Length', 'Date', 'Instant'].includes(name)
+  }
   const t = e.type?.slice(5, -1)
   const fields = ir.records?.find((r) => r.name === t)?.params
   if (!scalar(t) && !fields?.every((f) => scalar(f.type))) return null
@@ -3912,7 +3921,7 @@ function mount(ir, options = {}) {
     })
   }
   function readHost(op, evaluate) {
-    if (op.name === 'clock.now') {
+    if (op.name === 'clock.now' || op.name === 'clock.instant') {
       const ms = providers.time()
       if (!Number.isSafeInteger(ms) || Math.abs(ms) > 8640000000000000)
         throw new FrameError(

@@ -23,6 +23,7 @@ const runtimeFiles = new Set(
     'local-labels',
     'update-trace',
     'scalar',
+    'time',
     'values',
     'collation',
     'collections',

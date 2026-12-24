@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { complete, compile, diagnostics, compileProject, projectFileIR } from '../src/index.mjs'
 
 const textFunctions =
-  'contains endsWith length lower replace split startsWith toFloat toInt trim upper'.split(' ')
+  'contains endsWith length lower replace split startsWith toDate toFloat toInstant toInt trim upper'.split(
+    ' '
+  )
 
 function at(marked, ir) {
   const pos = marked.indexOf('^')
@@ -48,7 +50,9 @@ test('server action snippets create data-only contracts and preserve existing de
     assert.deepEqual(at('record Item{id:Int} ' + context).names, [
       'Bool',
       'Color',
+      'Date',
       'Float',
+      'Instant',
       'Int',
       'Item',
       'Length',

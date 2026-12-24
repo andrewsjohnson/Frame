@@ -1100,7 +1100,7 @@ export function mount(ir, options = {}) {
     })
   }
   function readHost(op, evaluate) {
-    if (op.name === 'clock.now') {
+    if (op.name === 'clock.now' || op.name === 'clock.instant') {
       const ms = providers.time()
       if (!Number.isSafeInteger(ms) || Math.abs(ms) > 8640000000000000)
         throw new FrameError(
