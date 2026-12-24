@@ -68,33 +68,43 @@ test('identity follows the key when a position changes', () => {
 })
 
 test('a retained screen always matches a new one', () => {
-  const ir = compile(source)
+  // Edits keep the untouched records, so this also covers rows that are reused.
+  const ir = compile(`record Task { id: Int, name: String, done: Bool }
+component App(initial: List<Task>, only: Bool = false, mark: Int = 0) {
+    state tasks = initial
+    state open = only
+    state count = mark
+    action flip() { edit { tasks = reverse(tasks) } }
+    action spin() { edit { tasks = rotate(tasks) } }
+    action drop(id: Int) { edit { tasks = tasks.filter(t => t.id != id) } }
+    action add(id: Int) { edit { tasks = append(tasks, Task(id: id, name: "new", done: id % 3 == 0)) } }
+    action toggle() { edit { open = !open } }
+    action tick() { edit { count = count + 1 } }
+    view {
+        for task, i in tasks.filter(t => !open || !t.done) key task.id { Text("{i} {task.name}") }
+        for task, i in tasks key task.id { Text("{count} {i} {task.id}") Text(task.name) }
+    }
+}`)
   let seed = 5
   const random = (n) => (seed = (seed * 48271) % 2147483647) % n
-  let props = { tasks: Array.from({ length: 9 }, (_, i) => task(i)), open: false, unit: '#' }
-  const app = mount(ir, { props })
-  let next = 20
+  const app = mount(ir, {
+    props: { initial: Array.from({ length: 9 }, (_, i) => task(i, i % 2 === 0)) }
+  })
+  const steps = ['flip', 'spin', 'drop', 'add', 'toggle', 'tick']
+  let reused = 0
   for (let i = 0; i < 300; i++) {
-    const tasks = [...props.tasks]
-    const at = random(tasks.length + 1)
-    const step = random(7)
-    if (step === 0) tasks.splice(at, 0, task(next++))
-    else if (step === 1) tasks.splice(at, 1)
-    else if (step === 2) tasks.reverse()
-    else if (step === 3 && tasks[at]) tasks[at] = { ...tasks[at], done: !tasks[at].done }
-    else if (step === 4) tasks.push(...tasks.splice(0, 1))
-    props = {
-      tasks: tasks.slice(0, 30),
-      open: step === 5 ? !props.open : props.open,
-      unit: step === 6 ? props.unit + '.' : props.unit
-    }
-    app.setProps(props)
-    assert.deepEqual(
-      flat(app.getSnapshot().view),
-      flat(mount(ir, { props }).getSnapshot().view),
-      'step ' + i
-    )
+    const old = new Set(app.getSnapshot().view)
+    const step = steps[random(steps.length)]
+    if (step === 'drop') app.dispatch(step, app.getConfirmedState().tasks[random(12)]?.id ?? -1)
+    else if (step === 'add') app.dispatch(step, 20 + i)
+    else app.dispatch(step)
+    const { view } = app.getSnapshot()
+    reused += view.filter((n) => old.has(n)).length
+    const { tasks, open, count } = app.getConfirmedState()
+    const fresh = mount(ir, { props: { initial: tasks, only: open, mark: count } })
+    assert.deepEqual(flat(view), flat(fresh.getSnapshot().view), step + ' at ' + i)
   }
+  assert.ok(reused > 1000)
 })
 
 test('only rows whose own position changed render again', () => {
