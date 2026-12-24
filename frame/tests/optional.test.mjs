@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { compile, compileProject, mount } from '../src/index.mjs'
+import { compile, compileProject, jsonSource, mount } from '../src/index.mjs'
 import { emitDeclarations } from '../src/declarations.mjs'
 import { formatFrame } from '../src/format.mjs'
 import { complete } from '../src/editor.mjs'
@@ -150,4 +150,41 @@ test('nullable TypeScript signatures become optional types', (t) => {
   }
   assert.equal(check('find', '1').status, 0)
   assert.match(check('bad', '"x"').stderr, /must accept null/)
+})
+
+test('jsonSource leaves missing arguments out of the URL', async () => {
+  const urls = []
+  const read = jsonSource('https://example.com/items?view=all', {
+    fetch: async (url) => {
+      urls.push(url.search)
+      return new Response('7', { headers: { 'content-type': 'application/json' } })
+    }
+  })
+  await read({ query: null }, {})
+  await read({ query: null, page: 2, open: false, name: '' }, {})
+  assert.deepEqual(urls, ['?view=all', '?view=all&page=2&open=false&name='])
+  await assert.rejects(read({ query: ['a'] }, {}), /must be scalar: query/)
+  // The same call from a program, with none as an argument.
+  const source = `source api.find(query: String?, page: Int) -> Int
+client component A() { resource found = api.find(none, 2) view { match found { Loading => Text("wait") Failed(e) => Text(e) Ready(n) => Text("got {n}") } } }`
+  const m = mount(compile(source), { sources: { 'api.find': read } })
+  const stop = m.subscribe(() => {})
+  await new Promise((done) => setTimeout(done, 20))
+  assert.equal(m.getSnapshot().view[0].args.text, 'got 7')
+  assert.equal(urls.at(-1), '?view=all&page=2')
+  stop()
+  m.dispose()
+})
+
+test('an absent optional field never reads an inherited member', () => {
+  const source = `record R { id: Int, toString: String?, hasOwnProperty: Int?, valueOf: List<Int>? }
+component A(r: R) { view { Text("{r.toString ?? "none"} {r.hasOwnProperty ?? 0} {r.valueOf == none}") } }`
+  const show = (r) => {
+    const m = mount(compile(source), { props: { r } })
+    const { text } = m.getSnapshot().view[0].args
+    m.dispose()
+    return text
+  }
+  assert.equal(show({ id: 1 }), 'none 0 true')
+  assert.equal(show({ id: 1, toString: 'own', hasOwnProperty: 4 }), 'own 4 true')
 })
