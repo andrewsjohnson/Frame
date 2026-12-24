@@ -282,10 +282,13 @@ An arrow type describes the parameter and result types. Ordinary expressions req
 | --- | --- |
 | `filter(xs, x => predicate)` | Keep matching elements in input order. The predicate returns Bool. |
 | `map(xs, x => expression)` | Build a new list with the expression’s element type. |
+| `map(xs, (x, i) => expression)` | Also read the item's position in that list, from 0. |
 | `reduce(xs, initial, (acc, x) => expression)` | Fold from the left. The callback returns the accumulator type. Empty input returns the initial value. |
 | `sortBy(xs, x => key)` | Stable ascending order by Int or String. Keys are evaluated once per element. Strings compare by UTF-16 code unit. |
 | `contains(text, part)` | Case-sensitive substring test. Use `lower` on both inputs for simple case-insensitive matching. |
 | `lower(text)` and `trim(text)` | Unicode default lowercase conversion and trimming of surrounding whitespace. |
+
+`names.map((name, i) => "{i + 1}. {name}")` numbers a list. The position counts the items `map` receives, so `names.filter(...).map(...)` numbers the filtered list. A named function or a function value with a second Int parameter works too. Other list functions do not pass a position. To refer to one item later, keep its id and use `find` or `lookup`, because positions change with the list.
 
 ## Typed chains
 
