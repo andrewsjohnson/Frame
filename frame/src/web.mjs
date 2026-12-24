@@ -57,8 +57,8 @@ function inlineRuntime(side, plan, navigation) {
     if (local && name === 'resources') return body.slice(body.indexOf('export function jsonSource'))
     return body
   }
-  // Direct checklists still use Frame's input validation and error types.
-  const selected = side === 'directRows' ? ['parser', 'scalar', 'values'] : files
+  // Compiled checklist validation uses the standard Frame error type.
+  const selected = side === 'directRows' ? ['parser'] : files
   return selected
     .map((f) =>
       part(f)
@@ -207,13 +207,13 @@ if(import.meta.hot) import.meta.hot.accept()
   }
   const plan = options?.local === false ? null : localPlan(ir)
   if (options?.direct && !options.sourceMap && !shared) {
-    const code = directModule(ir, plan, options.onDirectFallback)
+    const code = directModule(ir, plan, options.onDirectFallback, options.local !== false)
     if (code) {
       const resources = load('./resources.mjs')
       return (
         directive +
         code +
-        (plan.rows ? inlineRuntime('directRows') + '\n' : '') +
+        (!plan || plan.rows ? inlineRuntime('directRows') + '\n' : '') +
         load('./pool.mjs') +
         '\n' +
         resources.slice(resources.indexOf('export function jsonSource'))

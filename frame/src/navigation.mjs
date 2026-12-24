@@ -1,6 +1,6 @@
 // URL fragments work offline, on static hosts and within React applications.
 // The codec is pure. Only the browser adapter below owns history listeners.
-export function destinationCodec(ir) {
+export function destinationCodec(ir, paths = false) {
   const schema = ir.components.find((c) => c.name === ir.entry)?.destination
   if (!schema) throw Error('Missing entry destination')
   const { screen, query, recover } = schema
@@ -25,10 +25,19 @@ export function destinationCodec(ir) {
       const [path, queryString = '', extra] = hash.slice(2).split('?')
       if (extra !== undefined) return invalid()
       const [slug, ...parts] = path.split('/')
-      const variant = screens.find((v) => v.name.toLowerCase() === slug)
-      if (!variant || parts.length !== variant.types.length) return invalid()
-      const values = parts.map((s, i) => scalar(variant.types[i], decodeURIComponent(s)))
-      const patch = { [key]: { tag: variant.name, values } }
+      const patch = {}
+      if (!paths || path) {
+        const variant = screens.find((v) => v.name.toLowerCase() === slug)
+        if (!variant || parts.length !== variant.types.length) return invalid()
+        const values = parts.map((s, i) => {
+          const raw = decodeURIComponent(s)
+          // A URL parser resolves dot segments even when percent-encoded.
+          // Escape those, empty values, and the escape prefix itself.
+          const unescape = paths && /^~(?:\.{0,2}$|~)/.test(raw)
+          return scalar(variant.types[i], unescape ? raw.slice(1) : raw)
+        })
+        patch[key] = { tag: variant.name, values }
+      }
       for (const pair of queryString ? queryString.split('&') : []) {
         const [name, encoded, tail] = pair.split('=')
         if (encoded == null || tail != null || !fields.has(name) || Object.hasOwn(patch, name))
@@ -43,7 +52,13 @@ export function destinationCodec(ir) {
   function write(state, defaults = {}) {
     const current = state[key]
     const encode = (v) => encodeURIComponent(String(v?.tag ?? v).toWellFormed())
-    const path = [current.tag.toLowerCase(), ...current.values.map(encode)].join('/')
+    const path = [
+      current.tag.toLowerCase(),
+      ...current.values.map((v) => {
+        const segment = encode(v)
+        return paths && /^(?:\.{0,2}$|~)/.test(segment) ? '~' + segment : segment
+      })
+    ].join('/')
     const pairs = []
     for (const name of fields.keys()) {
       const value = state[name]
@@ -55,17 +70,70 @@ export function destinationCodec(ir) {
   return { key, read, write }
 }
 
-export function connectDestination(ir, instance, root) {
+// A base matches complete path segments. Returning null marks a URL owned
+// by the surrounding application. In particular /docs never owns /docset.
+function destinationPaths(options) {
+  if (options.mode !== 'path') throw TypeError('Expected navigation mode "path"')
+  const base = options.base ?? '/'
+  if (
+    typeof base !== 'string' ||
+    !base.startsWith('/') ||
+    !/^(?:\/[A-Za-z0-9._~-]+)*\/?$/.test(base) ||
+    base.split('/').some((part) => part === '.' || part === '..')
+  )
+    throw TypeError('Invalid Frame navigation base path')
+  const prefix = base.replace(/\/$/, '')
+  const router = options.router
+  if (router && ['read', 'navigate', 'subscribe'].some((name) => typeof router[name] !== 'function'))
+    throw TypeError('A Frame router must provide read, navigate and subscribe')
+  function parse(input) {
+    if (input == null) return null
+    const raw = String(input)
+    // Only use local paths from request URLs. Origins are never propagated
+    // to a history write, including when the host supplies an absolute URL.
+    let url
+    try {
+      if (!/^(?:\/(?![/\\])|https?:\/\/)/i.test(raw)) return null
+      url = new URL(raw, 'https://frame.invalid/')
+    } catch {
+      return null
+    }
+    if (url.pathname !== prefix && !url.pathname.startsWith(prefix + '/')) return null
+    return '#' + (url.pathname.slice(prefix.length) || '/') + url.search
+  }
+  function read(win) {
+    if (router) return parse(router.read())
+    return win ? parse(win.location.pathname + win.location.search) : null
+  }
+  return { read, parse, link: (fragment) => prefix + fragment.slice(1) }
+}
+
+// Read the same route for SSR and the initial client render. Never touch
+// history, subscribe, or start effects before React commits.
+export function initialDestination(ir, options) {
+  const paths = destinationPaths(options)
+  const route =
+    options.url == null
+      ? paths.read(typeof window === 'undefined' ? null : window)
+      : paths.parse(options.url)
+  return route === null ? {} : destinationCodec(ir, true).read(route)
+}
+
+export function connectDestination(ir, instance, root, options, onError) {
   const win = root.ownerDocument.defaultView
   const { history, location } = win
-  const { key, read, write } = destinationCodec(ir)
+  const router = options?.router
+  const paths = options && destinationPaths(options)
+  const { key, read, write } = destinationCodec(ir, !!paths)
   const home = '#/' + instance.destinationDefaults[key].tag.toLowerCase()
   const encoded = () => write(instance.getSnapshot().state, instance.destinationDefaults)
+  const address = () => (paths ? paths.read(win) : location.hash)
   const panes = () => [...root.querySelectorAll('[data-frame-part]')]
   const previous = history.scrollRestoration
-  history.scrollRestoration = 'manual'
   let restoring = false,
-    hash,
+    disposed = false,
+    sequence = 0,
+    route,
     current,
     frame
   function capture() {
@@ -95,24 +163,57 @@ export function connectDestination(ir, instance, root) {
     })
   }
   function visit() {
-    if (location.hash === hash) return
+    if (disposed) return
+    const next = address()
+    if (next === route) return
+    sequence++
+    route = next
+    if (!router) {
+      history.scrollRestoration = next === null ? previous : 'manual'
+      if (next === null) win.cancelAnimationFrame(frame)
+    }
+    if (next === null) return
     restoring = true
     try {
-      instance.restoreDestination(read(location.hash))
-      hash = location.hash
+      instance.restoreDestination(read(next))
       current = encoded()
-      const saved = history.state?.frameDestination
-      restore(saved?.path === current ? saved : null)
+      if (!router) {
+        const saved = history.state?.frameDestination
+        if (!paths || !location.hash) restore(saved?.path === current ? saved : null)
+      }
     } finally {
       restoring = false
     }
   }
+  // An external router owns both history and scroll. Its listener is the
+  // authority for redirects. Ignore stale vetoes after another navigation.
+  function delegate(next, push) {
+    const token = ++sequence
+    route = current = next
+    function rollback(error) {
+      if (disposed || sequence !== token) return
+      route = undefined
+      visit()
+      if (error) (onError ?? console.error)(error)
+    }
+    try {
+      const result = router.navigate(paths.link(next), { replace: !push })
+      if (result === false) rollback()
+      else if (result?.then)
+        Promise.resolve(result).then((ok) => {
+          if (ok === false) rollback()
+        }, rollback)
+    } catch (error) {
+      rollback(error)
+    }
+  }
   visit()
   const unsubscribe = instance.subscribe(() => {
-    if (restoring) return
+    if (restoring || route === null) return
     const next = encoded()
     if (next === current) return
     const push = next.split('?')[0] !== current.split('?')[0]
+    if (router) return delegate(next, push)
     // Retain the entry screen across sibling details and reloads. Browser
     // Back can independently return to each intermediate history entry.
     const saved = push ? { path: current, ...capture() } : null
@@ -123,24 +224,39 @@ export function connectDestination(ir, instance, root) {
       history[push ? 'pushState' : 'replaceState'](
         { ...history.state, frameDestination: back, frameReturn: origin },
         '',
-        next
+        paths ? paths.link(next) + (push ? '' : location.hash) : next
       )
-    } catch {
+    } catch (error) {
       // Some file URL contexts disallow pushState. Keep navigation local.
+      if (paths) {
+        route = undefined
+        visit()
+        ;(onError ?? console.error)(error)
+        return
+      }
       if (push) location.hash = next
       else location.replace(next)
     }
     current = next
-    hash = location.hash
+    route = address()
     if (push) restore(back)
   })
-  win.addEventListener('hashchange', visit)
-  win.addEventListener('popstate', visit)
+  let detach
+  if (router) detach = router.subscribe(visit)
+  else {
+    if (!paths) win.addEventListener('hashchange', visit)
+    win.addEventListener('popstate', visit)
+  }
   return () => {
-    win.removeEventListener('hashchange', visit)
+    disposed = true
+    unsubscribe()
+    if (router) {
+      detach()
+      return
+    }
+    if (!paths) win.removeEventListener('hashchange', visit)
     win.removeEventListener('popstate', visit)
     win.cancelAnimationFrame(frame)
     history.scrollRestoration = previous
-    unsubscribe()
   }
 }

@@ -12,7 +12,7 @@ const dataset = [
 ]
 try {
   for (const [i, source] of [
-    ...['Counter', 'Score', 'DirectInvoice', 'Quote', 'ConditionalCounter', 'Issues'].map((name) =>
+    ...['Counter', 'Score', 'DirectInvoice', 'Quote', 'ConditionalCounter', 'Issues', 'DirectIssues'].map((name) =>
       readFileSync(name + '.frame', 'utf8')
     ),
     `component Negative(start:Int=7) {

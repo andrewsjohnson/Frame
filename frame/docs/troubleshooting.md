@@ -2,7 +2,7 @@
 
 ## The terminal cannot find Frame
 
-Frame 1.4.0-preview.1 ships as an archive. Run the local CLI with Node. From the extracted directory, use `node frame/bin/frame.mjs --version`. From a sibling app directory such as `hello-frame`, use `node ../frame/bin/frame.mjs --version`.
+Frame 1.4.0-rc.1 ships as an archive. Run the local CLI with Node. From the extracted directory, use `node frame/bin/frame.mjs --version`. From a sibling app directory such as `hello-frame`, use `node ../frame/bin/frame.mjs --version`.
 
 ## A build refuses to overwrite a file
 

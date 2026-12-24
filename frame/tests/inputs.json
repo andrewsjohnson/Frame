@@ -1,4 +1,5 @@
 {
+  "service14.test.mjs":{"inputs":["src","examples/favorites"]},
   "catalog14.test.mjs":{"inputs":["src"]},
   "destinations14.test.mjs":{"inputs":["src","vendor/react.js"]},
   "dependencies14.test.mjs":{"inputs":["src","examples/favorites","vendor/react.js","vendor/NOTICE.txt"]},

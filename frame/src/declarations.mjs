@@ -259,6 +259,7 @@ export function emitDeclarations(input) {
       'declare const App: React.ComponentType<Props>\nexport default App\n' +
         config +
         'export declare function configure(options?: Options): React.ComponentType<Props>\nexport declare const cssText: string',
+      ...(entry.destination ? [navigationAPI] : []),
       hostAPI
     ].join('\n\n') + '\n'
   )
@@ -284,6 +285,18 @@ export type RecoverableSource<A,T,E> = (args: A, context: ReadContext<T> & {
   readonly attempt: number
   fail(error: E): never
 }) => T | PromiseLike<T>`
+const navigationAPI = `export interface Options {
+  navigation?: {
+    mode: "path"
+    base?: string
+    url?: string | URL
+    router?: {
+      read(): string | URL
+      navigate(path: string, options: { replace: boolean }): void | boolean | Promise<void | boolean>
+      subscribe(listener: () => void): () => void
+    }
+  }
+}`
 const hostAPI = `${dataAPI}
 export type PartProps = { className?: string, style?: React.CSSProperties }
 export type Binding<T> = {

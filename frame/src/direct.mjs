@@ -1,10 +1,11 @@
+import { localPlan } from './local-plan.mjs'
 import { emitLocalCSS } from './design.mjs'
 
 // Only emit code for a fully recognized tree. Never splice source identifiers
 // into JavaScript. Integer operations follow scalarBinary's Int32 rules.
 const quote = (x) => JSON.stringify(x).replace(/</g, '\\u003c')
 const skip = Symbol()
-export function directModule(ir, plan, fallback) {
+export function directModule(ir, plan, fallback, allowLists = true) {
   let reason = 'unsupported expression, view or action'
   function need(ok, detail) {
     if (!ok) {
@@ -13,12 +14,21 @@ export function directModule(ir, plan, fallback) {
     }
   }
   try {
-    need(plan, 'the component needs the general renderer')
     need(!ir.design, 'the component uses a design system')
-    need(!plan.writes, 'the component has server writes')
     need(ir.components.length === 1, 'the program has multiple components')
     const c = ir.components[0]
-    if (plan.rows) return fixedRows(ir, c, plan, need)
+    // A membership edit disqualifies the regular local renderer. Check these
+    // actions separately and reuse the planner for the *unchanged* view. The
+    // stripped plan never goes to the fallback or replaces the original IR.
+    if (!plan && allowLists && c.actions.length && c.fields[0]?.type.startsWith('List<')) {
+      const actions = c.actions.map((a) => ({ ...a, steps: [{ k: 'edit', changes: [] }] }))
+      const shape = localPlan({ ...ir, components: [{ ...c, actions }] })
+      need(shape?.rows, 'the keyed screen needs the general renderer')
+      return keyedRows(ir, c, shape, need)
+    }
+    need(plan, 'the component needs the general renderer')
+    need(!plan.writes, 'the component has server writes')
+    if (plan.rows) return keyedRows(ir, c, plan, need)
     const names = new Map(),
       actions = new Map(),
       init = [],
@@ -318,8 +328,10 @@ function Branch({slot,yes,no}){
 }
 `
 
-function moduleSource(ir, c, checks, body, views, { branches, commands } = {}) {
-  return `import {createElement as h,useState,Fragment${branches ? ',useSyncExternalStore' : ''}} from "react"
+function moduleSource(ir, c, checks, body, views, { branches, commands, rows, changing } = {}) {
+  return `import {createElement as h,useState,Fragment${branches || changing ? ',useSyncExternalStore' : ''}} from "react"
+${rows ? 'import {jsx,jsxs} from "react/jsx-runtime"' : ''}
+${changing ? listRuntime : ''}
 ${branches ? branchRuntime : ''}
 export const cssText=${quote(emitLocalCSS(ir))}
 export function configure(options={}) {
@@ -344,32 +356,157 @@ export default configure()
 `
 }
 
-// Specialize a fixed collection with one checkbox binding. localPlan has
-// already established immutable keys and fixed membership. The additional
-// checks here exclude any cross-row dependencies other than a single count.
-function fixedRows(ir, c, plan, need) {
+// Snapshot arrays are immutable. A membership edit reconciles the range,
+// reusing the same keyed React elements for unchanged records. Checkbox
+// edits never notify the range, since only the input and total can change.
+const listRuntime = `
+function RangeView({read,watch}){
+  return useSyncExternalStore(watch,read,read)
+}
+`
+
+// Generate a bounded validator for this exact primitive record instead of
+// shipping the interpreter's recursive value decoder and record schema.
+function rowChecks(input, record) {
+  const name = quote(input.name)
+  const e = (type) => 'throw TypeError(' + quote('Expected a ' + type + ' value') + ')'
+  const shape = record.params.map((p) => '!Object.hasOwn(item,' + quote(p.name) + ')').join('||')
+  const checks = record.params.map(({ name, type }, i) => {
+    const id = 'v' + i
+    const bad =
+      type === 'String'
+        ? `typeof ${id}!=="string"||${id}.length>65536`
+        : type === 'Int'
+          ? `!Number.isInteger(${id})||${id}!==(${id}|0)`
+          : `typeof ${id}!=="boolean"`
+    return `const ${id}=item[${quote(name)}]
+      if(${bad})${e(type)}`
+  })
+  const fields = record.params.map(({ name }, i) => quote(name) + ':v' + i)
+  return `const input=Object.hasOwn(props,${name})?props[${name}]:undefined
+    if(input===undefined)throw new FrameError("R0002",${quote('Missing input ' + input.name)},${input.at},"Supply props or give the parameter a default.")
+    if(!Array.isArray(input)||input.length>2048)${e(input.type)}
+    const rows=Array.from(input,item=>{
+      if(!item||typeof item!=="object"||Array.isArray(item)||Object.keys(item).length!==${record.params.length}||${shape})${e(record.name)}
+      ${checks.join('\n      ')}
+      return {${fields.join(',')}}
+    })`
+}
+
+function listEdits(c, state, serial, record, need) {
+  need(c.actions.length <= 32)
+  function atom(e) {
+    if (e.k === 'literal' && ['Bool', 'Int'].includes(e.type)) return quote(e.value)
+    if (e.k === 'ref' && serial && e.path.length === 1 && e.path[0] === serial.name) return 'serial'
+    need(
+      e.k === 'format' &&
+        e.parts.length <= 128 &&
+        e.parts.every((p) => typeof p === 'string' || p.k === 'ref')
+    )
+    return (
+      'text(""' +
+      e.parts.map((p) => '+' + (typeof p === 'string' ? quote(p) : atom(p))).join('') +
+      ',' +
+      e.at +
+      ')'
+    )
+  }
+  const output = new Map()
+  for (const a of c.actions) {
+    need(!a.params?.length && !a.single && !a.latest && a.steps.length === 1 && a.steps[0].k === 'edit')
+    const [change, increment, ...rest] = a.steps[0].changes
+    need(
+      change &&
+        !rest.length &&
+        change.op === '=' &&
+        change.target.path.length === 1 &&
+        change.target.path[0] === state.name &&
+        change.target.origin === 'state'
+    )
+    const op = change.value
+    need(
+      op.target === 'builtin' &&
+        op.args[0]?.value.k === 'ref' &&
+        op.args[0].value.path.length === 1 &&
+        op.args[0].value.path[0] === state.name
+    )
+    const arg = op.args[1]?.value
+    let next
+    switch (op.name) {
+      case 'reverse':
+        next = 'items.slice().reverse()'
+        break
+      case 'rotate':
+        next = 'items.length?[...items.slice(1),items[0]]:items'
+        break
+      case 'filter': {
+        need(arg.k === 'lambda' && arg.params.length === 1)
+        const negative = arg.body.k === 'unary' && arg.body.op === '!'
+        const test = negative ? arg.body.a : arg.body
+        need(test.k === 'ref' && test.path.length === 2 && test.path[0] === arg.params[0].name)
+        next = `items.filter(s=>${negative ? '!' : ''}s.value[${quote(test.path[1])}])`
+        break
+      }
+      case 'append': {
+        need(
+          arg.target === 'record' && arg.type === record.name && arg.args.length === record.params.length
+        )
+        const fields = arg.args.map((p) => quote(p.name) + ':' + atom(p.value))
+        next = `[...items,{value:{${fields.join(',')}}}]`
+        break
+      }
+      default:
+        need(false, 'unsupported keyed list edit')
+    }
+    let advance = ''
+    if (increment) {
+      need(
+        serial &&
+          increment.target.path.length === 1 &&
+          increment.target.origin === 'state' &&
+          increment.target.path[0] === serial.name &&
+          increment.op === '+=' &&
+          increment.value.k === 'literal'
+      )
+      advance = 'serial=(serial+' + quote(increment.value.value) + ')|0'
+    }
+    output.set(
+      a.name,
+      `()=>{try{replace(${next},${op.at});${advance}}catch(e){(options.onError??console.error)(e)}}`
+    )
+  }
+  return output
+}
+
+function keyedRows(ir, c, plan, need) {
   const [input] = c.params
-  const [state, tally] = c.fields
+  const [state] = c.fields
+  const changing = !!c.actions.length
+  const derived = c.fields.filter((f) => f.k === 'let')
+  const [tally] = derived
+  const [serial] = c.fields.slice(1).filter((f) => f.k === 'state')
   need(
     c.params.length === 1 &&
-      c.fields.length <= 2 &&
-      !c.actions.length &&
+      c.fields.length === 1 + Number(!!tally) + Number(!!serial) &&
+      (!serial || (changing && serial.type === 'Int' && serial.value.k === 'literal')) &&
       !['style', 'className', 'frameMode', 'frameTheme', 'partProps'].includes(input.name) &&
-      state.k === 'state' &&
+      state?.k === 'state' &&
       state.value.origin === 'param' &&
       state.value.path[0] === input.name &&
       input.type.startsWith('List<') &&
       !input.init &&
       Object.keys(plan.rows.ends).length === 1 &&
       plan.views.length <= 128,
-    'the keyed screen needs one fixed collection input'
+    'the keyed screen needs one collection input'
   )
   const record = ir.records.find((r) => r.name === input.type.slice(5, -1))
   need(
     record &&
+      record.params.length > 0 &&
       record.params.length <= 128 &&
       record.params.every((p) => ['Int', 'String', 'Bool'].includes(p.type))
   )
+  const actions = listEdits(c, state, serial, record, need)
   let sign = 0,
     predicate
   if (tally) {
@@ -392,12 +529,11 @@ function fixedRows(ir, c, plan, need) {
   let loop,
     binding,
     field,
+    view,
     rowReads = 0,
     index = 0
   function caption(e, inRow) {
     need(e?.k === 'format')
-    // The only mutable text outside a row is a count (0..2048). Reject
-    // any label that might overflow after a successful checkbox edit.
     if (!inRow) need(e.parts.reduce((n, p) => n + (typeof p === 'string' ? p.length : 4), 0) <= 65536)
     const parts = e.parts.map((part) => {
       if (typeof part === 'string') return quote(part)
@@ -417,18 +553,23 @@ function fixedRows(ir, c, plan, need) {
       need(!loop && v.list.path[0] === state.name && v.children.length > 0)
       loop = v
       const children = v.children.map((child) => draw(child, true, v.children.length === 1))
-      const result = children.length === 1 ? children[0] : `h(Fragment,{key},${children.join(',')})`
-      return `h(Fragment,null,rows.map(row=>{
-        const key=row[${quote(v.key.path[1])}]
-        let checked=row[bound]
-        return ${result}
-      }))`
+      view =
+        children.length === 1 ? children[0] : `jsxs(Fragment,{children:[${children.join(',')}]},key)`
+      return changing ? 'jsx(RangeView,{read,watch})' : 'jsx(Fragment,{children:elements})'
     }
     need(v.k === 'widget' && !v.part && !v.appearance?.length && !v.mode && !v.skin)
-    const attrs = `${withKey ? 'key,' : ''}className:${quote('frame-' + v.name.toLowerCase())},"data-frame-node":${v.at}`
+    const attrs = `className:${quote('frame-' + v.name.toLowerCase())},"data-frame-node":${v.at}`
+    const keyArg = withKey ? ',key' : ''
     if (v.children) {
       need(['Row', 'Column', 'Grid'].includes(v.name) && !v.args.length)
-      return `h("div",{${attrs}},${v.children.map((child) => draw(child, inRow)).join(',')})`
+      const children = v.children.map((child) => draw(child, inRow))
+      return `jsxs("div",{${attrs},children:[${children.join(',')}]}${keyArg})`
+    }
+    if (v.name === 'Button') {
+      const args = Object.fromEntries(v.args.map((a) => [a.name, a.value]))
+      const run = actions.get(args.onPress?.path?.[0])
+      need(!inRow && v.args.length === 2 && run && args.label?.parts.every((p) => typeof p === 'string'))
+      return `jsx("button",{type:"button",${attrs},onClick:${run},children:${caption(args.label, false)}})`
     }
     if (v.name === 'Toggle') {
       const args = Object.fromEntries(v.args.map((a) => [a.name, a.value]))
@@ -439,23 +580,20 @@ function fixedRows(ir, c, plan, need) {
       binding = args.value
       field = binding.ref.path[1]
       need(!predicate || predicate === field)
-      // Input and count are the only mutable values. The ref can detach
-      // and reattach with a retained React subtree after an edit.
-      return `h("label",{${attrs}},${caption(args.label, true)},
-        h("input",{type:"checkbox",defaultChecked:checked,
-          ref:node=>{if(node && node.checked!==checked)node.checked=checked},
+      return `jsxs("label",{${attrs},children:[${caption(args.label, true)},
+        jsx("input",{type:"checkbox",defaultChecked:row[bound],
+          ref:node=>{if(node && node.checked!==row[bound])node.checked=row[bound]},
           onChange:event=>{
+            ${changing ? 'if(!slot.active)return' : ''}
             const input=event.currentTarget, next=input.checked
-            if(checked===next)return
-            checked=next
+            if(row[bound]===next)return
+            row[bound]=next
             input.defaultChecked=next
             ${sign ? 'total+=next?' + sign + ':' + -sign + ';publish()' : ''}
           }
-        }))`
+        })]}${keyArg})`
     }
     need(['Title', 'Text', 'ErrorText'].includes(v.name) && v.args.length === 1)
-    // Even another caption depending on the same checkbox requires a
-    // different update strategy. Never let a count edit stale a row label.
     need(!inRow || !plan.views[i], 'a row caption depends on mutable data')
     const title = caption(v.args[0].value, inRow)
     let extra = v.name === 'ErrorText' ? ',role:"alert"' : ''
@@ -465,34 +603,56 @@ function fixedRows(ir, c, plan, need) {
       extra += `,ref:node=>{${n}=node;if(node&&node.textContent!==${title})node.textContent=${title}}`
       updates.push(`if(${n})${n}.firstChild.data=${title}`)
     }
-    return `h("${v.name === 'Title' ? 'h2' : 'span'}",{${attrs}${extra}},${title})`
+    return `jsx("${v.name === 'Title' ? 'h2' : 'span'}",{${attrs}${extra},children:${title}}${keyArg})`
   }
   const views = c.views.map((v) => draw(v))
-  need(loop && binding)
+  need(loop && binding && view)
   const key = quote(loop.key.path[1])
-  const schema = quote({
-    records: [{ name: record.name, params: record.params.map(({ name, type }) => ({ name, type })) }]
-  })
-  const checks = `
-    const input=Object.hasOwn(props,${quote(input.name)})?props[${quote(input.name)}]:undefined
-    if(input===undefined)throw new FrameError("R0002",${quote('Missing input ' + input.name)},${input.at},"Supply props or give the parameter a default.")
-    const rows=normalize(${schema},${quote(input.type)},input)`
+  const checks = rowChecks(input, record)
   const body = `
       const bound=${quote(field)}
       function text(value,at){
         if(value.length>65536)throw new FrameError("R0001","Text exceeds 65536 characters",at)
         return value
       }
-      const seen=new Set()
-      let total=${sign ? '0' : 'rows.length'}
-      for(const row of rows){
-        if(${fixed}+(seen.size+1)*${width}>4096)throw new FrameError("R0601","View exceeds 4096 nodes",${loop.at})
-        const key=row[${key}]
-        if(seen.has(key))throw new FrameError("R0602","Duplicate list key "+JSON.stringify(key)+" in writable source",${loop.key.at},"Choose a unique, stable key for each item.")
-        seen.add(key)
-        ${sign ? 'if(' + (sign < 0 ? '!' : '') + 'row[bound])total++' : ''}
-      }
       ${refs.join('\n      ')}
-      function publish(){${updates.join(';')}}`
-  return moduleSource(ir, c, checks, body, views)
+      function publish(){${updates.join(';')}}
+      let total
+      function prepare(list) {
+        const seen=new Set()
+        let count=${sign ? '0' : 'list.length'}
+        const result=list.map(${changing ? 'slot' : 'row'}=>{
+          ${changing ? 'const row=slot.value' : ''}
+          if(${fixed}+(seen.size+1)*${width}>4096)throw new FrameError("R0601","View exceeds 4096 nodes",${loop.at})
+          const key=row[${key}]
+          if(seen.has(key))throw new FrameError("R0602","Duplicate list key "+JSON.stringify(key)+" in writable source",${loop.key.at},"Choose a unique, stable key for each item.")
+          seen.add(key)
+          ${sign ? 'if(' + (sign < 0 ? '!' : '') + 'row[bound])count++' : ''}
+          return ${changing ? 'slot.node??=' : ''}${view}
+        })
+        total=count
+        return result
+      }
+      ${
+        changing
+          ? `
+      ${serial ? 'let serial=' + quote(serial.value.value) : ''}
+      let items=rows.map(value=>({value,active:true}))
+      let elements=prepare(items)
+      const listeners=new Set()
+      const read=()=>elements
+      const watch=fn=>{listeners.add(fn);return ()=>listeners.delete(fn)}
+      function replace(next,at){
+        if(next.length>2048)throw new FrameError("R0001","List exceeds 2048 items",at)
+        const output=prepare(next)
+        for(const s of items)s.active=false
+        for(const s of next)s.active=true
+        items=next
+        elements=output
+        publish()
+        for(const fn of listeners)fn()
+      }`
+          : 'const elements=prepare(rows)'
+      }`
+  return moduleSource(ir, c, checks, body, views, { rows: true, changing })
 }

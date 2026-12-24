@@ -10,7 +10,7 @@ Move **Step** to 3 and press **Add 3** twice. The count should reach 6 and the d
 
 ## Create a project
 
-Extract **Frame-1.4.0-preview.1.zip**. Open a terminal in the folder containing `frame` and `Relay`. The CLI needs Node 20 or newer. Node 22 or 24 also works for the two reference apps. The starter uses the compiler and React runtime bundled in the archive.
+Extract **Frame-1.4.0-rc.1.zip**. Open a terminal in the folder containing `frame` and `Relay`. The CLI needs Node 20 or newer. Node 22 or 24 also works for the two reference apps. The starter uses the compiler and React runtime bundled in the archive.
 
 ```sh
 node --version
@@ -19,7 +19,7 @@ node frame/bin/frame.mjs init hello-frame
 cd hello-frame
 ```
 
-The second command should print `1.4.0-preview.1`. The initializer needs a new directory and creates three files.
+The second command should print `1.4.0-rc.1`. The initializer needs a new directory and creates three files.
 
 | File | Purpose |
 | --- | --- |

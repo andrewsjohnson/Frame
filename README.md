@@ -4,7 +4,7 @@
 
 **[1.3.0 stable](frame/docs/compatibility.md)** · [Get started](#get-started) · [↓ Playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/develop/1.4/frame/demo/Playground.html) · [↓ Handbook](https://github.com/andrewsjohnson/Frame/raw/refs/heads/develop/1.4/frame/demo/Handbook.html) · [Add to React](frame/docs/react-start.md)
 
-> You are viewing **1.4.0-preview.1**. See [typed navigation in the Pokédex](Pokedex/README.md), [refreshing data after a save](frame/docs/dependencies.md) and [Direct checklist results](benchmarks/react/measurements/1.4.0-preview.1/Direct.md). The stable SDK is 1.3.0.
+> You are viewing the **1.4.0-rc.1 development snapshot** (not a verified release candidate). The last fully verified preview is 1.4.0-preview.1. See [typed navigation in the Pokédex](Pokedex/README.md), [refreshing data after a save](frame/docs/dependencies.md) and [Direct checklist results](benchmarks/react/measurements/1.4.0-preview.1/Direct.md). The stable SDK is 1.3.0.
 >
 > Read the [release notes](frame/docs/roadmap.md). [Inspect an edit](frame/docs/profiling.md), [learn which lists can reuse work](frame/docs/collections.md) or [compare production React implementations](benchmarks/react/measurements/1.3.0-rc.3/README.md).
 

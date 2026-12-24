@@ -1,0 +1,14 @@
+component Proof() {
+    state scale = 3
+    let width = scale * 4
+    let height = scale * 5
+    let x = width * 300
+    let y = height * 300
+    view {
+        Column {
+            Title("{width} × {height} in")
+            Slider("Print size", bind scale, range: 1..6)
+            Text("{x} × {y} pixels at 300 ppi")
+        }
+    }
+}

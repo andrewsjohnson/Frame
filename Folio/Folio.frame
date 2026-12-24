@@ -1,0 +1,171 @@
+record Print { id: Int, number: String, title: String, series: String, image: String, note: String, inks: String }
+record Shelf { names: List<String>, reads: Int }
+record Choice { id: Int, starred: Bool, refuse: Bool }
+record Detail { starred: Bool, reads: Int }
+type SaveIssue = Rejected
+type Screen = Index | Work(Int) | Invalid
+type Section = All | Saved
+source dex.favorites() -> Shelf
+source dex.detail(id: Int) -> Detail
+server action dex.save(choice: Choice) -> Bool throws SaveIssue
+    invalidates dex.detail(id: choice.id), dex.favorites
+
+react component Proof()
+
+client component Availability(id: Int) {
+    resource item = dex.detail(id).cacheFor(2min).staleAfter(10s).refreshOnFocus().latest()
+    view {
+        match item {
+            Loading => Text("Checking collection…", part: status)
+            Failed(reason) => Button("Retry status", onPress: item.retry, part: link)
+            Ready(result) => Column(part: readout) {
+                if result.starred { Text("In your collection", part: status) }
+                else { Text("Available to save", part: status) }
+            }
+        }
+    }
+}
+
+client component Folio(prints: List<Print>) {
+    state screen: Screen = Index
+    state section: Section = All
+    state series = "All"
+    state query = ""
+    state pendingID = 0
+    state mark = false
+    destination screen(section, series, query) recover Invalid
+
+    resource shelf = dex.favorites().cacheFor(2min).staleAfter(10s).refreshOnFocus().latest()
+    let saved = match shelf {
+        Ready(list) => list.names
+        Failed(reason) => []
+        Loading => []
+    }
+    let term = lower(trim(query))
+    let selected = match screen {
+        Index => 0
+        Work(id) => id
+        Invalid => -1
+    }
+    let browsing = match screen {
+        Index => true
+        Work(id) => false
+        Invalid => false
+    }
+    let groups = ["All", "Orbit", "Tide", "Fold"]
+    let chosen = filter(prints, p => p.id == selected)
+    let results = filter(prints, p =>
+        (section == All || includes(saved, p.title)) &&
+        (series == "All" || p.series == series) &&
+        (contains(lower(p.title), term) || contains(p.number, term) || contains(lower(p.inks), term)))
+    action choose(group: String) { edit { series = group } }
+    action browse() { edit { screen = Index } }
+    action reset() { edit { section = All screen = Index series = "All" query = "" } }
+    action collection() { edit { section = Saved screen = Index series = "All" query = "" } }
+    action open(id: Int) { edit { screen = Work(id) } }
+    action toggle(id: Int, value: Bool) {
+        let choice = Choice(id:, starred: value, refuse: false)
+        optimistic { pendingID = id mark = value }
+        let accepted = try await dex.save(choice) recover {
+            Rejected => fail "The archive declined this change."
+        }
+        edit { mark = accepted pendingID = 0 }
+    }
+
+    view {
+        Row(part: mast) {
+            Button("Folio", onPress: reset, part: brand)
+            Row(part: nav) {
+                Button("Archive", onPress: reset, part: link)
+                Button("Saved ({count(saved)})", onPress: collection, part: savedNav)
+            }
+        }
+        if let message = toggle.error { ErrorText(message) }
+        match shelf {
+            Loading => Spinner("Opening collection…")
+            Failed(reason) => Button("Could not open collection. Retry", onPress: shelf.retry)
+            Ready(data) => Column(part: content) {
+                if browsing {
+                    Row(part: hero) {
+                        Column(part: intro) {
+                            Text("PRINT STUDIES   /   VOL. 01", part: kicker)
+                            if section == Saved { Title("Saved works") }
+                            else { Title("Forms in motion") }
+                        }
+                        TextField("Search prints", bind query, placeholder: "Search title, ink or number", part: search)
+                    }
+                    Row(part: toolbar) {
+                        Row(part: filters) {
+                            for group in groups key group {
+                                if series == group { Button(group, onPress: choose(group), part: active) }
+                                else { Button(group, onPress: choose(group), part: filter) }
+                            }
+                        }
+                        Text("{count(results)} works", part: countLabel)
+                    }
+                    if count(results) == 0 {
+                        Column(part: empty) {
+                            if section == Saved && count(saved) == 0 {
+                                Title("Your collection is empty")
+                                Text("Open a print and choose Save work to keep it here.")
+                            } else { Title("No matching prints") }
+                            Button("See all works", onPress: reset, part: mainButton)
+                        }
+                    }
+                    Grid(part: gallery) {
+                        for p in results key p.id {
+                            Button(onPress: open(p.id), part: tile) {
+                                Column {
+                                    Image(p.image, "")
+                                    Row(part: caption) {
+                                        Text(p.title, part: name)
+                                        if includes(saved, p.title) { Text("Saved", part: savedMark) }
+                                    }
+                                    Text("{p.number}   /   {p.series}", part: number)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Button("←  Back to results", onPress: browse, part: back)
+                    if count(chosen) == 0 {
+                        Title("Print not found")
+                        Button("Open the archive", onPress: reset, part: mainButton)
+                    }
+                    for p in chosen key p.id {
+                        Grid(part: detail) {
+                            Image(p.image, p.title)
+                            Column(part: info) {
+                                Text("PLATE {p.number}   /   {p.series}", part: kicker)
+                                Title(p.title)
+                                Text(p.note, part: note)
+                                Text("Inks   /   {p.inks}", part: ink)
+                                Row(part: controls) {
+                                    if toggle.pending && pendingID == p.id {
+                                        if mark { Button("Saving…", onPress: browse, enabled: false, part: mainButton) }
+                                        else { Button("Removing…", onPress: browse, enabled: false, part: mainButton) }
+                                    } else {
+                                        if includes(saved, p.title) {
+                                            Button("Remove from saved", onPress: toggle(p.id, false), enabled: !toggle.pending, part: outlined)
+                                        } else {
+                                            Button("Save work", onPress: toggle(p.id, true), enabled: !toggle.pending, part: mainButton)
+                                        }
+                                    }
+                                    Availability(id: p.id)
+                                }
+                                Column(part: proof) {
+                                    Text("PRINT CALCULATOR", part: kicker)
+                                    Proof()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(part: footer) {
+            Text("Folio   /   2026")
+            Text("Made with Frame", part: endnote)
+        }
+    }
+}

@@ -525,6 +525,15 @@ export function mount(ir, options = {}) {
     if (!used) v = options.hot || c.destination ? defaults[f.name] : run(f.value, values(props))
     state = setPath(state, [f.name], v)
   }
+  // A host request may select a route before the first render. Apply only
+  // the fields declared public, before resource keys and views are sampled.
+  if (c.destination && options.initialDestination) {
+    for (const ref of [c.destination.screen, ...c.destination.query]) {
+      const key = ref.path[0]
+      if (Object.hasOwn(options.initialDestination, key))
+        state = setPath(state, [key], normalize(ir, ref.type, options.initialDestination[key]))
+    }
+  }
   const types = freeze(Object.fromEntries(fields.map((f) => [f.name, f.type])))
   function updateResource(decl, value, details = {}) {
     if (disposed) return false

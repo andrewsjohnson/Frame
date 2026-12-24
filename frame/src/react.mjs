@@ -4,7 +4,7 @@ import { mount, isReusableView } from './machine.mjs'
 import { paint } from './trails.mjs'
 import { isFragment, checkHosts, checkReactEntry } from './interop.mjs'
 import { createPaletteTabs } from './palette.mjs'
-import { connectDestination } from './navigation.mjs'
+import { connectDestination, initialDestination } from './navigation.mjs'
 import { createTextInput } from './text-input.mjs'
 
 // React and storage are provided by the application. No global DOM or disk access on import.
@@ -38,6 +38,11 @@ export function createReactHost(React, ir, defaults = {}) {
         mount(config.program?.current ?? ir, {
           ...config,
           name,
+          ...(path === ir.entry &&
+            config.navigation &&
+            ir.components.find((c) => c.name === name)?.destination && {
+              initialDestination: initialDestination(ir, config.navigation)
+            }),
           props: inputs,
           ...(config.adoption && {
             previous: config.adoption.saved.get(path),
@@ -72,11 +77,18 @@ export function createReactHost(React, ir, defaults = {}) {
     }, [instance])
     return h(Render, { instance, config, path, host })
   }
-  function DestinationRoot({ instance, program, children, ...attrs }) {
+  function DestinationRoot({ instance, program, config, children, ...attrs }) {
     const container = useRef(null)
     layout(() => {
-      if (container.current) return connectDestination(program, instance, container.current)
-    }, [instance, program])
+      if (container.current)
+        return connectDestination(
+          program,
+          instance,
+          container.current,
+          config.navigation,
+          config.onError
+        )
+    }, [instance, program, config])
     return h('div', { ...attrs, ref: container }, children)
   }
   function Render({ instance, config = defaults, path = ir.entry, host = {} }) {
@@ -333,14 +345,18 @@ export function createReactHost(React, ir, defaults = {}) {
       navigating ? DestinationRoot : 'div',
       {
         className: classes.join(' '),
-        ...(navigating && { instance, program: config.program?.current ?? ir }),
+        ...(navigating && { instance, config, program: config.program?.current ?? ir }),
         'data-frame': s.name,
         'data-frame-mode': mode,
         'data-frame-theme': root ? theme : undefined,
         style: host.style
       },
       root && config.stylesheet !== false
-        ? h('style', { 'data-frame-css': s.name }, emitCSS({ components: (config.program?.current ?? ir).components, design }))
+        ? h(
+            'style',
+            { 'data-frame-css': s.name },
+            emitCSS({ components: (config.program?.current ?? ir).components, design })
+          )
         : null,
       s.view.map((v) => draw(v, instance, path))
     )
@@ -432,6 +448,12 @@ export function createLivePreview(React, ir, options = {}, prior) {
       name,
       props,
       previous,
+      ...(!previous &&
+        path === ir.entry &&
+        config.navigation &&
+        ir.components.find((c) => c.name === name)?.destination && {
+          initialDestination: initialDestination(ir, config.navigation)
+        }),
       instancePath: path,
       deferResources: true,
       restoreResources: replay
