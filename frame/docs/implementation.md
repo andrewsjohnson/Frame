@@ -268,7 +268,7 @@ Run `node tools/rebuild-seed.mjs --check` to verify the checked-in compiler. Use
 
 ## Debug sessions
 
-`createDebugSession(React, ir, options, prior)` wraps a live preview. Access the current host through `debug.session` and use `debug.history` to read the selected branch, steps, position and busy flag. Pass `onHistory` to refresh your UI. Call `debug.seek(step.id, branch.id)` to stage and switch to a checkpoint, then render the replacement host. Use `debug.inspect()` to display current values. It hides password text, as `debug.history` does, while `debug.session` holds the real values. When the build changes or closes, call `debug.dispose()`.
+`createDebugSession(React, ir, options, prior)` wraps a live preview. Access the current host through `debug.session` and use `debug.history` to read the selected branch, steps, position and busy flag. Pass `onHistory` to refresh your UI. Call `debug.seek(step.id, branch.id)` to stage and switch to a checkpoint, then render the replacement host. Use `debug.inspect()` to display current values. For an individual snapshot, use `debug.inspectSnapshot(snapshot)` to get display-only state, props, derived values, status and resources. These projections and `debug.history` mask password fields and values tracked through expressions and async calls, including public errors. Use `debug.maskHostValue(value)` for a display that cannot link a host value to its Frame field; it masks the value conservatively if the program has password fields. Masking is conservative, name-based, and not a security boundary; arbitrary host adapters, logs, application-rendered text and `debug.session` can still contain real values. When the build changes or closes, call `debug.dispose()`.
 
 ```js
 import { readFileSync } from 'node:fs'

@@ -86,3 +86,77 @@ component A() {
   assert.ok(!visible().includes(secret))
   debug.dispose()
 })
+
+test('host replies, refusal payloads and mutation metadata are masked throughout debug displays', async () => {
+  const ir = compile(`type Refusal = Denied(String)
+server action api.save(secret: String) -> String throws Refusal
+server action api.other() -> String
+client component A() {
+  state password = "" state response = "" state plain = ""
+  let message = save.error ?? ""
+  action save() {
+    let captured = password
+    let received = try await api.save(captured) recover { Denied(reason) => fail "{reason} {captured}" }
+    edit { response = received }
+  }
+  action other() { let publicReply = try await api.other() edit { plain = publicReply } }
+  view { TextField("Password", bind password, kind: "password") Button("Save", onPress: save) }
+}`)
+  let accept = true
+  const debug = createDebugSession({}, ir, {
+    actions: {
+      'api.save': async ({ secret }) =>
+        accept
+          ? { ok: true, value: secret.toUpperCase() }
+          : { ok: false, failure: { tag: 'Denied', values: [secret.toUpperCase()] } },
+      'api.other': async () => ({ ok: true, value: 'public' })
+    }
+  })
+  const live = () => debug.session.m.getSnapshot()
+  const visible = () => JSON.stringify([
+    debug.history, debug.inspect(), debug.inspectSnapshot(live())
+  ])
+  debug.session.m.bind('password', secret)
+  await debug.session.m.dispatch('save')
+  assert.equal(live().state.response, secret.toUpperCase())
+  assert.equal(debug.inspect()[0].state.response, '••••••')
+  assert.ok(!visible().includes(secret) && !visible().includes(secret.toUpperCase()))
+  // A separate call with no sensitive input still has readable results.
+  await debug.session.m.dispatch('other')
+  assert.equal(debug.inspect()[0].state.plain, 'public')
+  accept = false
+  await debug.session.m.dispatch('save')
+  assert.match(live().status.save.error, /hunter2/)
+  assert.equal(debug.history.steps.at(-1).mutation.error, '••••••')
+  assert.equal(debug.inspect()[0].derived.message, '••••••')
+  assert.equal(debug.inspectSnapshot(live()).status.save.error, '••••••')
+  assert.deepEqual(debug.maskHostValue({ query: secret }), { query: '••••••' })
+  assert.ok(!visible().includes(secret) && !visible().includes(secret.toUpperCase()))
+  debug.dispose()
+})
+
+test('password-derived resource and interruptible read results are hidden, without changing the host', async () => {
+  const ir = compile(`source api.find(query: String) -> String
+client component A() {
+  state password = "" state result = ""
+  resource found = api.find(password)
+  let echo = match found { Loading => "" Failed(e) => e Ready(v) => v }
+  latest action search() { let reply = try await api.find(password) edit { result = reply } }
+  view { TextField("Password", bind password, kind: "password") Text(echo) }
+}`)
+  const debug = createDebugSession({}, ir, { sources: { 'api.find': async ({ query }) => query } })
+  const m = debug.session.m
+  const stop = m.subscribe(() => {})
+  m.bind('password', secret)
+  await m.dispatch('search')
+  await new Promise((done) => setTimeout(done, 20))
+  const s = m.getSnapshot()
+  assert.equal(s.state.result, secret)
+  assert.equal(s.derived.echo, secret)
+  const displayed = debug.inspectSnapshot(s)
+  assert.equal(displayed.state.result, '••••••')
+  assert.equal(displayed.derived.echo, '••••••')
+  assert.ok(!JSON.stringify([debug.history, debug.inspect(), displayed]).includes(secret))
+  stop()
+  debug.dispose()
+})

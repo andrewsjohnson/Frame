@@ -1,4 +1,5 @@
 {
+  "sensitive.test.mjs":{"inputs":["src","playground/workbench.jsx","playground/react-panel.jsx","playground/requests.jsx","playground/writes.jsx"]},
   "optional.test.mjs":{"inputs":["src","bin/frame.mjs","tools","vendor/typescript"]},
   "direct.test.mjs":{"inputs":["src","bin/frame.mjs"]},
   "collections13.test.mjs":{"inputs":["src","vite/index.mjs"]},

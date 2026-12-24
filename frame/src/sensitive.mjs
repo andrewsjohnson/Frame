@@ -62,21 +62,36 @@ export function sensitiveNames(ir) {
       }
       for (const x of Object.values(node)) walk(x)
     }
-    function steps(list) {
+    // A host can reflect, transform or reject any input it receives. Treat
+    // its reply and public error as sensitive if a password-derived argument
+    // reaches it. A recovery arm can also produce sensitive data on its own.
+    function awaited(s, action) {
+      const input = reads(s.value?.args)
+      if (input)
+        for (const arm of s.recover?.arms ?? [])
+          for (const name of arm.names ?? []) include(hidden, name)
+      if (input || reads(s.recover)) {
+        include(hidden, s.name)
+        include(hidden, action)
+      }
+    }
+    function steps(list, action) {
       for (const s of list) {
         if (s.k === 'let' && reads(s.value)) include(hidden, s.name)
+        if (s.k === 'await') awaited(s, action)
+        if (s.k === 'parallel') for (const read of s.reads) awaited(read, action)
         if (s.k === 'branch') {
-          steps(s.yes)
-          steps(s.no)
+          steps(s.yes, action)
+          steps(s.no, action)
         }
         for (const x of s.changes ?? []) if (reads(x.value)) include(hidden, x.target.path[0])
       }
     }
     for (const f of c.fields)
-      if ((f.k === 'state' || f.k === 'let') && reads(f.value)) include(hidden, f.name)
+      if (['state', 'let', 'resource'].includes(f.k) && reads(f.value)) include(hidden, f.name)
     for (const a of c.actions) {
       walk(a.steps)
-      steps(a.steps)
+      steps(a.steps, a.name)
     }
     walk(c.views)
   }

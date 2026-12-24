@@ -27,17 +27,48 @@ export function createDebugSession(React, ir, options = {}, prior) {
   // Checkpoints keep real values, because rewinding restores them. Everything
   // that a tool can display goes through this mask.
   const hidden = sensitiveNames(ir)
-  function mask(component, list) {
+  const hasSensitive = [...hidden.values()].some((names) => names.size > 0)
+  function covers(component, name) {
     const names = hidden.get(component)
-    if (!names?.size) return list
-    const shown = new Set([...names].map((name) => name.replace('$', '.')))
-    const covers = (name) => {
-      const path = name.replace('$', '.').split(/[.[]/)
-      return shown.has(path[0]) || shown.has(path.slice(0, 2).join('.'))
-    }
+    if (!names?.size) return false
+    const path = name.replace('$', '.').split(/[.[]/)
+    return names.has(path[0]) || names.has(path.slice(0, 2).join('$'))
+  }
+  function displayName(component, name) {
+    // Row keys are runtime data too. Do not put a sensitive key in the label.
+    const bracket = name.indexOf('[')
+    return bracket >= 0 && covers(component, name)
+      ? name.slice(0, bracket) + '[••••••]'
+      : name
+  }
+  function mask(component, list) {
     return list.map((x) =>
-      covers(x.name) ? { ...x, before: maskValue(x.before), after: maskValue(x.after) } : x
+      covers(component, x.name)
+        ? { ...x, name: displayName(component, x.name), before: maskValue(x.before), after: maskValue(x.after) }
+        : x
     )
+  }
+  function displayMutation(component, mutation) {
+    return mutation.error && hidden.get(component)?.has(mutation.action)
+      ? { ...mutation, error: maskValue(mutation.error) }
+      : mutation
+  }
+  // This projection is for debugging displays only. It deliberately excludes
+  // the live view, callbacks and other runtime internals.
+  function inspectSnapshot({ name, props, state, derived, resources, status, types }) {
+    const names = hidden.get(name)
+    return {
+      name, types,
+      props: maskFields(props, names),
+      state: maskFields(state, names),
+      derived: maskFields(derived, names),
+      resources: maskFields(resources, names),
+      status: Object.fromEntries(Object.entries(status).map(([action, value]) => [
+        action, names?.has(action) && value.error
+          ? { ...value, error: maskValue(value.error) }
+          : value
+      ]))
+    }
   }
   const mutations = new Map(
     ir.components.map((c) => [
@@ -100,9 +131,9 @@ export function createDebugSession(React, ir, options = {}, prior) {
     const info = {
       id,
       kind: event.kind,
-      ...(event.mutation ? { mutation: event.mutation } : {}),
+      ...(event.mutation ? { mutation: displayMutation(after.name, event.mutation) } : {}),
       component: describe(after, hidden.get(after.name)),
-      name: event.name.replace('$', '.'),
+      name: displayName(after.name, event.name.replace('$', '.')),
       at: event.at,
       changes: mask(
         after.name,
@@ -196,11 +227,16 @@ export function createDebugSession(React, ir, options = {}, prior) {
       return session
     },
     // Current values for display, with password text hidden.
+    inspectSnapshot,
+    // A host log entry does not carry Frame field provenance. In a password
+    // program, mask its display conservatively rather than guessing.
+    maskHostValue(value) {
+      return hasSensitive ? maskValue(value) : value
+    },
     inspect() {
       return [...session.active.values()].map((instance) => {
-        const { name, state, derived } = instance.getSnapshot()
-        const names = hidden.get(name)
-        return { name, state: maskFields(state, names), derived: maskFields(derived, names) }
+        const { name, state, derived } = inspectSnapshot(instance.getSnapshot())
+        return { name, state, derived }
       })
     },
     get history() {

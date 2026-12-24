@@ -33,7 +33,7 @@ export function ReactPanel({ model, onCode, sourceMatches, custom, setCustom, sa
     const at = model.source.indexOf(d.hostName ?? d.name, d.at)
     if (at !== -1) onCode(at, at + (d.hostName ?? d.name).length)
   }
-  const state = model.m.getSnapshot().state
+  const state = model.debug.inspectSnapshot(model.m.getSnapshot()).state
   const choices = [
     ['Swatches', false],
     ['Select', true]
