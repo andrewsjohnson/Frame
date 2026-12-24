@@ -20,7 +20,11 @@ const controls = {
     'onSubmit:Action?',
     'submitEnabled:Bool?',
     'commitOnBlur:Bool?',
-    'required:Bool?'
+    'required:Bool?',
+    'kind:String?',
+    'autofill:String?',
+    'lines:Int?',
+    'showLabel:Bool?'
   ],
   Button: ['label:String', 'onPress:Action', 'enabled:Bool?', 'quiet:Bool?'],
   Slider: ['label:String', 'value:Binding<Int>', 'range:Range'],
@@ -67,11 +71,35 @@ export const builtins = {
   round: { args: ['value:Float'], result: 'Int' },
   floor: { args: ['value:Float'], result: 'Int' },
   ceil: { args: ['value:Float'], result: 'Int' },
-  fixed: { args: ['value:Float', 'digits:Int'], result: 'String' }
+  fixed: { args: ['value:Float', 'digits:Int'], result: 'String' },
+  length: { args: ['text:String'], result: 'Int' },
+  upper: { args: ['text:String'], result: 'String' },
+  startsWith: { args: ['text:String', 'part:String'], result: 'Bool' },
+  endsWith: { args: ['text:String', 'part:String'], result: 'Bool' },
+  replace: { args: ['text:String', 'part:String', 'other:String'], result: 'String' },
+  toInt: { args: ['text:String'], result: '?<Int>' },
+  toFloat: { args: ['text:String'], result: '?<Float>' },
+  split: { args: ['text:String', 'separator:String'], result: 'List<String>' },
+  join: { args: ['items:List<String>', 'separator:String'], result: 'String' },
+  first: { param: 'T', args: ['items:List<T>'], result: '?<T>' },
+  last: { param: 'T', args: ['items:List<T>'], result: '?<T>' },
+  at: { param: 'T', args: ['items:List<T>', 'index:Int'], result: '?<T>' },
+  take: { param: 'T', args: ['items:List<T>', 'count:Int'], result: 'List<T>' },
+  drop: { param: 'T', args: ['items:List<T>', 'count:Int'], result: 'List<T>' },
+  find: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: '?<T>' },
+  any: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: 'Bool' },
+  all: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: 'Bool' },
+  lookup: { param: 'T,K', args: ['items:List<T>', 'key:(T) -> K', 'value:K'], result: '?<T>' }
 }
 // Built-ins added after 1.0 yield to a project's own declaration of the same
 // name, so an existing `fn round` keeps compiling and keeps its meaning.
-export const yielding = new Set(['float', 'round', 'floor', 'ceil', 'fixed'])
+const original =
+  'filter map reduce sortBy contains lower trim reverse rotate append remove count trace min max clamp'
+export const yielding = new Set(
+  Object.keys(builtins).filter((name) => !original.split(' ').includes(name))
+)
+// Input kinds that browsers support without changing the bound String.
+const inputKinds = ['text', 'email', 'password', 'search', 'tel', 'url']
 // Resource states are observed via match. They have no public constructors.
 export const resourceType = {
   name: 'Resource',
@@ -156,9 +184,11 @@ function checkArgs(call, params, infer, { param, result, hint } = {}) {
   const names = new Set(variables(param))
   const bindings = new Map()
   function substitute(t, partial = false) {
-    return t?.replace(/[a-zA-Z_]\w*/g, (k) =>
+    const type = t?.replace(/[a-zA-Z_]\w*/g, (k) =>
       names.has(k) ? (bindings.get(k) ?? (partial ? unknown : k)) : k
     )
+    // The first item of a List<Int?> is still an Int?.
+    return isOptional(type) && isOptional(present(type)) ? present(type) : type
   }
   function context(t) {
     const known = substitute(t, true)
@@ -1230,6 +1260,26 @@ function validate(ir, probeAt, verifyJS, editor) {
             probe.functions = ir.functions
             throw probe
           }
+          if (e.name === 'with' && !fns.has('with') && !callable(binding?.type)) {
+            const type = sub(receiver)
+            const record = records.get(type)
+            if (!record)
+              fail(
+                e,
+                'with copies a record, found ' + type,
+                'E0313',
+                isOptional(type) ? missingHint : 'Call it on a record value.'
+              )
+            if (!e.args.length || e.args.some((a) => !a.name))
+              fail(e, 'Name the fields to change', 'E0302', 'Write item.with(done: true).')
+            checkArgs(
+              e,
+              record.params.map((p) => ({ ...p, optional: true })),
+              sub
+            )
+            Object.assign(e, { k: 'with', base: receiver, type })
+            break
+          }
           const isFn = Object.hasOwn(builtins, e.name) || fns.has(e.name)
           if (isAction(binding?.type) || (callable(binding?.type) && isFn))
             fail(
@@ -1286,7 +1336,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           e.target = 'variant'
         } else if (
           Object.hasOwn(builtins, e.name) &&
-          !(yielding.has(e.name) && (fns.has(e.name) || records.has(e.name)))
+          (e.builtin || !(yielding.has(e.name) && (fns.has(e.name) || records.has(e.name))))
         ) {
           const sig = builtins[e.name]
           def = {
@@ -1334,6 +1384,19 @@ function validate(ir, probeAt, verifyJS, editor) {
           !['String', 'Int', 'Float'].includes(signature(e.args[1].value.type).result)
         )
           fail(e.args[1], 'sortBy requires a String, Int or Float key', 'E0312')
+        if (e.target === 'builtin' && e.name === 'lookup') {
+          const key = e.args[1].value
+          if (!['String', 'Int'].includes(signature(key.type).result))
+            fail(e.args[1], 'lookup requires a String or Int key', 'E0312')
+          // The index is kept with the list, so its key can only read the item.
+          if (key.captures?.length)
+            fail(
+              e.args[1],
+              'A lookup key can only read its item',
+              'E0312',
+              'Use find for other conditions.'
+            )
+        }
         break
       }
       default:
@@ -1343,6 +1406,20 @@ function validate(ir, probeAt, verifyJS, editor) {
   }
   // Group content at the call site. Only a direct named block supplies a
   // slot. Bare placeholders still render in the caller's lexical scope.
+  function checkTextField(v) {
+    const arg = (name) => v.args.find((a) => a.name === name)
+    const kind = arg('kind'),
+      lines = arg('lines')
+    if (kind) {
+      const value = kind.value.k === 'format' ? kind.value.parts.join('') : null
+      if (!inputKinds.includes(value))
+        fail(kind, 'Expected a known input kind', 'E0416', 'Use a quoted ' + inputKinds.join(', ') + '.')
+      if (lines || arg('commitOnBlur'))
+        fail(kind, 'A field with a kind has one line and updates at once', 'E0416')
+    }
+    if (lines && lines.value.k === 'literal' && (lines.value.value < 1 || lines.value.value > 50))
+      fail(lines, 'lines must be from 1 to 50', 'E0416')
+  }
   function checkButtonBody(nodes) {
     for (const n of nodes) {
       if (n.k === 'if') {
@@ -1574,6 +1651,7 @@ function validate(ir, probeAt, verifyJS, editor) {
         } else if (v.children && !['Column', 'Row', 'Grid'].includes(v.name))
           fail(v, v.name + ' does not accept children')
         checkArgs(v, inputs, (x, t) => infer(x, scope, 'view', t))
+        if (v.name === 'TextField') checkTextField(v)
         if (v.children) views(v.children, scope)
       }
     }

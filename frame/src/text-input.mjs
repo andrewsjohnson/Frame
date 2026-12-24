@@ -1,5 +1,7 @@
 // Both React paths use the same controlled input, composition guard and
 // deferred draft semantics. The adapter supplies a checked Frame binding.
+// Let password managers and browsers fill the kinds that they recognize.
+const autofill = { email: 'email', password: 'current-password', tel: 'tel', url: 'url' }
 export function createTextInput(React) {
   const { createElement: h, useState, useRef } = React
   const layout = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect
@@ -32,19 +34,27 @@ export function createTextInput(React) {
       setDraft(null)
       session.current = null
     }
-    return h(p.commitOnBlur ? 'textarea' : 'input', {
+    // A deferred field is a one-line textarea. lines asks for real paragraphs.
+    const paragraphs = p.lines != null
+    const input = h(p.commitOnBlur || paragraphs ? 'textarea' : 'input', {
       ref: field,
-      ...(p.commitOnBlur ? { rows: 1, 'aria-multiline': false } : { type: 'text' }),
+      ...(paragraphs
+        ? { rows: Math.min(50, Math.max(1, p.lines)) }
+        : p.commitOnBlur
+          ? { rows: 1, 'aria-multiline': false }
+          : { type: p.kind ?? 'text' }),
       ...attrs,
       'data-commit': p.commitOnBlur ? 'blur' : 'input',
-      'aria-label': p.label,
-      placeholder: p.placeholder ?? p.label,
+      'data-lines': paragraphs || undefined,
+      'aria-label': p.showLabel ? undefined : p.label,
+      placeholder: p.placeholder ?? (p.showLabel ? undefined : p.label),
       value: shown,
-      autoComplete: 'off',
+      autoComplete: p.autofill ?? autofill[p.kind] ?? 'off',
       maxLength: 65536,
       required: p.required ?? false,
       onChange: (e) => {
-        if (p.commitOnBlur) setDraft(e.currentTarget.value.replace(/[\r\n]+/g, ' '))
+        if (p.commitOnBlur)
+          setDraft(paragraphs ? e.currentTarget.value : e.currentTarget.value.replace(/[\r\n]+/g, ' '))
         else bind(e.currentTarget.value, start())
       },
       onBlur: (e) => finish(e.currentTarget.value),
@@ -56,7 +66,8 @@ export function createTextInput(React) {
           e.preventDefault()
           setDraft(null)
         }
-        if (e.key === 'Enter') {
+        // Enter starts a new line in a paragraph field. Add Ctrl or Cmd to submit.
+        if (e.key === 'Enter' && (!paragraphs || e.ctrlKey || e.metaKey)) {
           e.preventDefault()
           const value = e.currentTarget.value
           finish(value)
@@ -64,5 +75,6 @@ export function createTextInput(React) {
         }
       }
     })
+    return p.showLabel ? h('label', { className: 'frame-field' }, h('span', {}, p.label), input) : input
   }
 }

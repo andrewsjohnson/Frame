@@ -13,7 +13,7 @@ export function localEngine(ir, wasm, observer) {
     return value
   }
   function compute(e, env) {
-    if (--fuel < 0) throw Error('Work limit reached during this update')
+    if (--fuel < 0) throw Error('Work limit reached during this update.')
     switch (e.k) {
       case 'literal':
         return e.value

@@ -57,6 +57,57 @@ A [project](modules.md) can import declarations from other files. A [JavaScript 
 
 Use ordinary arithmetic, comparisons, `==`, `!=`, `!`, short-circuit `&&` and `||`, and parentheses. String addition concatenates. `1..10` is a closed slider range. A literal like `12px` has a different type from `12`. Functions have explicit input and result types, one expression in a block or after `=`, and no recursion. Pure built-ins include `min`, `max`, `clamp` and `trace`. The first three accept either `Int` or `Float` values. `Int` and `Float` do not mix. Convert with `float(n)`, or with `round(x)`, `floor(x)` and `ceil(x)`, which fail if the result does not fit an `Int`. A whole literal such as `2` adapts where a `Float` is expected. `fixed(x, 2)` formats a `Float` with a set number of decimal places, for example for prices. Binary floating point is inexact, so `0.1 + 0.2 == 0.3` is false. Keep exact money in `Int` cents. A project function named `float`, `round`, `floor`, `ceil` or `fixed` takes precedence over the built-in. Positional arguments precede named arguments.
 
+### Text and list functions
+
+Call these as functions or in a chain, as in `name.trim().length()`.
+
+| Text | Result |
+| --- | --- |
+| `length`, `upper`, `lower`, `trim` | The length in UTF-16 units, or the changed text. |
+| `contains(part)`, `startsWith(part)`, `endsWith(part)` | A Bool. |
+| `replace(part, other)` | Every occurrence replaced. |
+| `split(separator)`, `join(items, separator)` | A list of text, or one text. |
+| `toInt`, `toFloat` | An optional number, `none` if the text is not one. |
+
+| List | Result |
+| --- | --- |
+| `first`, `last`, `at(index)`, `find(item => ...)` | An optional item. Indexes start at 0. |
+| `any(item => ...)`, `all(item => ...)` | A Bool. `all` is true for an empty list. |
+| `take(count)`, `drop(count)` | The start of the list, or the rest. |
+| `lookup(item => item.id, id)` | The first item with this key, or `none`. |
+
+Use `lookup` to join two lists. Frame indexes the list once, so it stays fast where a `filter` or `find` inside another list function would compare every pair. The key must be an Int or String and can read only its item.
+
+```frame
+record Order {
+    id: Int,
+    product: Int
+}
+
+record Product {
+    id: Int,
+    name: String
+}
+
+component Orders(orders: List<Order>, products: List<Product>) {
+    view {
+        for order in orders key order.id {
+            Text(if let product = products.lookup(p => p.id, order.product) {
+                product.name
+            } else {
+                "Unknown product"
+            })
+        }
+    }
+}
+```
+
+Each update can evaluate up to 200,000 expressions. Beyond that, Frame stops with `Work limit reached`. Nested list functions are the usual cause.
+
+To change some fields of a record, copy it with `with`, as in `task.with(done: true)`. It works well inside `map`.
+
+A project function with the same name takes precedence. The names `contains`, `lower` and `trim` are reserved.
+
 An `if` in expression position chooses a value. The condition is a `Bool`, both branches have one type, and `else` is required. Chain conditions with `else if`. Only the chosen branch runs.
 
 ```frame
@@ -262,6 +313,10 @@ Only non-key fields can be edited through a row. Binding a whole row, a computed
 | `submitEnabled: Bool` | Gates the submit action. Defaults to true. |
 | `commitOnBlur: Bool` | Defaults to false for immediate updates. When true, keep a local draft, commit on Enter or focus loss, and cancel with Escape. |
 | `required: Bool` | A blank or whitespace-only value cannot submit. In deferred mode it also cancels the edit. |
+| `kind: String` | `"text"`, `"email"`, `"password"`, `"search"`, `"tel"` or `"url"`. Phones show a matching keyboard. The bound value is always a String. The development inspector and history show it in plain text, including passwords. |
+| `autofill: String` | An HTML autocomplete value, such as `"name"` or `"new-password"`. Email, password, tel and url kinds have a default. Other fields turn autofill off. |
+| `lines: Int` | Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
+| `showLabel: Bool` | Show the label above the field. It stays visible while people type. Defaults to false. |
 
 Live input writes reach the state owner on each keystroke. The debugger groups a continuous typing session into a single undo step. An uncommitted deferred draft is local to the control and can be lost when the control remounts.
 

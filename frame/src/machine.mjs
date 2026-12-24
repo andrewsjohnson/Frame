@@ -60,6 +60,23 @@ function pathName(path) {
 export function binary(op, a, b, float) {
   return scalarBinary(op, a, b, equal, float)
 }
+// Lists never change in place, so an index stays valid for as long as its list.
+// Joining two lists then reads each item once instead of once per pair.
+const indexes = new WeakMap()
+function indexed(site, items, key, value) {
+  let sites = indexes.get(items)
+  if (!sites) indexes.set(items, (sites = new WeakMap()))
+  let index = sites.get(site)
+  if (!index) {
+    index = new Map()
+    for (const item of items) {
+      const k = key(item)
+      if (!index.has(k)) index.set(k, item)
+    }
+    sites.set(site, index)
+  }
+  return index.get(value) ?? null
+}
 const lib = {
   filter: (xs, keep) => listValue(xs.filter((x) => keep(x))),
   map: (xs, transform) => listValue(xs.map((x) => transform(x))),
@@ -75,6 +92,21 @@ const lib = {
   append: (xs, x) => listValue([...xs, x]),
   count: (xs) => xs.length,
   remove: (xs, x) => freeze(xs.filter((v) => !equal(v, x))),
+  split: (text, separator) => listValue(text.split(separator)),
+  join: (xs, separator) => {
+    const size = xs.reduce((n, x) => n + x.length + separator.length, -separator.length)
+    if (size > 65536) throw Error('Text exceeds 65536 characters')
+    return xs.join(separator)
+  },
+  first: (xs) => xs[0] ?? null,
+  last: (xs) => xs.at(-1) ?? null,
+  at: (xs, i) => (i < 0 ? null : (xs[i] ?? null)),
+  take: (xs, n) => freeze(xs.slice(0, Math.max(0, n))),
+  drop: (xs, n) => freeze(xs.slice(Math.max(0, n))),
+  find: (xs, matches) => xs.find((x) => matches(x)) ?? null,
+  any: (xs, matches) => xs.some((x) => matches(x)),
+  all: (xs, matches) => xs.every((x) => matches(x)),
+  lookup: (xs, key, value) => xs.find((x) => key(x) === value) ?? null,
   trace
 }
 // This interpreter only accepts the first-order data emitted by the local
@@ -173,7 +205,7 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
     }
   }
   function compute(e, env, onRead) {
-    if (--fuel < 0) throw Error('Work limit reached during this update')
+    if (--fuel < 0) throw Error('Work limit reached during this update. To join two lists, use lookup.')
     const run = (x) => evaluate(x, env, onRead)
     switch (e.k) {
       case 'perform':
@@ -204,7 +236,8 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
           const key = ref.path[1]
           return (item) => {
             fuel -= negate ? 2 : 1
-            if (fuel < 0) throw Error('Work limit reached during this update')
+            if (fuel < 0)
+              throw Error('Work limit reached during this update. To join two lists, use lookup.')
             return negate ? !item[key] : item[key]
           }
         }
@@ -223,6 +256,14 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
       }
       case 'project':
         return run(e.base)[e.field]
+      case 'with': {
+        const base = run(e.base)
+        const changes = e.args.map((a) => [a.name, run(a.value)])
+        // Keep the same record when nothing differs, so its row can be reused.
+        return changes.every(([name, value]) => Object.is(base[name], value))
+          ? base
+          : freeze({ ...base, ...Object.fromEntries(changes) })
+      }
       case 'invoke':
         return run(e.callee)(...e.args.map((a) => run(a.value)))
       case 'styleAtom':
@@ -315,6 +356,7 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
               pass = current
             }
           }
+          if (e.name === 'lookup' && pure.lookup === lib.lookup) return indexed(e, ...args)
           return pure[e.name](...args)
         }
         if (e.target === 'fn') return apply(fns.get(e.name), args)

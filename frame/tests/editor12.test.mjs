@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { complete, compile, diagnostics, compileProject, projectFileIR } from '../src/index.mjs'
 
+const textFunctions =
+  'contains endsWith length lower replace split startsWith toFloat toInt trim upper'.split(' ')
+
 function at(marked, ir) {
   const pos = marked.indexOf('^')
   assert.ok(pos >= 0)
@@ -127,7 +130,7 @@ test('server call completion preserves arguments, gives signatures and hides the
   compile(named.apply('title'))
   const inner = at(head + 'try await api.rename(id,draft.^')
   assert.equal(inner.parameter, 'title')
-  assert.deepEqual(inner.names, ['contains', 'lower', 'trim'])
+  assert.deepEqual(inner.names, textFunctions)
 })
 
 test('optimistic and reconciliation blocks offer distinct local assignments and in-scope values', () => {
