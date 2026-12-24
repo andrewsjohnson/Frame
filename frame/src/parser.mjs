@@ -750,6 +750,8 @@ export class Parser {
     if (this.eat('for')) {
       const item = this.name()
       const index = this.eat(',') ? this.name() : null
+      if (this.t.v === 'of')
+        fail(this.t, "Expected 'in', found 'of'", 'E0100', 'Frame loops use in, which gives each item.')
       this.need('in')
       const list = this.expr()
       if (!this.eat('key'))

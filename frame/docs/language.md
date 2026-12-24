@@ -243,6 +243,8 @@ component Queue(tracks: List<Track>) {
 
 `i` is an Int that starts at 0. It counts the rows being shown, in the order they are shown. Filtering, sorting or inserting renumbers the rows that follow. The name is available inside the loop body only, and it cannot be edited or bound to a control.
 
+A position is a place on screen, not a place in your data. With the filter on, row 0 can be the fifth track. An action that changes a record should receive `track.id`.
+
 The key still decides which row is which. A row that moves keeps its child state and focus and receives its new position as an ordinary value. A key that reads the position is an error, because identity would then stay with the place on screen and state would move to another record.
 
 A row that shows its position renders again when that position changes. Rows that do not move are reused. See [how updates are planned](updates.md).

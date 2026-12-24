@@ -188,6 +188,11 @@ test('a position is not a key, a second name for the row, or writable', () => {
     () => compile(loop('t, n in ts')),
     (e) => e.hint.startsWith('Use for t, n in items key t.id')
   )
+  for (const header of ['t of ts key t.id', 't, n of ts key t.id'])
+    assert.throws(
+      () => compile(loop(header)),
+      (e) => e.message === "Expected 'in', found 'of'" && /gives each item/.test(e.hint)
+    )
   // The position ends with the loop. A lambda in the key can reuse its name.
   assert.throws(
     () => compile(loop('t, n in ts key t.id', 'Text("x") } Text("{n}")  if true { Text("y")')),
