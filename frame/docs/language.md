@@ -87,9 +87,36 @@ component Due() {
 | `addSeconds`, `addMinutes`, `addHours` | A new `Instant`. |
 | `secondsBetween(from, to)` | Whole seconds. More than about 68 years does not fit an `Int`. |
 
+### Showing dates and moments
+
+`Time` writes a `Date` or an `Instant` for a reader.
+
+```frame
+component Order(placed: Instant, clinicZone: String) {
+    view {
+        Column {
+            Time(placed, zone: clinicZone)
+            Time(placed)
+            Time(date(2026, 12, 24), locale: "fr-FR", date: "long")
+        }
+    }
+}
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `zone` | A zone name such as `America/New_York`. The server writes the text in that zone. |
+| `locale` | The language and region, `en-US` unless you write another. |
+| `date` | `"short"`, `"medium"` (the default), `"long"` or `"none"`. |
+| `time` | `"short"` (the default for an `Instant`), `"medium"`, which adds seconds, or `"none"`. |
+
+Frame never guesses a zone on the server. Without `zone`, or when it is `none`, the server sends an empty `<time datetime>` and the browser fills in the text using the reader's zone. That needs a client component, so a server component must name a zone. A `Date` takes no zone.
+
+`locale`, `date` and `time` are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. The host supplies only the zone rules. An unknown zone in quotes is a compile error, and one that arrives while running is a runtime error. A program with its own `Time` component keeps it.
+
 Years run from 0001 to 9999. Server and browser hold both types as ISO text, and TypeScript sees `string`. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with `perform clock.instant()`.
 
-A program that declares its own `Date` or `Instant` type keeps it, and a function of yours with one of these names takes precedence over the built-in. Time zones, localized formats and relative text are not built in yet.
+A program that declares its own `Date` or `Instant` type keeps it, and a function of yours with one of these names takes precedence over the built-in. Relative text such as "3 minutes ago", written patterns, and reading a date back out of a zone are not built in yet.
 
 ### Text and list functions
 
