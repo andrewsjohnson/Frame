@@ -526,6 +526,8 @@ function mutationStep(action, sources, foreign) {
     'Capture values with let, optionally update state in optimistic, then use try await and an optional edit.'
   )
 }
+// map also accepts a callback that takes each item's position.
+const indexedMap = { ...builtins.map, args: ['items:List<T>', 'transform:(T, Int) -> U'] }
 function validate(ir, probeAt, verifyJS, editor) {
   const eager = prepareJS(ir, verifyJS)
   let usesRecovery = false,
@@ -1338,7 +1340,10 @@ function validate(ir, probeAt, verifyJS, editor) {
           Object.hasOwn(builtins, e.name) &&
           (e.builtin || !(yielding.has(e.name) && (fns.has(e.name) || records.has(e.name))))
         ) {
-          const sig = builtins[e.name]
+          // Pass a position only to a callback that declares one, so every other
+          // callback is called exactly as before.
+          if (e.name === 'map' && callbackSize(e, scope) > 1) e.indexed = true
+          const sig = e.indexed ? indexedMap : builtins[e.name]
           def = {
             ...sig,
             params: sig.args.map((s) => {
@@ -1403,6 +1408,15 @@ function validate(ir, probeAt, verifyJS, editor) {
         fail(e, 'Unknown expression')
     }
     return e.type
+  }
+  // The number of inputs a map callback declares, before its types are known.
+  function callbackSize(call, scope) {
+    const value = (call.args.find((a) => a.name === 'transform') ?? call.args[1])?.value
+    if (value?.k === 'lambda') return value.params.length
+    if (value?.k === 'function') return fns.get(value.name)?.params.length
+    if (value?.k !== 'ref' || value.path.length !== 1) return 1
+    const local = scope.get(value.path[0])
+    return local ? signature(local.type)?.args.length : fns.get(value.path[0])?.params.length
   }
   // Group content at the call site. Only a direct named block supplies a
   // slot. Bare placeholders still render in the caller's lexical scope.

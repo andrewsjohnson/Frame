@@ -504,7 +504,14 @@ function symbolTable(source, code, from, ir) {
       }
     } else {
       const lambda = rest.match(/^\s*\(?\s*(\w+)\s*(?::\s*([\w<>]+))?\s*\)?\s*=>/)
+      const placed =
+        name === 'map' &&
+        rest.match(/^\s*\(\s*(\w+)\s*(?::\s*([\w<>]+)\s*)?,\s*(\w+)\s*(?::\s*Int\s*)?\)\s*=>/)
       if (lambda) declare(lambda[1], lambda[2] || type || '?', 'local')
+      else if (placed) {
+        declare(placed[1], placed[2] || type || '?', 'local')
+        declare(placed[3], 'Int', 'local')
+      }
     }
   }
   const loopKey = before.match(/\bfor\s+(\w+)\s+in\s+(\w+)\s+key\s+[^{}]*$/)
@@ -930,8 +937,13 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
     if (lambda)
       (lambda[1] ?? lambda[2]).split(',').forEach((param, i) => {
         const [name, annotation] = param.trim().split(/\s*:\s*/)
+        const position = i === 1 && call.def.name === 'map' && 'Int'
         if (name && !scope.has(name))
-          scope.set(name, { name, type: annotation || callback.args[i] || '?', kind: 'local' })
+          scope.set(name, {
+            name,
+            type: annotation || callback.args[i] || position || '?',
+            kind: 'local'
+          })
       })
   }
   const payload = payloadOf(target)
