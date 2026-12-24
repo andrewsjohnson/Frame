@@ -1,0 +1,133 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f5f4ec;
+  color: #173830;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+main {
+  width: min(920px, 90%);
+  margin: clamp(26px, 5vh, 56px) auto;
+}
+h2 {
+  font:
+    600 24px/1.2 Georgia,
+    serif;
+  margin: 0 0 18px;
+}
+[data-frame-part='eyebrow'],
+[data-frame-part='number'],
+[data-frame-part='reads'] {
+  display: block;
+  margin: 0 0 6px;
+  font:
+    600 13px/1.6 ui-monospace,
+    monospace;
+  color: #57675e;
+}
+[data-frame-part='eyebrow'] {
+  letter-spacing: 0.15em;
+  color: #9d412b;
+}
+[data-frame-part='heading'] {
+  font-size: clamp(2rem, 6vw, 3.9rem);
+  letter-spacing: -0.045em;
+  margin-bottom: 8px;
+}
+[data-frame-part='intro'],
+[data-frame-part='hint'] {
+  display: block;
+  color: #425c51;
+}
+[data-frame-part='cards'] {
+  margin: 16px 0 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 236px), 1fr));
+  gap: 16px;
+}
+[data-frame-part='card'],
+[data-frame-part='shelf'] {
+  padding: 24px;
+  border: 1px solid #cfd4c6;
+  border-radius: 16px;
+  background: #fffef9;
+}
+[data-frame-part='card'] {
+  min-height: 232px;
+  border-top: 5px solid #619573;
+}
+[data-frame='Species']:nth-child(2) [data-frame-part='card'] {
+  border-top-color: #e3ad39;
+}
+[data-frame='Species']:nth-child(3) [data-frame-part='card'] {
+  border-top-color: #bd7047;
+}
+[data-frame-part='shelf'] {
+  background: #e7ecdd;
+  margin-bottom: 8px;
+}
+[data-frame-part='shelf'] h2 {
+  margin-bottom: 8px;
+}
+[data-frame-part='shelf'] span {
+  display: block;
+}
+[data-frame-part='reads'] {
+  margin: 12px 0 2px;
+}
+button {
+  width: 100%;
+  background: #1d5344;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px;
+  color: #fff;
+  font:
+    600 16px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+[data-frame-part='remove'] {
+  background: #923e2c;
+}
+button:hover:enabled {
+  filter: brightness(1.15);
+}
+button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #ad542e;
+  outline-offset: 4px;
+}
+label {
+  font-weight: 600;
+  cursor: pointer;
+}
+input {
+  accent-color: #1d5344;
+  height: 18px;
+  width: 18px;
+  margin: 0 0 0 10px;
+  vertical-align: middle;
+}
+[data-frame-part='hint'] {
+  margin-top: 6px;
+  font-size: 14px;
+}
+[role='alert'] {
+  color: #8b351d;
+}
+.frame-column,
+.frame-component {
+  gap: 6px;
+}
+[data-frame-part='card'] {
+  flex: 1;
+}

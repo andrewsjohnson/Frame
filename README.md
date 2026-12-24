@@ -2,9 +2,11 @@
 
 # A programming language built around React
 
-**[1.3.0 stable](frame/docs/compatibility.md)** · [Get started](#get-started) · [↓ Playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Playground.html) · [↓ Handbook](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Handbook.html) · [Add to React](frame/docs/react-start.md)
+**[1.3.0 stable](frame/docs/compatibility.md)** · [Get started](#get-started) · [↓ Playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/develop/1.4/frame/demo/Playground.html) · [↓ Handbook](https://github.com/andrewsjohnson/Frame/raw/refs/heads/develop/1.4/frame/demo/Handbook.html) · [Add to React](frame/docs/react-start.md)
 
-> Read the [1.3 release notes](frame/docs/roadmap.md). [Inspect an edit](frame/docs/profiling.md), [learn which lists can reuse work](frame/docs/collections.md) or [compare production React implementations](benchmarks/react/measurements/1.3.0-rc.3/README.md).
+> You are viewing **1.4.0-preview.1**. See [typed navigation in the Pokédex](Pokedex/README.md), [refreshing data after a save](frame/docs/dependencies.md) and [Direct checklist results](benchmarks/react/measurements/1.4.0-preview.1/Direct.md). The stable SDK is 1.3.0.
+>
+> Read the [release notes](frame/docs/roadmap.md). [Inspect an edit](frame/docs/profiling.md), [learn which lists can reuse work](frame/docs/collections.md) or [compare production React implementations](benchmarks/react/measurements/1.3.0-rc.3/README.md).
 
 Frame turns typed components into React 19 modules with TypeScript declarations. Write a slider in one line. Give a save button a rollback policy. Let the compiler tell you when you’ve missed a way the server can say no.
 
@@ -27,7 +29,7 @@ component Counter(initial: Int = 0) {
 
 `bind step` connects the labeled slider to numeric state. Move it to 3 and the button reads **Add 3**. Press it twice and the title reads **Count is 6**.
 
-**Try it without installing anything.** [Download the playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Playground.html), open the HTML file in a desktop browser and select **Counter**. The playground version also has a doubled readout and a reset button.
+**Try it without installing anything.** [Download the playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/develop/1.4/frame/demo/Playground.html), open the HTML file in a desktop browser and select **Counter**. The playground version also has a doubled readout and a reset button.
 
 ## Why a language?
 
@@ -57,7 +59,7 @@ single action save() {
 
 Add `Archived` to the server’s refusal type and the compiler points to this action with **`E0604 Missing case Archived`**. You can also test the timing directly. Frame’s test runner lets you hold a request open, type into the editor and reject that exact request.
 
-[Read the component](frame/docs/Save.frame) · [See both tests](frame/docs/Save.test.frame) · [Download the interactive handbook](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Handbook.html)
+[Read the component](frame/docs/Save.frame) · [See both tests](frame/docs/Save.test.frame) · [Download the interactive handbook](https://github.com/andrewsjohnson/Frame/raw/refs/heads/develop/1.4/frame/demo/Handbook.html)
 
 ### What changes for a TypeScript developer?
 
@@ -66,7 +68,7 @@ Add `Archived` to the server’s refusal type and the compiler points to this ac
 | Compose a layout | Pass a label as the first argument or put children in braces. [Named slots](frame/docs/arguments.md) give a card separate areas for a header, body and tools. |
 | Handle overlapping searches | A [latest read](frame/docs/cancellation.md) cancels superseded work and ignores stale results. |
 | Call a JavaScript helper during render | The compiler treats unknown code as effectful by default. It can check a small local helper, and [strict audits](frame/docs/effects.md) flag unverified purity claims. |
-| Debug an interaction | Step back through state changes in the [playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Playground.html) without repeating external calls. |
+| Debug an interaction | Step back through state changes in the [playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/develop/1.4/frame/demo/Playground.html) without repeating external calls. |
 
 [Compare the same slider in Frame](frame/docs/Step.frame) and [React with TypeScript](frame/docs/Step.tsx), or read [the design rationale](frame/docs/why.md).
 
@@ -101,7 +103,7 @@ The [editor](frame/docs/editor.md) now checks eligible declarations incrementall
 Use **Node.js 20+** for the CLI. The repository includes the compiler and the standalone React runtime.
 
 ```sh
-git clone https://github.com/andrewsjohnson/Frame.git
+git clone --branch develop/1.4 https://github.com/andrewsjohnson/Frame.git
 cd Frame
 node frame/bin/frame.mjs init hello-frame
 cd hello-frame
@@ -153,7 +155,7 @@ Open either app from your clone or download the standalone HTML file. Both inclu
 | [Relay](Relay/README.md) · Issue tracker | [Tidepress](frame/examples/tidepress/README.md) · Print studio |
 | --- | --- |
 | [![Relay issue list with filters, owners and priorities](media/relay.png)](media/relay.png) | [![Tidepress wave print with palette and density controls](media/tidepress.png)](media/tidepress.png) |
-| [Download Relay](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/Relay/Relay.html) · Press **J** or **K** to move, **Enter** to edit and **X** to select issues for a bulk change. | [Download Tidepress](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Tidepress.html) · Start a 4000 × 2160 PNG export, then change the palette. The export keeps the colors you chose at click time. |
+| [Download Relay](https://github.com/andrewsjohnson/Frame/raw/refs/heads/develop/1.4/Relay/Relay.html) · Press **J** or **K** to move, **Enter** to edit and **X** to select issues for a bulk change. | [Download Tidepress](https://github.com/andrewsjohnson/Frame/raw/refs/heads/develop/1.4/frame/demo/Tidepress.html) · Start a 4000 × 2160 PNG export, then change the palette. The export keeps the colors you chose at click time. |
 
 <details>
 <summary>Try a two-tab conflict in Relay</summary>

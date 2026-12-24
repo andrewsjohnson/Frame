@@ -96,6 +96,7 @@ export function indexLocals(text, ir) {
           if (item.name) declare(block, item, 'local', { skip: 1 })
       }
     }
+    visit(c.destination, scope)
     visit(c.views, scope)
   }
   return occurrences

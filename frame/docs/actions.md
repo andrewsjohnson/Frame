@@ -53,7 +53,7 @@ server component Page(initial: String = "Tidal glass") {
 }
 ```
 
-The bodyless declaration is a public contract. Call it directly in a client action. Arguments may be named or positional. The optional `invalidates` list names one or more ordinary read sources separated by commas. The host supplies the implementation separately.
+The bodyless declaration is a public contract. Call it directly in a client action. Arguments may be named or positional. The optional `invalidates` list names one or more ordinary read sources separated by commas. For a single record, [select its key](dependencies.md) with `invalidates api.title(id: id)`. The host supplies the implementation separately.
 
 1. Capture inputs with any number of leading `let` statements. Frame evaluates the call arguments and proposed changes against the values at invocation.
 2. Optionally make provisional changes in `optimistic`. A write without this block can wait to show a result.
@@ -119,7 +119,7 @@ For a custom transport the second parameter is `{ signal, id, name, action }`. S
 
 ### Reads and debugging
 
-- Every successful response invalidates the named sources, even if a newer local edit already superseded it. Failure leaves the read cache untouched. Matching uses the exact source name and provider function in the same Frame cache. All argument variants expire. Active readers refresh and eligible peers share work. An old in-flight result cannot repopulate the invalidated entry.
+- Every successful response invalidates the named sources, even if a newer local edit already superseded it. Failure leaves the read cache untouched. Matching uses the exact source name and provider function in the same Frame cache. A bare source expires all argument variants. A [targeted dependency](dependencies.md) expires only the selected argument set. Active readers refresh and eligible peers share work. An old in-flight result cannot repopulate the invalidated entry.
 - This affects Frame's cache. Hosts coordinate any other caches, including a database, Next.js or a Query client. To share across roots, pass the same resource cache and stable provider functions and isolate them by user.
 - History stores data and public outcomes. It waits until pending writes finish before seeking. Selecting a checkpoint restores the displayed state with no live promise, resubmission or cache invalidation. New actions from that point make a branch and can perform new writes. Rewinding never reverts external storage.
 - A behavior-changing hot reload adopts compatible confirmed state and drops unconfirmed changes. A compatible style edit preserves active writes.
@@ -148,7 +148,7 @@ This sample allows edits to preset 2 in the current browser session by default. 
 | Code | What to check |
 | --- | --- |
 | `E1201` | Use a serializable data type for each input and result. |
-| `E1202` | List each ordinary read source once. Server-only reads and other writes cannot be invalidation targets. |
+| `E1202` | List each ordinary read source once. Server-only reads and other writes cannot be invalidation targets. Select keys using scalar action inputs or their record fields. |
 | `E1203` | Move the write out of a pure expression or resource and into an action. |
 | `E1204` | Await a declared server action directly. |
 | `E1205` | Keep one call between optional optimistic and final blocks. Put captures first. |

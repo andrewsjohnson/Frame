@@ -277,7 +277,15 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
         transition(job, 'failure', {}, 'Could not apply the result')
         return false
       }
-      for (const name of decl.invalidates ?? []) if (!closed) invalidate(name)
+      for (let i = 0; !closed && i < (decl.invalidates?.length ?? 0); i++) {
+        const keys = decl.invalidationKeys?.[i]
+        const select =
+          keys &&
+          Object.fromEntries(
+            keys.map(([label, path]) => [label, path.reduce((data, field) => data[field], args)])
+          )
+        invalidate(decl.invalidates[i], select ?? undefined)
+      }
       return true
     }
     transition(job, 'failure', {}, error)

@@ -23,6 +23,7 @@ class LayoutParser extends Parser {
   }
   component(...args) {
     const node = super.component(...args)
+    if (node.destination) this.mark(node.destination.at)
     for (const field of [...node.fields, ...node.owns]) this.mark(field.at)
     for (const action of node.actions) this.mark(action.at, 2)
     return node

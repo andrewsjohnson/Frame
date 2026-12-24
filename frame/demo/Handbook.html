@@ -713,8 +713,8 @@ dialog::backdrop {
     <path transform="translate(349 0)" d="M66 65H23C23 83 32 93 45 93C53 93 59 89 64 82L68 85C62 98 53 106 37 106C16 106 2 91 2 69C2 45 17 30 37 30C56 30 66 43 66 65ZM23 59H45C45 42 42 36 36 36C29 36 24 44 23 59Z"/>
   </g>
 </svg>
-</a><span class="name">Developer handbook</span><span class="version">1.3.0</span><button id="find" aria-label="Search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg>Search<kbd>/</kbd></button></header>
-<div id="layout"><nav id="chapters" aria-label="Chapters"><section><h2>Start here</h2><a href="#why">Why Frame?</a><a href="#start">Your first app</a><a href="#react-start">Add to React</a><a href="#cli">Commands</a><a href="#troubleshooting">Troubleshooting</a></section><section><h2>Language</h2><a href="#language">Syntax &amp; state</a><a href="#arguments">Arguments &amp; children</a><a href="#modules">Modules</a><a href="#composition">React controls</a><a href="#callbacks">Callback effects</a><a href="#capabilities">Time &amp; randomness</a></section><section><h2>Data flow</h2><a href="#recovery">Typed failures</a><a href="#recovery25">Reads &amp; rollback</a><a href="#cancellation">Cancellation</a><a href="#parallel">Parallel reads</a><a href="#actions">Server actions</a><a href="#server">Server rendering</a></section><section><h2>JavaScript &amp; TypeScript</h2><a href="#imports">Import JavaScript</a><a href="#effects">Effect checking</a><a href="#typescript">React declarations</a><a href="#functions">Export a library</a></section><section><h2>Workflow</h2><a href="#editor">Editor setup</a><a href="#updates">Update impact</a><a href="#collections">Incremental lists</a><a href="#profiling">Profile an update</a><a href="#direct">Direct React builds</a><a href="#vite">Vite and TypeScript</a><a href="#format">Formatting</a><a href="#testing">Tests</a><a href="#catalog">Component catalog</a><a href="#source-maps">Source maps</a><a href="#starter-agents">Agent guidance</a></section><section><h2>Projects &amp; release</h2><a href="#relay">Relay</a><a href="#tidepress">Tidepress</a><a href="#compatibility">Upgrading</a><a href="#roadmap">Release record</a><a href="#device">Device checks</a><a href="#implementation">Implementation notes</a></section></nav><main id="content" tabindex="-1"><article id="why"><p class="eyebrow">Start here &nbsp;/&nbsp; Why Frame?</p><h1>Why Frame?</h1>
+</a><span class="name">Developer handbook</span><span class="version">1.4.0-preview.1</span><button id="find" aria-label="Search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg>Search<kbd>/</kbd></button></header>
+<div id="layout"><nav id="chapters" aria-label="Chapters"><section><h2>Start here</h2><a href="#why">Why Frame?</a><a href="#start">Your first app</a><a href="#react-start">Add to React</a><a href="#cli">Commands</a><a href="#troubleshooting">Troubleshooting</a></section><section><h2>Language</h2><a href="#language">Syntax &amp; state</a><a href="#arguments">Arguments &amp; children</a><a href="#modules">Modules</a><a href="#navigation">Typed destinations</a><a href="#composition">React controls</a><a href="#callbacks">Callback effects</a><a href="#capabilities">Time &amp; randomness</a></section><section><h2>Data flow</h2><a href="#recovery">Typed failures</a><a href="#recovery25">Reads &amp; rollback</a><a href="#cancellation">Cancellation</a><a href="#parallel">Parallel reads</a><a href="#actions">Server actions</a><a href="#dependencies">Refresh saved data</a><a href="#server">Server rendering</a></section><section><h2>JavaScript &amp; TypeScript</h2><a href="#imports">Import JavaScript</a><a href="#effects">Effect checking</a><a href="#typescript">React declarations</a><a href="#functions">Export a library</a></section><section><h2>Workflow</h2><a href="#editor">Editor setup</a><a href="#updates">Update impact</a><a href="#collections">Incremental lists</a><a href="#profiling">Profile an update</a><a href="#direct">Direct React builds</a><a href="#vite">Vite and TypeScript</a><a href="#format">Formatting</a><a href="#testing">Tests</a><a href="#catalog">Component catalog</a><a href="#source-maps">Source maps</a><a href="#starter-agents">Agent guidance</a></section><section><h2>Projects &amp; release</h2><a href="#relay">Relay</a><a href="#tidepress">Tidepress</a><a href="#compatibility">Upgrading</a><a href="#roadmap">Release record</a><a href="#device">Device checks</a><a href="#implementation">Implementation notes</a></section></nav><main id="content" tabindex="-1"><article id="why"><p class="eyebrow">Start here &nbsp;/&nbsp; Why Frame?</p><h1>Why Frame?</h1>
 <p><strong>Write less wiring for everyday controls. Catch more mistakes when requests overlap.</strong> Frame gives React developers a compact way to describe how a screen looks, what changes it, and what happens when a change fails.</p>
 <h2 id="why--a-slider-in-one-line">A slider in one line</h2>
 <p>Move the slider. Then switch between Frame and React with TypeScript to compare the code for the same labeled range input, state and live readout.</p>
@@ -809,11 +809,11 @@ export function StepControl() {
 <p>Move <strong>Step</strong> to 3 and press <strong>Add 3</strong> twice. The count should reach 6 and the doubled value should reach 12. <strong>Reset</strong> restores the initial count and leaves the step at 3.</p>
 <section class="lab"><div class="labbar"><span>Live example</span><span>App.frame</span></div><div id="counter"></div></section>
 <h2 id="start--create-a-project">Create a project</h2>
-<p>Extract <strong>Frame-1.3.0.zip</strong>. Open a terminal in the folder containing <code>frame</code> and <code>Relay</code>. The CLI needs Node 20 or newer. Node 22 or 24 also works for the two reference apps. The starter uses the compiler and React runtime bundled in the archive.</p>
+<p>Extract <strong>Frame-1.4.0-preview.1.zip</strong>. Open a terminal in the folder containing <code>frame</code> and <code>Relay</code>. The CLI needs Node 20 or newer. Node 22 or 24 also works for the two reference apps. The starter uses the compiler and React runtime bundled in the archive.</p>
 <div class="block"><div class="codebar"><span>sh</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>node --version
 node frame/bin/frame.mjs --version
 node frame/bin/frame.mjs init hello-frame
-cd hello-frame</code></pre></div><p>The second command should print <code>1.3.0</code>. The initializer needs a new directory and creates three files.</p>
+cd hello-frame</code></pre></div><p>The second command should print <code>1.4.0-preview.1</code>. The initializer needs a new directory and creates three files.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -1079,7 +1079,7 @@ frame catalog App.frame</code></pre></div><p>After editing, run <code>frame cont
 <p>Use <code>--source-map</code> with <code>react</code>, <code>react-client</code> or <code>rsc</code> for source locations. Terminal, C and scalar WebAssembly targets remain experimental. See <a href="#compatibility">compatibility</a> for the stable surface.</p>
 <a class="next" href="#troubleshooting">Next &nbsp; · &nbsp; Troubleshooting <span>→</span></a></article><article id="troubleshooting" hidden><p class="eyebrow">Start here &nbsp;/&nbsp; Troubleshooting</p><h1>Troubleshooting</h1>
 <h2 id="troubleshooting--the-terminal-cannot-find-frame">The terminal cannot find Frame</h2>
-<p>Frame 1.3.0 ships as an archive. Run the local CLI with Node. From the extracted directory, use <code>node frame/bin/frame.mjs --version</code>. From a sibling app directory such as <code>hello-frame</code>, use <code>node ../frame/bin/frame.mjs --version</code>.</p>
+<p>Frame 1.4.0-preview.1 ships as an archive. Run the local CLI with Node. From the extracted directory, use <code>node frame/bin/frame.mjs --version</code>. From a sibling app directory such as <code>hello-frame</code>, use <code>node ../frame/bin/frame.mjs --version</code>.</p>
 <h2 id="troubleshooting--a-build-refuses-to-overwrite-a-file">A build refuses to overwrite a file</h2>
 <p>Check the destination. For a generated page, use <code>frame build App.frame --target html -o index.html --force</code>. Keep generated files separate from source. The initializer only creates new directories.</p>
 <h2 id="troubleshooting--a-component-needs-an-input">A component needs an input</h2>
@@ -1317,6 +1317,8 @@ component Notebook() {
 }</code></pre></div><p>A component input of type <code>Binding&lt;T&gt;</code> requires an explicit <code>bind</code> argument. Inside the child, reading the input gives its current <code>T</code>. The child can bind a control, forward the input to another component, or assign to it inside an action’s <code>edit</code>. A forwarded write must be the only assignment in that block so the update always has one owner. Ordinary value inputs and derived fields remain read-only.</p>
 <p>The checker can follow a record list through direct aliases, <code>filter</code>, <code>sortBy</code>, <code>reverse</code> and <code>rotate</code>, and through a match when every arm traces to the same list. A writable loop requires a direct Int or String key field. The key must be unique throughout the source, including hidden rows. A write resolves its key on the latest list. In the example the first sorted title updates note 9. Removing a row invalidates its old control.</p>
 <p>Only non-key fields can be edited through a row. Binding a whole row, a computed key, or a row produced by <code>map</code> is rejected. For more complex transformations, capture the stable ID in a typed action and update state explicitly.</p>
+<p><code>Image(src, alt)</code> renders a web image from two strings. Give a meaningful image a short description. Use an empty alt string for a decorative image beside a visible label. Keep the label in an image button so that it has a name.</p>
+<p>For a large catalog, <code>items.take(limit)</code> returns the first items in order, clamping the count between zero and the list length. <code>items.includes(value)</code> uses Frame value equality.</p>
 <p><code>TextField(&quot;Name&quot;, bind name)</code> accepts a String binding. The label supplies the accessible name and default placeholder. Optional named arguments control editing.</p>
 <div class="table"><table>
 <thead>
@@ -1753,7 +1755,7 @@ component Search() {
 <li>Imports of a variant type bring its cases into scope. A host passes a value such as <code>{ tag: &quot;Some&quot;, values: [42] }</code> using the declared case spelling. Matching checks the cases of the specific type.</li>
 <li><code>record</code>, <code>type</code>, <code>fn</code>, <code>source</code>, <code>server action</code>, <code>component</code>, <code>react component</code>, <code>model</code>, <code>style</code> and <code>theme</code> can be exported. Imports do not automatically re-export names. There are no package downloads, wildcard imports, default exports or module initialization effects.</li>
 <li>Relative paths start with <code>./</code> or <code>../</code>. Each path segment uses letters, digits, underscores or hyphens, with internal dots allowed. The <code>.frame</code> extension is optional. Paths are normalized within one project root. The CLI takes the entry directory as that root. The in-memory compiler uses the root of the supplied file map. Cycles are diagnosed on the edge that closes the loop.</li>
-<li>Only reachable files are read. A project may contain up to 256 reachable files, 100,000 UTF-16 code units per file and 1,000,000 total.</li>
+<li>Only reachable files are read. A project may contain up to 256 reachable files, 2,000,000 UTF-16 code units in a linked module and 2,000,000 across the project. The standalone parser and formatter retain the 100,000-unit limit. Keep generated catalogs in a separate module.</li>
 </ul>
 <p>Two standard modules expose existing built-ins. Existing code can keep using their unqualified names. Explicit imports allow aliases.</p>
 <div class="table"><table>
@@ -1770,7 +1772,7 @@ component Search() {
 </tr>
 <tr>
 <td><code>std/collections</code></td>
-<td><code>append</code>, <code>count</code>, <code>filter</code>, <code>map</code>, <code>reduce</code>, <code>remove</code>, <code>reverse</code>, <code>rotate</code>, <code>sortBy</code></td>
+<td><code>append</code>, <code>count</code>, <code>filter</code>, <code>includes</code>, <code>map</code>, <code>reduce</code>, <code>remove</code>, <code>reverse</code>, <code>rotate</code>, <code>sortBy</code>, <code>take</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -1807,6 +1809,69 @@ console.log(rebuild.stats)</code></pre></div><p><code>compileProject(files, entr
 <li>A compiler <code>FrameError</code> already has file-local <code>file</code> and <code>at</code>. Format it with <code>error.format(files[error.file], error.file)</code>. An optional <code>error.related</code> carries <code>{ file, at, message }</code> for a second location.</li>
 <li><code>projectFileIR(ir, file)</code> supplies an editor view for <code>complete(source, offset, { ir: view })</code>. Local declarations use file offsets. Imports have <code>at: -1</code>. An inferred type absent from local scope remains available for field lookup with <code>hidden: true</code> and a readable <code>displayName</code>. An in-memory program also supports type probes during editing. Use the original linked IR for execution.</li>
 </ul>
+<a class="next" href="#navigation">Next &nbsp; · &nbsp; Typed destinations <span>→</span></a></article><article id="navigation" hidden><p class="eyebrow">Language &nbsp;/&nbsp; Typed destinations</p><h1>Typed destinations</h1>
+<p>Use a destination when someone should be able to copy a link, refresh a detail screen and return to the same search. One entry component owns the URL fragment. The application chooses which state is public.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>type Screen = Index | Detail(Int) | InvalidLink
+
+component Guide() {
+    state screen: Screen = Index
+    state query = &quot;&quot;
+    state page = 1
+    destination screen(query, page) recover InvalidLink
+
+    action show(id: Int) { edit { screen = Detail(id) } }
+    action index() { edit { screen = Index } }
+
+    view {
+        match screen {
+            Index =&gt; Column {
+                TextField(&quot;Search&quot;, bind query)
+                Text(&quot;Page {page}&quot;)
+                Button(&quot;Open item 25&quot;, onPress: show(25))
+            }
+            Detail(id) =&gt; Column {
+                Title(&quot;Item {id}&quot;)
+                Button(&quot;Back to index&quot;, onPress: index)
+            }
+            InvalidLink =&gt; Button(&quot;Invalid link. Open index&quot;, onPress: index)
+        }
+    }
+}</code></pre></div><p>Open the standalone page at <code>#/index?query=red%20fox&amp;page=2</code>. Select <strong>Open item 25</strong>. The fragment becomes <code>#/detail/25?query=red%20fox&amp;page=2</code>. Refreshing keeps the detail open. <strong>Back to index</strong> returns to the search. Browser Back and Forward also work.</p>
+<h2 id="navigation--declaring-a-route">Declaring a route</h2>
+<p><code>destination screen(query, page) recover InvalidLink</code> names a local state field with a concrete union type, then a list of other state fields to share. Write <code>screen()</code> to share only the screen. The compiler checks the declaration, constructor arguments and exhaustive matches. Inside the component, navigation is a normal typed edit.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>URL representation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Union case</td>
+<td>Lowercase path such as <code>#/index</code> or <code>#/detail</code></td>
+</tr>
+<tr>
+<td>Case arguments</td>
+<td>One path segment per <code>Int</code>, <code>String</code> or <code>Bool</code>, in declaration order</td>
+</tr>
+<tr>
+<td>Listed query fields</td>
+<td>Named values for those scalar types and unions whose cases take no arguments</td>
+</tr>
+<tr>
+<td>Other state</td>
+<td>Stays in the running instance, including during history traversal</td>
+</tr>
+</tbody>
+</table></div>
+<p>Strings use percent encoding. Booleans use <code>true</code> and <code>false</code>, integers use signed 32-bit decimal notation and enum values use their exact case name. Fields equal to their initial values are omitted. Empty fragments and missing fields use the initial state. Keep credentials and private data out of shared fields.</p>
+<h2 id="navigation--handling-invalid-links">Handling invalid links</h2>
+<p>An unknown path, incorrect parameter count, malformed encoding, invalid typed value, duplicate key or unlisted field triggers the recovery case. Recovery must take no arguments and belong to the screen union. The entire query resets to defaults, even if some fields are valid.</p>
+<p>The app checks its own domain rules. For example, <code>#/detail/9999</code> contains a valid integer. A catalog with 1,025 entries should show a missing-item screen for that ID. The <a href="#source-pokedex-pokedex-frame">Pokédex</a> also checks generation, type and page bounds.</p>
+<h2 id="navigation--history-and-scroll">History and scroll</h2>
+<p>Changing the path adds a browser history entry. Editing query state replaces the current entry, so typing a search leaves Back useful. Frame restores all listed fields in one state change. Before leaving a screen, Frame records the document scroll offset and the offsets of scrollable elements with a stable, unique <code>part</code>, such as <code>Grid(part: resultsGrid)</code>. Returning to the same index restores these positions after render. Positions live in browser history on this device. Sharing a URL shares only the typed fields.</p>
+<p>This adapter works in the browser with standalone HTML and the standard React renderer. The fragment stays on the client, including when a server supplies the initial HTML. Use one destination owner per browser window and reserve the fragment for it. Applications with their own hash router should keep ownership in one place.</p>
 <a class="next" href="#composition">Next &nbsp; · &nbsp; React controls <span>→</span></a></article><article id="composition" hidden><p class="eyebrow">Language &nbsp;/&nbsp; React controls</p><h1>Layouts, slots and React controls</h1>
 <p>Open <a href="https://frame-lang-playground.andrewjohnson598.chatgpt.site/#Studio">Studio</a> or <code>demo/Playground.html</code>. The source is <a href="#source-examples-studio-frame">Studio.frame</a>. Choose <strong>Ember</strong>, press <strong>Remix</strong>, and move <strong>Density</strong>. In the React inspector, switch from <strong>Swatches</strong> to <strong>Select</strong>. The select shows Ember and the drawing keeps its seed. Pick Iris and step backward once in <strong>History</strong>. The select should show Ember again.</p>
 <h2 id="composition--give-a-layout-a-place-for-content">Give a layout a place for content</h2>
@@ -2461,7 +2526,7 @@ client component Rename(initial: String) {
 
 server component Page(initial: String = &quot;Tidal glass&quot;) {
     view { Rename(initial) }
-}</code></pre></div><p>The bodyless declaration is a public contract. Call it directly in a client action. Arguments may be named or positional. The optional <code>invalidates</code> list names one or more ordinary read sources separated by commas. The host supplies the implementation separately.</p>
+}</code></pre></div><p>The bodyless declaration is a public contract. Call it directly in a client action. Arguments may be named or positional. The optional <code>invalidates</code> list names one or more ordinary read sources separated by commas. For a single record, <a href="#dependencies">select its key</a> with <code>invalidates api.title(id: id)</code>. The host supplies the implementation separately.</p>
 <ol>
 <li>Capture inputs with any number of leading <code>let</code> statements. Frame evaluates the call arguments and proposed changes against the values at invocation.</li>
 <li>Optionally make provisional changes in <code>optimistic</code>. A write without this block can wait to show a result.</li>
@@ -2503,7 +2568,7 @@ export default configure({
 })</code></pre></div><p>For a custom transport the second parameter is <code>{ signal, id, name, action }</code>. Send the checked data to your endpoint, and return the reply object. A missing transport fails visibly. Thrown transport errors stay private. Frame checks successful values again before applying them. The optional <code>onMutation</code> callback receives the invocation ID, local action, contract name, phase and pending flag. Final events also include the outcome, any public error and successful invalidations. The phases are <code>optimistic</code> or <code>pending</code>, followed by <code>confirmed</code>, <code>rolledBack</code>, <code>rejected</code> or <code>ignored</code>.</p>
 <h3 id="actions--reads-and-debugging">Reads and debugging</h3>
 <ul>
-<li>Every successful response invalidates the named sources, even if a newer local edit already superseded it. Failure leaves the read cache untouched. Matching uses the exact source name and provider function in the same Frame cache. All argument variants expire. Active readers refresh and eligible peers share work. An old in-flight result cannot repopulate the invalidated entry.</li>
+<li>Every successful response invalidates the named sources, even if a newer local edit already superseded it. Failure leaves the read cache untouched. Matching uses the exact source name and provider function in the same Frame cache. A bare source expires all argument variants. A <a href="#dependencies">targeted dependency</a> expires only the selected argument set. Active readers refresh and eligible peers share work. An old in-flight result cannot repopulate the invalidated entry.</li>
 <li>This affects Frame's cache. Hosts coordinate any other caches, including a database, Next.js or a Query client. To share across roots, pass the same resource cache and stable provider functions and isolate them by user.</li>
 <li>History stores data and public outcomes. It waits until pending writes finish before seeking. Selecting a checkpoint restores the displayed state with no live promise, resubmission or cache invalidation. New actions from that point make a branch and can perform new writes. Rewinding never reverts external storage.</li>
 <li>A behavior-changing hot reload adopts compatible confirmed state and drops unconfirmed changes. A compatible style edit preserves active writes.</li>
@@ -2533,7 +2598,7 @@ npm start</code></pre></div><p><code>npm test</code> regenerates the RSC files, 
 </tr>
 <tr>
 <td><code>E1202</code></td>
-<td>List each ordinary read source once. Server-only reads and other writes cannot be invalidation targets.</td>
+<td>List each ordinary read source once. Server-only reads and other writes cannot be invalidation targets. Select keys using scalar action inputs or their record fields.</td>
 </tr>
 <tr>
 <td><code>E1203</code></td>
@@ -2557,6 +2622,70 @@ npm start</code></pre></div><p><code>npm test</code> regenerates the RSC files, 
 </tr>
 </tbody>
 </table></div>
+<a class="next" href="#dependencies">Next &nbsp; · &nbsp; Refresh saved data <span>→</span></a></article><article id="dependencies" hidden><p class="eyebrow">Data flow &nbsp;/&nbsp; Refresh saved data</p><h1>Refresh only the reads a write changes</h1>
+<p>A successful write can refresh a single record and every view of a collection. Declare that dependency once on the server action. The caller handles the optimistic change, and the resource owners keep their existing loading and retry behavior.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Choice { id: Int, starred: Bool, refuse: Bool }
+record Detail { starred: Bool, reads: Int }
+record Shelf { names: List&lt;String&gt;, reads: Int }
+type SaveIssue = Rejected
+
+source dex.detail(id: Int) -&gt; Detail
+source dex.favorites() -&gt; Shelf
+server action dex.save(choice: Choice) -&gt; Bool throws SaveIssue
+    invalidates dex.detail(id: choice.id), dex.favorites</code></pre></div><p>With <code>choice.id</code> equal to 25, Frame refreshes <code>dex.detail(25)</code> and <code>dex.favorites()</code>. Reads for IDs 1 and 133 keep their values, timers and outstanding requests. A rejection leaves all four reads alone.</p>
+<h2 id="dependencies--try-the-offline-example">Try the offline example</h2>
+<p>Run these commands from the Frame SDK directory.</p>
+<div class="block"><div class="codebar"><span>sh</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>node examples/favorites/build.mjs Frame-Favorites.html
+node --test tests/dependencies14.test.mjs</code></pre></div><p>Open <code>Frame-Favorites.html</code> in a browser. The example bundles the SDK’s local React vendor files and uses an in-memory host. Reloading clears all favorites and counters.</p>
+<ol>
+<li>Press <strong>Star Pikachu</strong>. The button switches to <strong>Remove Pikachu</strong> immediately. The previous detail and list stay visible while the write is pending.</li>
+<li>When the host accepts the save, Pikachu appears under <strong>Saved favorites</strong>. Its detail count and the list count rise from 1 to 2. Bulbasaur and Eevee stay at 1.</li>
+<li>Check <strong>Simulate refusal</strong> and press <strong>Remove Pikachu</strong>. The optimistic change rolls back. Pikachu stays on the list and all counters hold.</li>
+<li>Uncheck <strong>Simulate refusal</strong> and try removing Pikachu again. Only the same two counts advance.</li>
+</ol>
+<p><a href="#source-examples-favorites-favorites-frame">The Frame component</a> owns the interactions and declares both resources. <a href="#source-examples-favorites-host-mjs">The host</a> counts provider calls and deliberately delays saves so you can see the pending state. The refusal switch is part of this fixture. In production, decide permissions on the server and use <a href="#actions">a checked action handler</a>.</p>
+<p>With the repository’s React benchmark dependencies installed, <code>CHROME=/path/to/chromium node examples/favorites/verify.mjs</code> runs the same sequence offline in desktop and narrow browser viewports.</p>
+<h2 id="dependencies--choose-a-scope">Choose a scope</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Declaration</th>
+<th>Effect after a validated success</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>invalidates dex.detail(id: choice.id)</code></td>
+<td>Expires only the complete argument set selected by the write.</td>
+</tr>
+<tr>
+<td><code>invalidates dex.detail</code></td>
+<td>Expires every argument set for that read source.</td>
+</tr>
+<tr>
+<td><code>invalidates dex.detail(choice.id), dex.favorites</code></td>
+<td>Combines targeted and whole-source refreshes on different reads.</td>
+</tr>
+<tr>
+<td>No <code>invalidates</code> clause</td>
+<td>Leaves resource refresh to the normal cache policy or an explicit retry.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A selector uses the read’s argument labels and types. Positional arguments, named arguments in any order and the usual label shorthand are supported. For example, the language can target a translated detail with two inputs.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>source catalog.entry(id: Int, locale: String) -&gt; String
+server action catalog.rename(id: Int, language: String, title: String) -&gt; String
+    invalidates catalog.entry(locale: language, id:)</code></pre></div><ul>
+<li>Supply every read argument. Exact equality covers <code>Int</code>, <code>String</code> and <code>Bool</code>. Select values from write parameters or their nested record fields. Each path uses the invocation’s checked input, even if the user navigates or edits while the request is pending.</li>
+<li>Declare each public read source at most once per action. The checker rejects private sources, other writes, repeated targets, computed expressions, result paths and non-scalar keys with <code>E1202</code>. Ordinary argument and field diagnostics still apply.</li>
+<li>A bare target is useful for collections with several filters or pages. Frame has no partial-key matching, wildcard syntax, runtime tag registry or automatic record merging. For one write affecting multiple IDs of the same source, use the bare target.</li>
+<li>Exported contracts include the dependencies. The component catalog keeps all target names in <code>invalidates</code> and maps targeted source names to argument paths in <code>invalidationKeys</code>. For the first example the latter is <code>{&quot;dex.detail&quot;:{&quot;id&quot;:&quot;choice.id&quot;}}</code>. These are paths in the declaration. No live request values enter the catalog.</li>
+</ul>
+<h2 id="dependencies--how-updates-propagate">How updates propagate</h2>
+<p>The write and the readers must share the same resource cache, read source name and provider function. A mounted React tree shares a cache by default. When mounting several roots explicitly, pass the same <code>resourceCache</code> and <code>sources</code> to share updates. Separate user sessions should use separate caches. The existing host call <code>cache.invalidate(name, provider)</code> remains a whole-source operation.</p>
+<p>On success, matching active resources refresh. Eligible peers share the request. Matching inactive cache entries expire and reload on demand. A superseded in-flight read cannot replace the fresh answer, even if its provider ignores cancellation. Uncached active resources also match, with their usual independent requests. A refresh preserves the last ready value while new data arrives.</p>
+<p>A render can start before a save and commit after it. Frame checks for intervening invalidations before adopting the render’s cache hit or server snapshot. The cache retains a bounded history of selective invalidations. A render delayed past that history window refreshes conservatively at commit.</p>
+<p>The optimistic edit affects local state. Other readers see confirmed data through their own resources. A failed write restores any proposed fields it still owns. A late refusal cannot undo a newer success. A late success can still change server data, so it refreshes the originally selected keys even when newer local input wins. The server remains responsible for durable ordering and conflict detection. See <a href="#actions">server actions and optimistic edits</a> for the full lifecycle.</p>
 <a class="next" href="#server">Next &nbsp; · &nbsp; Server rendering <span>→</span></a></article><article id="server" hidden><p class="eyebrow">Data flow &nbsp;/&nbsp; Server rendering</p><h1>Server rendering and hydration</h1>
 <p>The <a href="#source-demo-server-html">Trail archive</a> starts with two results already in the document. The browser attaches search, toggles and drawing to the rendered page. Inspect <strong>View transferred data</strong> to see exactly what arrived for the interactive part.</p>
 <p><a href="#source-examples-server-frame">Server.frame</a> contains the whole example. Here is a smaller program that shows the same boundary.</p>
@@ -3362,7 +3491,7 @@ export function dispose() {
 <p>The observer groups work until the next animation frame. The initial mount can produce nodes without a matching update. Several updates can share a batch. Call <code>probe.flush()</code> after a settled edit for an explicit boundary. A batch retains at most 128 updates and 4,096 distinct nodes. <code>dropped</code> reports omitted entries. Root input data, labels, typed text and record values are excluded. Keep the session local and disconnect it on teardown.</p>
 <p>For a programmatic test with <code>mount(ir, { profile: true })</code>, read <code>recomputed</code>, <code>collections</code> and <code>expressions</code> from the last successful snapshot. Failed calculations leave the previous snapshot intact. Profiling itself adds work. Disable it when collecting timings.</p>
 <a class="next" href="#direct">Next &nbsp; · &nbsp; Direct React builds <span>→</span></a></article><article id="direct" hidden><p class="eyebrow">Workflow &nbsp;/&nbsp; Direct React builds</p><h1>Direct React builds</h1>
-<p>Try Direct when a small control owns its state and you care about how much JavaScript reaches the browser. React still mounts the component, hydrates it and delivers events. Direct emits individual JavaScript handlers for the fields that can change, so an eligible control can skip shipping Frame’s expression evaluator. This experiment is opt-in for each build.</p>
+<p>Try Direct for a control with local state or a fixed checklist. React mounts the component, hydrates it and delivers events. Frame emits JavaScript handlers for the fields that can change, so an eligible component can skip shipping Frame’s expression evaluator. This experiment is opt-in for each build.</p>
 <h2 id="direct--compare-two-builds">Compare two builds</h2>
 <p>Save the following example as <code>Score.frame</code> in a React project.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Score(start: Int = 9, ready: Bool = false) {
@@ -3394,14 +3523,35 @@ frame build Score.frame --target types -o Score.direct.d.mts</code></pre></div><
 export default function Practice() {
   return &lt;Score start={7} ready={false} /&gt;
 }</code></pre></div><p>At first the heading reads <strong>7 / 14 / true</strong>. Press <strong>Add 7</strong>. The compiler knows that changing <code>score</code> can change <code>doubled</code>, then <code>visible</code>. The handler computes both before it updates the heading and button caption. Click either checkbox to update both checkboxes and the final value in the heading. Each mounted component owns independent state. Changing the initial props later does not reset a mounted score.</p>
-<h2 id="direct--which-components-qualify">Which components qualify?</h2>
+<h2 id="direct--controls-with-derived-values">Controls with derived values</h2>
+<p>Try adding <code>enabled: !active</code> to the Add button and <code>if active { Text(&quot;Paused at {score}&quot;) }</code> below the row. When you turn on either toggle, the button becomes disabled and the message appears. React handles mounting and removing the conditional content. The compiler keeps the other controls in place and synchronizes newly mounted controls with the latest state.</p>
 <ul>
-<li>One local component with integer or boolean state, literal prop defaults, and simple derived fields. A prop may initialize state. Live prop dependencies use the regular build.</li>
-<li>Plain text, titles, simple buttons, static-caption toggles and fixed integer sliders in an unstyled layout. Buttons may change their caption. A parameterless action may edit one field.</li>
-<li>Integer addition, subtraction, multiplication, negation, comparisons and boolean logic retain Frame’s scalar behavior. Signed integer math wraps at 32 bits.</li>
-<li>The emitter bounds its work to 128 views and 4,096 scalar expression visits. It checks the complete component before selecting Direct.</li>
+<li>A single local component can use integer and boolean state with derived <code>let</code> fields. Props with literal defaults may initialize state. A live prop dependency selects the regular build.</li>
+<li>A parameterless action can make several assignments in one <code>edit</code>. Later assignments see earlier state writes. An edit cannot read derived fields. The handler recomputes affected derived fields once in declaration order after the assignments finish.</li>
+<li>Arithmetic includes <code>min</code>, <code>max</code>, <code>clamp</code>, addition, subtraction, multiplication, negation, and division or remainder by nonzero integer literals. Signed integer math wraps at 32 bits. A variable divisor selects the regular build so an error can roll back the entire edit.</li>
+<li>Views can use comparisons, boolean logic, <code>if</code> and <code>else</code>, plain layouts, titles, text, buttons with changing captions or enabled state, static-caption toggles and fixed integer sliders.</li>
 </ul>
-<p>Try adding <code>enabled: score &gt; 0</code> to the Add button. Rebuild with <code>--direct</code> and a fresh output name. A <strong>Direct fallback</strong> message means the same source compiled through the regular renderer. Conditional views, keyed lists, data loading, server actions, dynamic styles and potentially failing arithmetic such as division also take that path. Source maps always select regular output. The CLI accepts the flag for <code>react</code> and <code>react-client</code>. The default build, Vite, RSC and the live editor keep their existing behavior.</p>
+<h2 id="direct--fixed-checklists">Fixed checklists</h2>
+<p>Pass a list of records as the only required prop. Use one immutable key per item. Direct maintains the checked value per row and updates the count by one when a checkbox changes. The initial mount validates and reads the whole list. An edit leaves the other rows alone.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Issue { id: Int, title: String, closed: Bool }
+
+component Issues(initial: List&lt;Issue&gt;) {
+    state issues = initial
+    let remaining = count(filter(issues, issue =&gt; !issue.closed))
+
+    view {
+        Title(&quot;{remaining} open&quot;)
+        for issue in issues key issue.id {
+            Row {
+                Text(&quot;#{issue.id} {issue.title}&quot;)
+                Toggle(&quot;Closed&quot;, bind issue.closed)
+            }
+        }
+    }
+}</code></pre></div><p>The checklist path accepts one fixed list, one keyed loop and one static-caption toggle per row. Fields can be <code>Int</code>, <code>String</code> or <code>Bool</code>. Row captions may read immutable fields. The optional count can cover all rows, checked rows or unchecked rows. Duplicate keys and invalid input still produce runtime errors. Inserting, removing or reordering records, changing row captions, combining checklists with other state, and more complex filters select regular output.</p>
+<h2 id="direct--recognize-a-fallback">Recognize a fallback</h2>
+<p>Replace <code>score * 2</code> in the first example with <code>score / score</code>. Rebuild with <code>--direct</code> and a fresh output name. A <strong>Direct fallback</strong> message means the entire source compiled through the regular renderer. Frame checks the entire tree before emitting specialized code. It caps expansion at 128 view definitions and 4,096 scalar expression visits, with additional limits on the number and size of generated handlers.</p>
+<p>Data loading, server actions, dynamic styles and source maps also select regular output. The CLI accepts the flag for <code>react</code> and <code>react-client</code>. The default build, Vite, RSC and the live editor keep their existing behavior.</p>
 <h2 id="direct--check-the-tradeoff">Check the tradeoff</h2>
 <p>Measure your production bundle after minification and compression. A standalone module and a host that already shares Frame code can yield different savings. Run the same interactions in each build and confirm the visible results. A small counter cannot establish how a whole app performs.</p>
 <p>For <a href="#profiling">expression and DOM profiling</a>, keep a regular build. A specialized module rejects <code>configure({ onProfile })</code> so a missing trace cannot be mistaken for zero work. The regular <a href="#updates">update plan</a> still describes which fields can affect the view.</p>
@@ -3483,7 +3633,7 @@ export function Status() {
 <li>Use <strong>Find All References</strong> or <strong>Frame: Rename Prop in Project</strong> on a supported input. The extension checks direct references in TSX, JSX, Frame calls and test mounts. Review the changes and rerun the project check and tests. Dynamic usage and spreads can make a safe rename impossible.</li>
 <li>Start a JSX tag for a component you have not imported yet. Accepting the Frame completion adds its default import.</li>
 </ul>
-<p>This distribution uses the local Frame 1.3.0 SDK and an unsigned VS Code extension. Use the matching tarball and extension when upgrading. See <a href="#updates">Update impact</a> for the production renderer and dependency information available on hover.</p>
+<p>This distribution uses the local Frame 1.4.0-preview.1 SDK and an unsigned VS Code extension. Use the matching tarball and extension when upgrading. See <a href="#updates">Update impact</a> for the production renderer and dependency information available on hover.</p>
 <a class="next" href="#format">Next &nbsp; · &nbsp; Formatting <span>→</span></a></article><article id="format" hidden><p class="eyebrow">Workflow &nbsp;/&nbsp; Formatting</p><h1>Format Frame code</h1>
 <p>From the SDK directory, try this on a fresh starter project.</p>
 <div class="block"><div class="codebar"><span>sh</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>node bin/frame.mjs init Practice
@@ -3678,7 +3828,7 @@ node bin/frame.mjs catalog tests/Styles.test.frame &gt; checked-examples.json</c
 </tr>
 <tr>
 <td><code>contracts</code></td>
-<td>Read and write signatures exposed to the client and the reads a write invalidates.</td>
+<td>Read and write signatures exposed to the client and the reads a write invalidates. Optional <a href="#dependencies"><code>invalidationKeys</code></a> describes targeted argument paths.</td>
 </tr>
 <tr>
 <td><code>testTarget</code>, <code>examples</code></td>
@@ -4001,6 +4151,8 @@ TIDEPRESS_BROWSER=webkit npm run test:hosts</code></pre></div><p>The browser sui
 </table></div>
 <p>Patch releases keep valid source and documented host contracts compatible. Minor releases may add syntax, optional fields and diagnostics. Announce deprecations in release notes, provide a replacement and keep the old form until a major release. Fixes for incorrectly accepted programs may produce new diagnostics. Document those fixes with a minimal migration example.</p>
 <p>Keep the compiler, generated modules, TypeScript declarations, server manifest and client runtime on the same version. Rebuild all of them for each deployment. Generated JavaScript, CSS hashes, IR numbering, internal symbol names, serialized caches and diagnostic wording are implementation details. Do not exchange saved IR or debugger checkpoints between releases. Source and application-owned data are the durable inputs.</p>
+<h2 id="compatibility--trying-1-4-0-preview-1">Trying 1.4.0-preview.1</h2>
+<p>Use a separate project with the matching preview SDK. The <a href="#navigation">destination declaration</a>, <a href="#dependencies">keyed invalidation</a>, new catalog helpers and <a href="#direct">Direct optimizations</a> are experimental. Keep the 1.3.0 SDK and lockfile for stable apps. Rebuild all generated code when switching between versions.</p>
 <h2 id="compatibility--upgrading-to-1-3-0">Upgrading to 1.3.0</h2>
 <p>Frame 1.3 includes incremental collections, fixed-row updates and an optional profiling observer. Existing applications can keep their Frame source. The default renderer, language and public host contracts match 1.3 RC3. <a href="#direct">Direct React builds</a> remain experimental and require explicit opt-in. Use the default build for source maps and expression profiling.</p>
 <p>Existing Frame source remains valid. Replace the SDK, confirm that <code>node frame/bin/frame.mjs --version</code> prints <code>1.3.0</code>, regenerate React modules, declarations and server artifacts together, and rerun tests. In a Vite project using an earlier SDK, copy the new tarball into <code>vendor/frame-language-1.3.0.tgz</code> and run <code>npm install -D ./vendor/frame-language-1.3.0.tgz</code>. Keep the updated lockfile with the package. Use <code>npx frame check</code> and update the local VS Code extension.</p>
@@ -4078,6 +4230,14 @@ node tools/release-check.mjs ../Frame-0.7.0/frame
 node tools/verify-rc.mjs
 node --test tests/compatibilityRC2.test.mjs</code></pre></div><p>The second command requires an extracted 0.7.0 SDK. It reads the original ten application sources without importing old runtime code. It emits React and HTML and mounts the programs, then exercises Counter and Styles actions. The third command also checks the original Rename adapter pattern, including rejection and rollback. These checks cover representative migrations. Test the application's own host contracts and data too.</p>
 <a class="next" href="#roadmap">Next &nbsp; · &nbsp; Release record <span>→</span></a></article><article id="roadmap" hidden><p class="eyebrow">Projects &amp; release &nbsp;/&nbsp; Release record</p><h1>Frame release record</h1>
+<h2 id="roadmap--frame-1-4-0-preview-1-december-23-2026">Frame 1.4.0-preview.1 · December 23, 2026</h2>
+<p>Three experiments share one compiler build. The default output is still React. Frame 1.3.0 remains the stable release.</p>
+<ul>
+<li><a href="#navigation">Typed destinations</a> let the browser restore a screen and selected fields from a URL fragment. The standalone Pokédex links to 1,025 entries. It exercises invalid links, filters, Back, Forward and scroll restoration. The web catalog also uses Image, includes and take.</li>
+<li><a href="#direct">Frame Direct</a> handles derived values, multi-field edits, conditional views and eligible fixed keyed checklists. It falls back for unsupported components. In a 1,000-row Chromium checklist, median warm edits took 30.47 microseconds for Direct, 49.22 for regular Frame and 639.84 for React.memo. Direct still lost to React.memo on first mount, hydration and compressed size. The benchmark excludes paint.</li>
+<li><a href="#dependencies">Targeted invalidation</a> refreshes reads identified by a successful action’s arguments alongside entire dependent collections. The Favorites example shows refresh counts and a rejected save.</li>
+</ul>
+<p>Before broadening these APIs, test shared history with hosted applications, close the startup gap in Direct and exercise refresh ordering against a real backend. Keep the outstanding device checks on the stable checklist.</p>
 <h2 id="roadmap--frame-1-3-0-stable-december-23-2026">Frame 1.3.0 stable · December 23, 2026</h2>
 <p>This release promotes the verified RC3 compiler and runtime unchanged. Use <a href="#compatibility">the upgrade instructions</a> to rebuild client, server and TypeScript outputs together. No Frame source migration is required.</p>
 <ul>
@@ -4753,6 +4913,306 @@ export component PresetCard(item: Preset) {
                 Text(caption(item))
             }
             Plot(trace(item.trails, item.id), ink: item.ink, height: 82px)
+        }
+    }
+}</code></pre></div></article><article id="source-pokedex-pokedex-frame" hidden><p class="eyebrow">Archive file</p><h1>Pokedex/Pokedex.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { Species, catalog } from &quot;./Catalog&quot;
+
+type Screen = Index | Pokemon(Int) | InvalidLink
+type Order = Numeric | Alphabetical | Strongest
+fn total(p: Species) -&gt; Int =
+    p.hp + p.attack + p.defense + p.special + p.resistance + p.speed
+
+fn saved(ids: List&lt;Int&gt;, id: Int) -&gt; Bool =
+    includes(ids, id)
+
+style tiles: Grid {
+    columns: 3
+    gap: 10px
+    maxHeight: 436px
+    overflow: auto
+    when container.width &lt; 450px { columns: 2 }
+}
+style tile: Button {
+    background: #20232c
+    radius: 16px
+    padding: 9px
+    border: stroke(1px, #323641)
+    when hover { background: #303541 }
+    when focusVisible { outline: ring.focus }
+}
+style chip: Button {
+    background: #252833
+    color: #eff2fc
+    paddingX: 12px
+    paddingY: 8px
+    fontSize: 13px
+    weight: semibold
+    radius: 10px
+    when hover { background: #404553 }
+}
+style active: Button {
+    background: #99f1cf
+    color: #12382d
+    paddingX: 12px
+    paddingY: 8px
+    fontSize: 13px
+    weight: bold
+    radius: 10px
+}
+style eyebrow: Text {
+    color: #a3acbf
+    fontSize: 11px
+    weight: bold
+    letterSpacing: 1px
+}
+style panel: Column {
+    background: #1c1f28
+    padding: 16px
+    gap: 14px
+    radius: 16px
+}
+component Badge(label: String, ink: Color) {
+    view {
+        Text(label, background: ink, color: #181c24, radius: 7px,
+             paddingX: 8px, paddingY: 3px, fontSize: 12px, weight: bold)
+    }
+}
+
+component Stat(label: String, value: Int) {
+    view {
+        Column(gap: 1px) {
+            Text(label, color: #bcc6d9, fontSize: 12px)
+            Text(&quot;{value}&quot;, color: #ffffff, weight: bold, fontSize: 20px)
+        }
+    }
+}
+
+component Pokedex() {
+    let entries = catalog()
+    state query = &quot;&quot;
+    state element = &quot;All&quot;
+    state generation = 0
+    state favorites: List&lt;Int&gt; = []
+    state starred = false
+    state filters = false
+    state order: Order = Numeric
+    state page = 1
+    state screen: Screen = Index
+    destination screen(query, element, generation, starred, filters, order, page) recover InvalidLink
+
+    let limit = clamp(page, 1, 29) * 36
+    let selected = match screen {
+        Index =&gt; 0
+        Pokemon(id) =&gt; id
+        InvalidLink =&gt; 0
+    }
+    let browsing = match screen {
+        Index =&gt; true
+        Pokemon(id) =&gt; false
+        InvalidLink =&gt; false
+    }
+    let term = lower(trim(query))
+    let results = filter(entries, p =&gt;
+        (contains(lower(p.name), term) || contains(p.number, term)) &amp;&amp;
+        (element == &quot;All&quot; || element == p.primary || element == p.secondary) &amp;&amp;
+        (generation == 0 || generation == p.generation) &amp;&amp;
+        (!starred || saved(favorites, p.id)))
+    let sorted = match order {
+        Numeric =&gt; results
+        Alphabetical =&gt; sortBy(results, p =&gt; p.name)
+        Strongest =&gt; reverse(sortBy(results, p =&gt; total(p)))
+    }
+    let label = match order {
+        Numeric =&gt; &quot;Number ↑&quot;
+        Alphabetical =&gt; &quot;Name A–Z&quot;
+        Strongest =&gt; &quot;Stats ↓&quot;
+    }
+    let types = [&quot;All&quot;, &quot;Normal&quot;, &quot;Fire&quot;, &quot;Water&quot;, &quot;Grass&quot;, &quot;Electric&quot;, &quot;Ice&quot;,
+        &quot;Fighting&quot;, &quot;Poison&quot;, &quot;Ground&quot;, &quot;Flying&quot;, &quot;Psychic&quot;, &quot;Bug&quot;, &quot;Rock&quot;,
+        &quot;Ghost&quot;, &quot;Dragon&quot;, &quot;Dark&quot;, &quot;Steel&quot;, &quot;Fairy&quot;]
+    let generations = [1,2,3,4,5,6,7,8,9]
+    let validFilters = includes(types, element) &amp;&amp; generation &gt;= 0 &amp;&amp; generation &lt;= 9 &amp;&amp; page &gt;= 1 &amp;&amp; page &lt;= 29
+    action sort() {
+        edit { order = match order {
+            Numeric =&gt; Alphabetical
+            Alphabetical =&gt; Strongest
+            Strongest =&gt; Numeric
+        } }
+    }
+    action show(id: Int) { edit { screen = Pokemon(id) } }
+    action index() { edit { screen = Index } }
+    action star(id: Int) { edit { favorites = append(favorites, id) } }
+    action unstar(id: Int) { edit { favorites = filter(favorites, n =&gt; n != id) } }
+    action more() { edit { page += 1 } }
+    action toggleFilters() { edit { filters = !filters } }
+    action onlyStars() { edit { starred = !starred } }
+    action choose(t: String) { edit { element = t } }
+    action region(g: Int) { edit { generation = g } }
+    action reset() {
+        edit {
+            query = &quot;&quot;
+            element = &quot;All&quot;
+            generation = 0
+            starred = false
+            filters = false
+            order = Numeric
+            page = 1
+            screen = Index
+        }
+    }
+    view {
+        Row {
+            Column(gap: 2px) {
+                Text(&quot;NATIONAL   /   GEN  1 – 9&quot;, style: eyebrow, color: #99f1cf)
+                Title(&quot;Pokédex&quot;, fontSize: 34px, letterSpacing: 1px)
+            }
+            if browsing {
+                if starred { Button(&quot;★  {count(favorites)}&quot;, onPress: onlyStars, style: active) }
+                else { Button(&quot;☆  {count(favorites)}&quot;, onPress: onlyStars, style: chip) }
+            } else { Button(&quot;←  Index&quot;, onPress: index, style: chip) }
+        }
+        if !validFilters {
+            Column(style: panel) {
+                Title(&quot;Invalid index filters&quot;)
+                Text(&quot;Check the type, generation and page in the link.&quot;)
+                Button(&quot;Show all Pokémon&quot;, onPress: reset, style: active)
+            }
+        }
+        if validFilters &amp;&amp; browsing {
+            Row {
+                TextField(&quot;Search&quot;, bind query, placeholder: &quot;Search by name or number…&quot;, radius: 12px)
+                Button(&quot;Reset&quot;, onPress: reset, style: chip)
+            }
+            Row(gap: 6px) {
+                if filters || generation != 0 || element != &quot;All&quot; {
+                    Button(&quot;Filters  ·  {element}&quot;, onPress: toggleFilters, style: active)
+                } else { Button(&quot;Filters  +&quot;, onPress: toggleFilters, style: chip) }
+                Button(label, onPress: sort, style: chip)
+                Text(&quot;{count(results)} found&quot;, color: #b8c1d6, fontSize: 13px)
+            }
+            if filters {
+                Column(style: panel) {
+                    Text(&quot;GENERATION&quot;, style: eyebrow)
+                    Row(justify: start, gap: 5px) {
+                        if generation == 0 { Button(&quot;All&quot;, onPress: region(0), style: active) }
+                        else { Button(&quot;All&quot;, onPress: region(0), style: chip) }
+                        for g in generations key g {
+                            if g == generation { Button(&quot;{g}&quot;, onPress: region(g), style: active) }
+                            else { Button(&quot;{g}&quot;, onPress: region(g), style: chip) }
+                        }
+                    }
+                    Text(&quot;TYPE&quot;, style: eyebrow)
+                    Row(justify: start, gap: 5px) {
+                        for t in types key t {
+                            if t == element { Button(t, onPress: choose(t), style: active) }
+                            else { Button(t, onPress: choose(t), style: chip) }
+                        }
+                    }
+                    Button(&quot;Show {count(results)} results&quot;, onPress: toggleFilters, style: active)
+                }
+            }
+            if generation != 0 { Text(&quot;Generation {generation}&quot;, style: eyebrow) }
+            if count(results) == 0 {
+                Column(style: panel) {
+                    if starred &amp;&amp; count(favorites) == 0 {
+                        Title(&quot;No favorites yet&quot;)
+                        Text(&quot;Open a Pokémon and tap the star to save it for this session.&quot;)
+                    } else { Title(&quot;No matches&quot;) }
+                    Button(&quot;Show all Pokémon&quot;, onPress: reset, style: active)
+                }
+            } else {
+                Grid(style: tiles, part: resultsGrid) {
+                    for p in take(sorted, limit) key p.id {
+                        Button(onPress: show(p.id), style: tile) {
+                            Column(gap: 6px) {
+                                Column(background: p.ink, radius: 10px, gap: 0px, padding: 6px) {
+                                    Row {
+                                        Text(p.number, color: #263542, fontSize: 11px, weight: bold)
+                                        if saved(favorites, p.id) { Text(&quot;★&quot;, color: #263542, fontSize: 11px) }
+                                    }
+                                    Row(justify: center) {
+                                        Image(p.sprite, &quot;&quot;, width: 108px, height: 108px)
+                                    }
+                                }
+                                Text(p.name, weight: bold, fontSize: 15px, color: #fafafa)
+                                Row(justify: center, gap: 5px) {
+                                    Text(p.primary, color: p.ink, fontSize: 12px)
+                                    if p.secondary != &quot;&quot; { Text(p.secondary, color: p.accent, fontSize: 12px) }
+                                }
+                            }
+                        }
+                    }
+                }
+                if count(results) &gt; limit {
+                    Row {
+                        Text(&quot;{limit} of {count(results)} shown&quot;, color: #b8c1d6, fontSize: 13px)
+                        Button(&quot;Show more  ↓&quot;, onPress: more, style: chip)
+                    }
+                }
+            }
+        }
+        if validFilters &amp;&amp; !browsing {
+            if selected &lt; 1 || selected &gt; count(entries) {
+                Column(style: panel) {
+                    match screen {
+                        InvalidLink =&gt; Title(&quot;Invalid Pokédex link&quot;)
+                        Pokemon(id) =&gt; Title(&quot;Pokémon not found&quot;)
+                        Index =&gt; Title(&quot;Index&quot;)
+                    }
+                    match screen {
+                        InvalidLink =&gt; Text(&quot;Check the address or return to the index.&quot;)
+                        Pokemon(id) =&gt; Text(&quot;There is no entry for #{id} in this catalog.&quot;)
+                        Index =&gt; Text(&quot;Search the catalog.&quot;)
+                    }
+                    Button(&quot;Show all Pokémon&quot;, onPress: reset, style: active)
+                }
+            }
+            for p in filter(entries, item =&gt; item.id == selected) key p.id {
+                Column(background: p.ink, radius: 19px, padding: 14px, gap: 0px) {
+                    Row {
+                        Text(&quot;{p.number}   /   GEN {p.generation}&quot;, color: #182634, weight: bold, fontSize: 13px)
+                        if saved(favorites, p.id) { Button(&quot;★  Saved&quot;, onPress: unstar(p.id), style: chip) }
+                        else { Button(&quot;☆  Favorite&quot;, onPress: star(p.id), style: chip) }
+                    }
+                    Row(justify: center) { Image(p.sprite, p.name, width: 192px, height: 192px) }
+                    Title(p.name, fontSize: 31px, color: #131d29)
+                    Text(p.genus, color: #283343)
+                }
+                Row {
+                    Row(justify: start, gap: 6px) {
+                        Badge(p.primary, p.ink)
+                        if p.secondary != &quot;&quot; { Badge(p.secondary, p.accent) }
+                    }
+                    Text(&quot;{p.height}   /   {p.mass}&quot;, color: #e4e9f3)
+                }
+                Column(style: panel) {
+                    Text(&quot;ABILITIES&quot;, style: eyebrow)
+                    Text(p.abilities, color: #f8fafc)
+                    Row {
+                        Text(&quot;BASE STATS&quot;, style: eyebrow)
+                        Text(&quot;{total(p)} total&quot;, color: p.ink, weight: bold)
+                    }
+                    Grid(columns: 3) {
+                        Stat(&quot;HP&quot;, p.hp)
+                        Stat(&quot;Attack&quot;, p.attack)
+                        Stat(&quot;Defense&quot;, p.defense)
+                        Stat(&quot;Sp. Atk&quot;, p.special)
+                        Stat(&quot;Sp. Def&quot;, p.resistance)
+                        Stat(&quot;Speed&quot;, p.speed)
+                    }
+                }
+                Text(&quot;EVOLUTION FAMILY&quot;, style: eyebrow)
+                Row(justify: start, gap: 6px) {
+                    for relative in filter(entries, r =&gt; r.family == p.family) key relative.id {
+                        if relative.id == selected { Text(relative.name, color: p.ink, weight: bold) }
+                        else { Button(relative.name, onPress: show(relative.id), style: chip) }
+                    }
+                }
+                Row {
+                    Button(&quot;← Previous&quot;, onPress: show(p.id - 1), enabled: p.id &gt; 1, style: chip)
+                    Button(&quot;Next →&quot;, onPress: show(p.id + 1), enabled: p.id &lt; count(entries), style: chip)
+                }
+            }
         }
     }
 }</code></pre></div></article><article id="source-examples-studio-frame" hidden><p class="eyebrow">Archive file</p><h1>examples/Studio.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>react component PaletteTabs(
@@ -6351,7 +6811,112 @@ export default configure({
   sources: { 'api.title': () =&gt; readTitle() },
   // Wrap the function so no client-only context is sent to the server.
   actions: { 'catalog.rename': (args) =&gt; rename(args) }
-})</code></pre></div></article><article id="source-demo-server-html" hidden><p class="eyebrow">Archive file</p><h1>demo/Server.html</h1><p>In the extracted SDK, open <code>frame/demo/Server.html</code> in your browser. Each demo includes its own runtime.</p></article><article id="source-examples-server-frame" hidden><p class="eyebrow">Archive file</p><h1>examples/Server.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Preset {
+})</code></pre></div></article><article id="source-examples-favorites-favorites-frame" hidden><p class="eyebrow">Archive file</p><h1>examples/favorites/Favorites.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Choice { id: Int, starred: Bool, refuse: Bool }
+record Detail { starred: Bool, reads: Int }
+record Shelf { names: List&lt;String&gt;, reads: Int }
+type SaveIssue = Rejected
+
+source dex.detail(id: Int) -&gt; Detail
+source dex.favorites() -&gt; Shelf
+server action dex.save(choice: Choice) -&gt; Bool throws SaveIssue
+    invalidates dex.detail(id: choice.id), dex.favorites
+
+client component Species(id: Int, name: String, refuse: Bool) {
+    state starred = false
+    resource detail = dex.detail(id).cacheFor(5min).staleAfter(1min).latest()
+
+    action toggle() {
+        let request = Choice(id:, starred: !starred, refuse:)
+        optimistic { starred = request.starred }
+        let accepted = try await dex.save(request) recover {
+            Rejected =&gt; fail &quot;Save refused. Your choice was restored.&quot;
+        }
+        edit { starred = accepted }
+    }
+
+    view {
+        Column(part: card) {
+            Text(&quot;No. {id}&quot;, part: number)
+            Title(name)
+            if starred {
+                Button(&quot;Remove {name}&quot;, onPress: toggle, enabled: !toggle.pending, part: remove)
+            } else {
+                Button(&quot;Star {name}&quot;, onPress: toggle, enabled: !toggle.pending)
+            }
+            match detail {
+                Loading =&gt; Spinner(&quot;Reading…&quot;)
+                Failed(reason) =&gt; Button(&quot;Retry&quot;, onPress: detail.retry)
+                Ready(result) =&gt; Column {
+                    Text(&quot;Detail reads · {result.reads}&quot;, part: reads)
+                    if result.starred { Text(&quot;Saved&quot;) } else { Text(&quot;Not saved&quot;) }
+                }
+            }
+            if toggle.pending { Text(&quot;Saving…&quot;) }
+            if let message = toggle.error { ErrorText(message) }
+        }
+    }
+}
+
+client component Favorites() {
+    state refuse = false
+    resource saved = dex.favorites().cacheFor(5min).staleAfter(1min).latest()
+
+    view {
+        Text(&quot;FRAME   /   CACHE DEPENDENCIES&quot;, part: eyebrow)
+        Title(&quot;Pokémon favorites&quot;, part: heading)
+        Text(&quot;Star a Pokémon and watch the read counts. Only its detail and the favorites list should refresh.&quot;, part: intro)
+        Grid(part: cards) {
+            Species(id: 1, name: &quot;Bulbasaur&quot;, refuse:)
+            Species(id: 25, name: &quot;Pikachu&quot;, refuse:)
+            Species(id: 133, name: &quot;Eevee&quot;, refuse:)
+        }
+        Column(part: shelf) {
+            Title(&quot;Saved favorites&quot;)
+            match saved {
+                Loading =&gt; Spinner(&quot;Reading…&quot;)
+                Failed(reason) =&gt; Button(&quot;Retry&quot;, onPress: saved.retry)
+                Ready(data) =&gt; Column {
+                    if count(data.names) == 0 { Text(&quot;No favorites yet.&quot;) }
+                    for name in data.names key name { Text(name) }
+                    Text(&quot;List reads · {data.reads}&quot;, part: reads)
+                }
+            }
+        }
+        Toggle(&quot;Simulate refusal&quot;, bind refuse)
+        Text(&quot;When a save fails, the button goes back to its previous state. No data is fetched.&quot;, part: hint)
+    }
+}</code></pre></div></article><article id="source-examples-favorites-host-mjs" hidden><p class="eyebrow">Archive file</p><h1>examples/favorites/host.mjs</h1><div class="block"><div class="codebar"><span>mjs</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>// A per-page stand-in for the server. Read counters expose actual provider
+// calls. The fixture has no access to Frame's cache or component instances.
+export function favoritesHost(wait = () =&gt; new Promise((done) =&gt; setTimeout(done, 650))) {
+  const names = new Map([
+    [1, 'Bulbasaur'],
+    [25, 'Pikachu'],
+    [133, 'Eevee']
+  ])
+  const starred = new Set()
+  const counts = new Map()
+  let lists = 0
+  return {
+    sources: {
+      'dex.detail': ({ id }) =&gt; {
+        const reads = (counts.get(id) ?? 0) + 1
+        counts.set(id, reads)
+        return { starred: starred.has(id), reads }
+      },
+      'dex.favorites': () =&gt; ({ names: [...starred].map((id) =&gt; names.get(id)), reads: ++lists })
+    },
+    actions: {
+      'dex.save': async ({ choice }) =&gt; {
+        await wait()
+        if (choice.refuse || !names.has(choice.id))
+          return { ok: false, failure: { tag: 'Rejected', values: [] } }
+        if (choice.starred) starred.add(choice.id)
+        else starred.delete(choice.id)
+        return { ok: true, value: choice.starred }
+      }
+    }
+  }
+}</code></pre></div></article><article id="source-demo-server-html" hidden><p class="eyebrow">Archive file</p><h1>demo/Server.html</h1><p>In the extracted SDK, open <code>frame/demo/Server.html</code> in your browser. Each demo includes its own runtime.</p></article><article id="source-examples-server-frame" hidden><p class="eyebrow">Archive file</p><h1>examples/Server.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Preset {
     id: Int, title: String, palette: String
     ink: Color, trails: Int
 }
@@ -10073,6 +10638,26 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     flights = new Map(),
     watchers = new Map()
   let serial = 0
+  // A speculative render can seed a resource without an entry or a listener.
+  // Remember recent selective invalidations until commit. Bound the journal
+  // so visiting new IDs cannot grow an unbounded per-key generation table.
+  const journal = []
+  let revision = 0
+  function changed(since, owner, args) {
+    if (since === revision) return false
+    if (revision - since > limit) return true
+    for (let i = since; i < revision; i++) {
+      const change = journal[i % limit]
+      if (change.owner === owner && change.matches(args)) return true
+    }
+    return false
+  }
+  function exact(args) {
+    const fields = Object.keys(args)
+    return (other) =>
+      Object.keys(other).length === fields.length &&
+      fields.every((name) => Object.hasOwn(other, name) && args[name] === other[name])
+  }
   // Rotate just the affected source/provider at invalidation. A resource
   // planned before a React commit can then detect that its cache hit or
   // server snapshot has expired without subscribing during render.
@@ -10095,22 +10680,27 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     readers.add(fn)
     return () => readers.delete(fn)
   }
-  function invalidate(source, provider, origin) {
+  function invalidate(source, provider, origin, args) {
     if (typeof source !== 'string' || !source) throw TypeError('Expected a source name')
     if (provider !== undefined && typeof provider !== 'function')
       throw TypeError('Expected a source provider')
     const providers = generations.get(source)
     if (provider && !providers?.has(provider)) return
-    // Match complete fields only, across all contracts and argument variants.
-    const fields = provider ? [source, providers.get(provider)] : [source]
+    // Invalidate every contract for the same provider. With a projection,
+    // keep other argument sets and their in-flight jobs on the same generation.
+    const owner = provider && providers.get(provider)
+    const fields = provider ? [source, owner] : [source]
     const prefix = JSON.stringify(fields).slice(0, -1) + ','
-    if (provider) providers.delete(provider)
+    const matches = args && exact(args)
+    const affected = (k) => k.startsWith(prefix) && (!matches || matches(JSON.parse(k)[3]))
+    if (matches) journal[revision++ % limit] = { owner, matches }
+    else if (provider) providers.delete(provider)
     else generations.delete(source)
     const observers = [...readers]
-    for (const k of entries.keys()) if (k.startsWith(prefix)) entries.delete(k)
+    for (const k of entries.keys()) if (affected(k)) entries.delete(k)
     const retired = []
     for (const [k, job] of flights) {
-      if (!k.startsWith(prefix)) continue
+      if (!affected(k)) continue
       flights.delete(k)
       retired.push(job)
     }
@@ -10118,7 +10708,7 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     // Shared subscribers may have separate clocks. Reuse the outcome even
     // if a fast provider finishes between two zero-delay callbacks.
     const wave = new Map()
-    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin)
+    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin, matches)
   }
   function peek(k, policy) {
     const row = entries.get(k)
@@ -10210,6 +10800,10 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     key,
     generation,
     observe,
+    changed,
+    get revision() {
+      return revision
+    },
     invalidate,
     peek,
     prime,
@@ -10394,6 +10988,7 @@ function createResourceManager(options, equal, validate, publish, recover) {
       time,
       hit,
       generation: pool.generation?.(decl.value.name, provider(decl)),
+      revision: pool.revision,
       invalidation: updating && key ? change.invalidation : undefined,
       hydrated: !!seed,
       replay,
@@ -10521,10 +11116,10 @@ function createResourceManager(options, equal, validate, publish, recover) {
       options.onError?.(error)
     }
   }
-  function onInvalidate(source, read, wave, origin) {
+  function onInvalidate(source, read, wave, origin, matches) {
     for (const slot of [...slots.values()]) {
       if (slot.decl.value.name !== source || (read && read !== provider(slot.decl))) continue
-      invalidateSlot(slot, wave, origin)
+      if (!matches || matches(slot.data.args)) invalidateSlot(slot, wave, origin)
     }
   }
   function focus() {
@@ -10584,10 +11179,10 @@ function createResourceManager(options, equal, validate, publish, recover) {
   return {
     plan,
     focus,
-    invalidate(source) {
+    invalidate(source, args) {
       if (!active || closed) return
       const read = sourceFor(source)
-      if (typeof read === 'function') pool.invalidate?.(source, read, owner)
+      if (typeof read === 'function') pool.invalidate?.(source, read, owner, args)
     },
     install(next) {
       const previous = slots
@@ -10601,7 +11196,10 @@ function createResourceManager(options, equal, validate, publish, recover) {
       // Catch invalidation between planning and commit. Never prime the cache
       // from a superseded snapshot. No requests start before activation.
       for (const slot of [...slots.values()]) {
-        if (slot.generation !== pool.generation?.(slot.decl.value.name, provider(slot.decl)))
+        if (
+          slot.generation !== pool.generation?.(slot.decl.value.name, provider(slot.decl)) ||
+          pool.changed?.(slot.revision, slot.generation, slot.data.args)
+        )
           invalidateSlot(slot)
       }
       active = true
@@ -11198,7 +11796,15 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
         transition(job, 'failure', {}, 'Could not apply the result')
         return false
       }
-      for (const name of decl.invalidates ?? []) if (!closed) invalidate(name)
+      for (let i = 0; !closed && i < (decl.invalidates?.length ?? 0); i++) {
+        const keys = decl.invalidationKeys?.[i]
+        const select =
+          keys &&
+          Object.fromEntries(
+            keys.map(([label, path]) => [label, path.reduce((data, field) => data[field], args)])
+          )
+        invalidate(decl.invalidates[i], select ?? undefined)
+      }
       return true
     }
     transition(job, 'failure', {}, error)
@@ -11719,6 +12325,8 @@ const lib = {
   },
   ...scalarBuiltins,
   reverse: (xs) => freeze([...xs].reverse()),
+  includes: (xs, value) => xs.some((x) => equal(x, value)),
+  take: (xs, limit) => freeze(xs.slice(0, Math.max(0, limit))),
   rotate: (xs) => (xs.length ? freeze([...xs.slice(1), xs[0]]) : xs),
   append: (xs, x) => listValue([...xs, x]),
   count: (xs) => xs.length,
@@ -12058,7 +12666,7 @@ function isReusableView(node) {
 }
 
 function mount(ir, options = {}) {
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(ir.version))
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].includes(ir.version))
     throw Error('Unsupported Frame IR version')
   let c = ir.components.find((x) => x.name === (options.name || ir.entry))
   if (!c) throw Error('No component with that name')
@@ -12153,7 +12761,7 @@ function mount(ir, options = {}) {
     const prev = options.previous
     let v,
       used = false
-    if (options.hot) defaults[f.name] = run(f.value, values(props))
+    if (options.hot || c.destination) defaults[f.name] = run(f.value, values(props))
     const pristine = options.hot && prev?.defaults && equal(prev.state[f.name], prev.defaults[f.name])
     if (
       !pristine &&
@@ -12168,7 +12776,7 @@ function mount(ir, options = {}) {
         /* shape changed */
       }
     }
-    if (!used) v = options.hot ? defaults[f.name] : run(f.value, values(props))
+    if (!used) v = options.hot || c.destination ? defaults[f.name] : run(f.value, values(props))
     state = setPath(state, [f.name], v)
   }
   const types = freeze(Object.fromEntries(fields.map((f) => [f.name, f.type])))
@@ -12208,7 +12816,7 @@ function mount(ir, options = {}) {
     ? createMutationManager(options, {
         snapshot: () => snapshot,
         check: (t, v, prior) => normalize(ir, t, v, prior),
-        invalidate: (name) => manager.invalidate(name),
+        invalidate: (name, key) => manager.invalidate(name, key),
         publish(changes, next, event, install) {
           const stateAfter = Object.keys(changes).length ? freeze({ ...state, ...changes }) : state
           commit(
@@ -12924,6 +13532,21 @@ function mount(ir, options = {}) {
   return {
     getSnapshot: () => snapshot,
     getConfirmedState: () => mutations?.confirmed(state) ?? state,
+    ...(c.destination && {
+      // Restore all routed fields in one checked transaction. Missing query
+      // fields use their initial values. Never hydrate private state from links.
+      restoreDestination(patch) {
+        let next = state
+        for (const ref of [c.destination.screen, ...c.destination.query]) {
+          const key = ref.path[0]
+          const value = Object.hasOwn(patch, key) ? normalize(ir, ref.type, patch[key]) : defaults[key]
+          if (!equal(state[key], value)) next = setPath(next, [key], value)
+        }
+        if (state !== next)
+          commit(next, status, props, { kind: 'navigation', name: 'Navigate', at: c.destination.at })
+      },
+      destinationDefaults: freeze(defaults)
+    }),
     prepareStyles,
     subscribe(fn) {
       listeners.add(fn)
@@ -13086,6 +13709,7 @@ function createTextInput(React) {
 
 
 
+
 // React and storage are provided by the application. No global DOM or disk access on import.
 function createReactHost(React, ir, defaults = {}) {
   const { createElement: h, useState, useEffect, useLayoutEffect, useSyncExternalStore, useRef } = React
@@ -13150,6 +13774,13 @@ function createReactHost(React, ir, defaults = {}) {
       }
     }, [instance])
     return h(Render, { instance, config, path, host })
+  }
+  function DestinationRoot({ instance, program, children, ...attrs }) {
+    const container = useRef(null)
+    layout(() => {
+      if (container.current) return connectDestination(program, instance, container.current)
+    }, [instance, program])
+    return h('div', { ...attrs, ref: container }, children)
   }
   function Render({ instance, config = defaults, path = ir.entry, host = {} }) {
     const gesture = useRef()
@@ -13286,6 +13917,8 @@ function createReactHost(React, ir, defaults = {}) {
             h('i', { 'aria-hidden': true }),
             p.label || 'Loading…'
           )
+        case 'Image':
+          return h('img', { key, ...attrs, src: p.src, alt: p.alt, decoding: 'async' })
         case 'Title':
           return h('h2', { key, ...attrs }, p.text)
         case 'Text':
@@ -13398,10 +14031,12 @@ function createReactHost(React, ir, defaults = {}) {
       root && theme && design.scope + '-t-' + theme,
       host.className
     ].filter(Boolean)
+    const navigating = root && instance.restoreDestination
     return h(
-      'div',
+      navigating ? DestinationRoot : 'div',
       {
         className: classes.join(' '),
+        ...(navigating && { instance, program: config.program?.current ?? ir }),
         'data-frame': s.name,
         'data-frame-mode': mode,
         'data-frame-theme': root ? theme : undefined,
@@ -13950,6 +14585,26 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     flights = new Map(),
     watchers = new Map()
   let serial = 0
+  // A speculative render can seed a resource without an entry or a listener.
+  // Remember recent selective invalidations until commit. Bound the journal
+  // so visiting new IDs cannot grow an unbounded per-key generation table.
+  const journal = []
+  let revision = 0
+  function changed(since, owner, args) {
+    if (since === revision) return false
+    if (revision - since > limit) return true
+    for (let i = since; i < revision; i++) {
+      const change = journal[i % limit]
+      if (change.owner === owner && change.matches(args)) return true
+    }
+    return false
+  }
+  function exact(args) {
+    const fields = Object.keys(args)
+    return (other) =>
+      Object.keys(other).length === fields.length &&
+      fields.every((name) => Object.hasOwn(other, name) && args[name] === other[name])
+  }
   // Rotate just the affected source/provider at invalidation. A resource
   // planned before a React commit can then detect that its cache hit or
   // server snapshot has expired without subscribing during render.
@@ -13972,22 +14627,27 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     readers.add(fn)
     return () => readers.delete(fn)
   }
-  function invalidate(source, provider, origin) {
+  function invalidate(source, provider, origin, args) {
     if (typeof source !== 'string' || !source) throw TypeError('Expected a source name')
     if (provider !== undefined && typeof provider !== 'function')
       throw TypeError('Expected a source provider')
     const providers = generations.get(source)
     if (provider && !providers?.has(provider)) return
-    // Match complete fields only, across all contracts and argument variants.
-    const fields = provider ? [source, providers.get(provider)] : [source]
+    // Invalidate every contract for the same provider. With a projection,
+    // keep other argument sets and their in-flight jobs on the same generation.
+    const owner = provider && providers.get(provider)
+    const fields = provider ? [source, owner] : [source]
     const prefix = JSON.stringify(fields).slice(0, -1) + ','
-    if (provider) providers.delete(provider)
+    const matches = args && exact(args)
+    const affected = (k) => k.startsWith(prefix) && (!matches || matches(JSON.parse(k)[3]))
+    if (matches) journal[revision++ % limit] = { owner, matches }
+    else if (provider) providers.delete(provider)
     else generations.delete(source)
     const observers = [...readers]
-    for (const k of entries.keys()) if (k.startsWith(prefix)) entries.delete(k)
+    for (const k of entries.keys()) if (affected(k)) entries.delete(k)
     const retired = []
     for (const [k, job] of flights) {
-      if (!k.startsWith(prefix)) continue
+      if (!affected(k)) continue
       flights.delete(k)
       retired.push(job)
     }
@@ -13995,7 +14655,7 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     // Shared subscribers may have separate clocks. Reuse the outcome even
     // if a fast provider finishes between two zero-delay callbacks.
     const wave = new Map()
-    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin)
+    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin, matches)
   }
   function peek(k, policy) {
     const row = entries.get(k)
@@ -14087,6 +14747,10 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     key,
     generation,
     observe,
+    changed,
+    get revision() {
+      return revision
+    },
     invalidate,
     peek,
     prime,
@@ -15190,6 +15854,26 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     flights = new Map(),
     watchers = new Map()
   let serial = 0
+  // A speculative render can seed a resource without an entry or a listener.
+  // Remember recent selective invalidations until commit. Bound the journal
+  // so visiting new IDs cannot grow an unbounded per-key generation table.
+  const journal = []
+  let revision = 0
+  function changed(since, owner, args) {
+    if (since === revision) return false
+    if (revision - since > limit) return true
+    for (let i = since; i < revision; i++) {
+      const change = journal[i % limit]
+      if (change.owner === owner && change.matches(args)) return true
+    }
+    return false
+  }
+  function exact(args) {
+    const fields = Object.keys(args)
+    return (other) =>
+      Object.keys(other).length === fields.length &&
+      fields.every((name) => Object.hasOwn(other, name) && args[name] === other[name])
+  }
   // Rotate just the affected source/provider at invalidation. A resource
   // planned before a React commit can then detect that its cache hit or
   // server snapshot has expired without subscribing during render.
@@ -15212,22 +15896,27 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     readers.add(fn)
     return () => readers.delete(fn)
   }
-  function invalidate(source, provider, origin) {
+  function invalidate(source, provider, origin, args) {
     if (typeof source !== 'string' || !source) throw TypeError('Expected a source name')
     if (provider !== undefined && typeof provider !== 'function')
       throw TypeError('Expected a source provider')
     const providers = generations.get(source)
     if (provider && !providers?.has(provider)) return
-    // Match complete fields only, across all contracts and argument variants.
-    const fields = provider ? [source, providers.get(provider)] : [source]
+    // Invalidate every contract for the same provider. With a projection,
+    // keep other argument sets and their in-flight jobs on the same generation.
+    const owner = provider && providers.get(provider)
+    const fields = provider ? [source, owner] : [source]
     const prefix = JSON.stringify(fields).slice(0, -1) + ','
-    if (provider) providers.delete(provider)
+    const matches = args && exact(args)
+    const affected = (k) => k.startsWith(prefix) && (!matches || matches(JSON.parse(k)[3]))
+    if (matches) journal[revision++ % limit] = { owner, matches }
+    else if (provider) providers.delete(provider)
     else generations.delete(source)
     const observers = [...readers]
-    for (const k of entries.keys()) if (k.startsWith(prefix)) entries.delete(k)
+    for (const k of entries.keys()) if (affected(k)) entries.delete(k)
     const retired = []
     for (const [k, job] of flights) {
-      if (!k.startsWith(prefix)) continue
+      if (!affected(k)) continue
       flights.delete(k)
       retired.push(job)
     }
@@ -15235,7 +15924,7 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     // Shared subscribers may have separate clocks. Reuse the outcome even
     // if a fast provider finishes between two zero-delay callbacks.
     const wave = new Map()
-    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin)
+    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin, matches)
   }
   function peek(k, policy) {
     const row = entries.get(k)
@@ -15327,6 +16016,10 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     key,
     generation,
     observe,
+    changed,
+    get revision() {
+      return revision
+    },
     invalidate,
     peek,
     prime,
@@ -16430,6 +17123,26 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     flights = new Map(),
     watchers = new Map()
   let serial = 0
+  // A speculative render can seed a resource without an entry or a listener.
+  // Remember recent selective invalidations until commit. Bound the journal
+  // so visiting new IDs cannot grow an unbounded per-key generation table.
+  const journal = []
+  let revision = 0
+  function changed(since, owner, args) {
+    if (since === revision) return false
+    if (revision - since > limit) return true
+    for (let i = since; i < revision; i++) {
+      const change = journal[i % limit]
+      if (change.owner === owner && change.matches(args)) return true
+    }
+    return false
+  }
+  function exact(args) {
+    const fields = Object.keys(args)
+    return (other) =>
+      Object.keys(other).length === fields.length &&
+      fields.every((name) => Object.hasOwn(other, name) && args[name] === other[name])
+  }
   // Rotate just the affected source/provider at invalidation. A resource
   // planned before a React commit can then detect that its cache hit or
   // server snapshot has expired without subscribing during render.
@@ -16452,22 +17165,27 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     readers.add(fn)
     return () => readers.delete(fn)
   }
-  function invalidate(source, provider, origin) {
+  function invalidate(source, provider, origin, args) {
     if (typeof source !== 'string' || !source) throw TypeError('Expected a source name')
     if (provider !== undefined && typeof provider !== 'function')
       throw TypeError('Expected a source provider')
     const providers = generations.get(source)
     if (provider && !providers?.has(provider)) return
-    // Match complete fields only, across all contracts and argument variants.
-    const fields = provider ? [source, providers.get(provider)] : [source]
+    // Invalidate every contract for the same provider. With a projection,
+    // keep other argument sets and their in-flight jobs on the same generation.
+    const owner = provider && providers.get(provider)
+    const fields = provider ? [source, owner] : [source]
     const prefix = JSON.stringify(fields).slice(0, -1) + ','
-    if (provider) providers.delete(provider)
+    const matches = args && exact(args)
+    const affected = (k) => k.startsWith(prefix) && (!matches || matches(JSON.parse(k)[3]))
+    if (matches) journal[revision++ % limit] = { owner, matches }
+    else if (provider) providers.delete(provider)
     else generations.delete(source)
     const observers = [...readers]
-    for (const k of entries.keys()) if (k.startsWith(prefix)) entries.delete(k)
+    for (const k of entries.keys()) if (affected(k)) entries.delete(k)
     const retired = []
     for (const [k, job] of flights) {
-      if (!k.startsWith(prefix)) continue
+      if (!affected(k)) continue
       flights.delete(k)
       retired.push(job)
     }
@@ -16475,7 +17193,7 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     // Shared subscribers may have separate clocks. Reuse the outcome even
     // if a fast provider finishes between two zero-delay callbacks.
     const wave = new Map()
-    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin)
+    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin, matches)
   }
   function peek(k, policy) {
     const row = entries.get(k)
@@ -16567,6 +17285,10 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     key,
     generation,
     observe,
+    changed,
+    get revision() {
+      return revision
+    },
     invalidate,
     peek,
     prime,
@@ -17054,7 +17776,15 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
         transition(job, 'failure', {}, 'Could not apply the result')
         return false
       }
-      for (const name of decl.invalidates ?? []) if (!closed) invalidate(name)
+      for (let i = 0; !closed && i < (decl.invalidates?.length ?? 0); i++) {
+        const keys = decl.invalidationKeys?.[i]
+        const select =
+          keys &&
+          Object.fromEntries(
+            keys.map(([label, path]) => [label, path.reduce((data, field) => data[field], args)])
+          )
+        invalidate(decl.invalidates[i], select ?? undefined)
+      }
       return true
     }
     transition(job, 'failure', {}, error)

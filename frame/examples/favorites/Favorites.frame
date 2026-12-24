@@ -1,0 +1,75 @@
+record Choice { id: Int, starred: Bool, refuse: Bool }
+record Detail { starred: Bool, reads: Int }
+record Shelf { names: List<String>, reads: Int }
+type SaveIssue = Rejected
+
+source dex.detail(id: Int) -> Detail
+source dex.favorites() -> Shelf
+server action dex.save(choice: Choice) -> Bool throws SaveIssue
+    invalidates dex.detail(id: choice.id), dex.favorites
+
+client component Species(id: Int, name: String, refuse: Bool) {
+    state starred = false
+    resource detail = dex.detail(id).cacheFor(5min).staleAfter(1min).latest()
+
+    action toggle() {
+        let request = Choice(id:, starred: !starred, refuse:)
+        optimistic { starred = request.starred }
+        let accepted = try await dex.save(request) recover {
+            Rejected => fail "Save refused. Your choice was restored."
+        }
+        edit { starred = accepted }
+    }
+
+    view {
+        Column(part: card) {
+            Text("No. {id}", part: number)
+            Title(name)
+            if starred {
+                Button("Remove {name}", onPress: toggle, enabled: !toggle.pending, part: remove)
+            } else {
+                Button("Star {name}", onPress: toggle, enabled: !toggle.pending)
+            }
+            match detail {
+                Loading => Spinner("Reading…")
+                Failed(reason) => Button("Retry", onPress: detail.retry)
+                Ready(result) => Column {
+                    Text("Detail reads · {result.reads}", part: reads)
+                    if result.starred { Text("Saved") } else { Text("Not saved") }
+                }
+            }
+            if toggle.pending { Text("Saving…") }
+            if let message = toggle.error { ErrorText(message) }
+        }
+    }
+}
+
+client component Favorites() {
+    state refuse = false
+    resource saved = dex.favorites().cacheFor(5min).staleAfter(1min).latest()
+
+    view {
+        Text("FRAME   /   CACHE DEPENDENCIES", part: eyebrow)
+        Title("Pokémon favorites", part: heading)
+        Text("Star a Pokémon and watch the read counts. Only its detail and the favorites list should refresh.", part: intro)
+        Grid(part: cards) {
+            Species(id: 1, name: "Bulbasaur", refuse:)
+            Species(id: 25, name: "Pikachu", refuse:)
+            Species(id: 133, name: "Eevee", refuse:)
+        }
+        Column(part: shelf) {
+            Title("Saved favorites")
+            match saved {
+                Loading => Spinner("Reading…")
+                Failed(reason) => Button("Retry", onPress: saved.retry)
+                Ready(data) => Column {
+                    if count(data.names) == 0 { Text("No favorites yet.") }
+                    for name in data.names key name { Text(name) }
+                    Text("List reads · {data.reads}", part: reads)
+                }
+            }
+        }
+        Toggle("Simulate refusal", bind refuse)
+        Text("When a save fails, the button goes back to its previous state. No data is fetched.", part: hint)
+    }
+}

@@ -17,6 +17,10 @@ Patch releases keep valid source and documented host contracts compatible. Minor
 
 Keep the compiler, generated modules, TypeScript declarations, server manifest and client runtime on the same version. Rebuild all of them for each deployment. Generated JavaScript, CSS hashes, IR numbering, internal symbol names, serialized caches and diagnostic wording are implementation details. Do not exchange saved IR or debugger checkpoints between releases. Source and application-owned data are the durable inputs.
 
+## Trying 1.4.0-preview.1
+
+Use a separate project with the matching preview SDK. The [destination declaration](navigation.md), [keyed invalidation](dependencies.md), new catalog helpers and [Direct optimizations](direct.md) are experimental. Keep the 1.3.0 SDK and lockfile for stable apps. Rebuild all generated code when switching between versions.
+
 ## Upgrading to 1.3.0
 
 Frame 1.3 includes incremental collections, fixed-row updates and an optional profiling observer. Existing applications can keep their Frame source. The default renderer, language and public host contracts match 1.3 RC3. [Direct React builds](direct.md) remain experimental and require explicit opt-in. Use the default build for source maps and expression profiling.

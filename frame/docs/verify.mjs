@@ -56,7 +56,10 @@ try {
   await btn('Accept').click()
   await p.locator('#editor').getByText('After the rain', { exact: true }).waitFor()
   await p.locator('nav a[href="#start"]').click()
-  const step = p.getByRole('slider')
+  // The previous chapter also has a slider until the hash change is handled.
+  const step = p.locator('#counter').getByRole('slider')
+  await step.waitFor()
+  assert.equal(await step.inputValue(), '1')
   await step.press('ArrowRight')
   await step.press('ArrowRight')
   await btn('Add 3').click()

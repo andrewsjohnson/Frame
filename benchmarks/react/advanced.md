@@ -5,6 +5,7 @@ Toggle one issue and update the number still open. Every board starts with the s
 | JSON label | Production implementation |
 | --- | --- |
 | `Frame` | Frame compiles [Issues.frame](Issues.frame) with its default settings. |
+| `Direct` | With `--direct`, the same source also runs with [specialized React output](../../frame/docs/direct.md). The runner fails if Frame falls back. |
 | `Previous` | When `FRAME_BASELINE` is set, the previous Frame SDK compiles the same source and joins the rotation. |
 | `Memo` | The hand-written [MemoIssues](Issues.tsx) component passes stable props to unchanged rows wrapped in `React.memo`. |
 | `Compiler` | React Compiler transforms the default [Issues](Issues.tsx) component, which has inline row markup and ordinary React state. |
@@ -26,6 +27,8 @@ npm run advanced
 ```
 
 Set `CHROME` to use an installed Chromium executable. To run the same suite in another engine, install its matching Playwright browser and set `ENGINE=firefox` or `ENGINE=webkit`. Run one timing process at a time on an idle host. The smoke test checks interactions at all three sizes and runs mount and hydration checks at 1,000 rows without writing a report. A full run writes `results-advanced-<engine>.json` in this directory.
+
+Add `--direct` to include the experimental build. Run `npm run advanced -- --direct` for a [six-way comparison](measurements/1.4.0-preview.1/Direct.md). This writes a separate `results-advanced-direct-<engine>.json`. The flag also works with `--smoke`. Run the focused hydration diagnostics separately.
 
 The [runner](advanced.mjs) applies the pinned Babel React Compiler plugin to the original TSX with React 19 as its target, before esbuild lowers JSX and TypeScript. It checks the compiler runtime import and requires successful transform events with nonzero memo slots for `Issues`, `IssueRow` and `MemoIssues`. The `transforms` field records slot and block counts. All browser bundles and server renders use production mode with the same locked versions of React and React DOM.
 
@@ -70,7 +73,7 @@ After timing, the series creates a separate page per SDK. Each of the 500 origin
 
 ### Warm updates
 
-Each of the 100-, 500- and 1,000-row tests uses five fresh pages, one per trial. The five roots, plus the optional previous SDK, share a production React installation. Measurement starts after the subscriptions are in place. Each trial rotates the starting implementation and each batch changes the order. Five implementations occupy every position once per batch across the five trials. With the additional baseline, each implementation occupies five of the six positions for a particular batch.
+Each of the 100-, 500- and 1,000-row tests uses five fresh pages, one per trial. The five roots, plus any optional builds, share a production React installation. Measurement starts after the subscriptions are in place. Each trial rotates the starting implementation and each batch changes the order. Five implementations occupy every position once per batch across the five trials. With one additional build, each implementation occupies five of the six positions for a particular batch.
 
 After three warm-up batches, each implementation runs eight measured batches of 64 synthetic clicks, or 2,560 measured edits per size. The timer spans the entire batch to reduce the effect of coarse clocks. Each click yields one microtask and checks the changed checkbox and heading. Before and after each batch the runner checks every issue caption, all input identities and values, the open count and focus on the first checkbox. The sequence uses a stride of 41 across the other rows.
 

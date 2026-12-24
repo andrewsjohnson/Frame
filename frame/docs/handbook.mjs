@@ -25,6 +25,7 @@ const groups = {
     language: 'Syntax & state',
     arguments: 'Arguments & children',
     modules: 'Modules',
+    navigation: 'Typed destinations',
     composition: 'React controls',
     callbacks: 'Callback effects',
     capabilities: 'Time & randomness'
@@ -35,6 +36,7 @@ const groups = {
     cancellation: 'Cancellation',
     parallel: 'Parallel reads',
     actions: 'Server actions',
+    dependencies: 'Refresh saved data',
     server: 'Server rendering'
   },
   'JavaScript & TypeScript': {

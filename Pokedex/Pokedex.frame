@@ -1,0 +1,301 @@
+import { Species, catalog } from "./Catalog"
+
+type Screen = Index | Pokemon(Int) | InvalidLink
+type Order = Numeric | Alphabetical | Strongest
+fn total(p: Species) -> Int =
+    p.hp + p.attack + p.defense + p.special + p.resistance + p.speed
+
+fn saved(ids: List<Int>, id: Int) -> Bool =
+    includes(ids, id)
+
+style tiles: Grid {
+    columns: 3
+    gap: 10px
+    maxHeight: 436px
+    overflow: auto
+    when container.width < 450px { columns: 2 }
+}
+style tile: Button {
+    background: #20232c
+    radius: 16px
+    padding: 9px
+    border: stroke(1px, #323641)
+    when hover { background: #303541 }
+    when focusVisible { outline: ring.focus }
+}
+style chip: Button {
+    background: #252833
+    color: #eff2fc
+    paddingX: 12px
+    paddingY: 8px
+    fontSize: 13px
+    weight: semibold
+    radius: 10px
+    when hover { background: #404553 }
+}
+style active: Button {
+    background: #99f1cf
+    color: #12382d
+    paddingX: 12px
+    paddingY: 8px
+    fontSize: 13px
+    weight: bold
+    radius: 10px
+}
+style eyebrow: Text {
+    color: #a3acbf
+    fontSize: 11px
+    weight: bold
+    letterSpacing: 1px
+}
+style panel: Column {
+    background: #1c1f28
+    padding: 16px
+    gap: 14px
+    radius: 16px
+}
+component Badge(label: String, ink: Color) {
+    view {
+        Text(label, background: ink, color: #181c24, radius: 7px,
+             paddingX: 8px, paddingY: 3px, fontSize: 12px, weight: bold)
+    }
+}
+
+component Stat(label: String, value: Int) {
+    view {
+        Column(gap: 1px) {
+            Text(label, color: #bcc6d9, fontSize: 12px)
+            Text("{value}", color: #ffffff, weight: bold, fontSize: 20px)
+        }
+    }
+}
+
+component Pokedex() {
+    let entries = catalog()
+    state query = ""
+    state element = "All"
+    state generation = 0
+    state favorites: List<Int> = []
+    state starred = false
+    state filters = false
+    state order: Order = Numeric
+    state page = 1
+    state screen: Screen = Index
+    destination screen(query, element, generation, starred, filters, order, page) recover InvalidLink
+
+    let limit = clamp(page, 1, 29) * 36
+    let selected = match screen {
+        Index => 0
+        Pokemon(id) => id
+        InvalidLink => 0
+    }
+    let browsing = match screen {
+        Index => true
+        Pokemon(id) => false
+        InvalidLink => false
+    }
+    let term = lower(trim(query))
+    let results = filter(entries, p =>
+        (contains(lower(p.name), term) || contains(p.number, term)) &&
+        (element == "All" || element == p.primary || element == p.secondary) &&
+        (generation == 0 || generation == p.generation) &&
+        (!starred || saved(favorites, p.id)))
+    let sorted = match order {
+        Numeric => results
+        Alphabetical => sortBy(results, p => p.name)
+        Strongest => reverse(sortBy(results, p => total(p)))
+    }
+    let label = match order {
+        Numeric => "Number ↑"
+        Alphabetical => "Name A–Z"
+        Strongest => "Stats ↓"
+    }
+    let types = ["All", "Normal", "Fire", "Water", "Grass", "Electric", "Ice",
+        "Fighting", "Poison", "Ground", "Flying", "Psychic", "Bug", "Rock",
+        "Ghost", "Dragon", "Dark", "Steel", "Fairy"]
+    let generations = [1,2,3,4,5,6,7,8,9]
+    let validFilters = includes(types, element) && generation >= 0 && generation <= 9 && page >= 1 && page <= 29
+    action sort() {
+        edit { order = match order {
+            Numeric => Alphabetical
+            Alphabetical => Strongest
+            Strongest => Numeric
+        } }
+    }
+    action show(id: Int) { edit { screen = Pokemon(id) } }
+    action index() { edit { screen = Index } }
+    action star(id: Int) { edit { favorites = append(favorites, id) } }
+    action unstar(id: Int) { edit { favorites = filter(favorites, n => n != id) } }
+    action more() { edit { page += 1 } }
+    action toggleFilters() { edit { filters = !filters } }
+    action onlyStars() { edit { starred = !starred } }
+    action choose(t: String) { edit { element = t } }
+    action region(g: Int) { edit { generation = g } }
+    action reset() {
+        edit {
+            query = ""
+            element = "All"
+            generation = 0
+            starred = false
+            filters = false
+            order = Numeric
+            page = 1
+            screen = Index
+        }
+    }
+    view {
+        Row {
+            Column(gap: 2px) {
+                Text("NATIONAL   /   GEN  1 – 9", style: eyebrow, color: #99f1cf)
+                Title("Pokédex", fontSize: 34px, letterSpacing: 1px)
+            }
+            if browsing {
+                if starred { Button("★  {count(favorites)}", onPress: onlyStars, style: active) }
+                else { Button("☆  {count(favorites)}", onPress: onlyStars, style: chip) }
+            } else { Button("←  Index", onPress: index, style: chip) }
+        }
+        if !validFilters {
+            Column(style: panel) {
+                Title("Invalid index filters")
+                Text("Check the type, generation and page in the link.")
+                Button("Show all Pokémon", onPress: reset, style: active)
+            }
+        }
+        if validFilters && browsing {
+            Row {
+                TextField("Search", bind query, placeholder: "Search by name or number…", radius: 12px)
+                Button("Reset", onPress: reset, style: chip)
+            }
+            Row(gap: 6px) {
+                if filters || generation != 0 || element != "All" {
+                    Button("Filters  ·  {element}", onPress: toggleFilters, style: active)
+                } else { Button("Filters  +", onPress: toggleFilters, style: chip) }
+                Button(label, onPress: sort, style: chip)
+                Text("{count(results)} found", color: #b8c1d6, fontSize: 13px)
+            }
+            if filters {
+                Column(style: panel) {
+                    Text("GENERATION", style: eyebrow)
+                    Row(justify: start, gap: 5px) {
+                        if generation == 0 { Button("All", onPress: region(0), style: active) }
+                        else { Button("All", onPress: region(0), style: chip) }
+                        for g in generations key g {
+                            if g == generation { Button("{g}", onPress: region(g), style: active) }
+                            else { Button("{g}", onPress: region(g), style: chip) }
+                        }
+                    }
+                    Text("TYPE", style: eyebrow)
+                    Row(justify: start, gap: 5px) {
+                        for t in types key t {
+                            if t == element { Button(t, onPress: choose(t), style: active) }
+                            else { Button(t, onPress: choose(t), style: chip) }
+                        }
+                    }
+                    Button("Show {count(results)} results", onPress: toggleFilters, style: active)
+                }
+            }
+            if generation != 0 { Text("Generation {generation}", style: eyebrow) }
+            if count(results) == 0 {
+                Column(style: panel) {
+                    if starred && count(favorites) == 0 {
+                        Title("No favorites yet")
+                        Text("Open a Pokémon and tap the star to save it for this session.")
+                    } else { Title("No matches") }
+                    Button("Show all Pokémon", onPress: reset, style: active)
+                }
+            } else {
+                Grid(style: tiles, part: resultsGrid) {
+                    for p in take(sorted, limit) key p.id {
+                        Button(onPress: show(p.id), style: tile) {
+                            Column(gap: 6px) {
+                                Column(background: p.ink, radius: 10px, gap: 0px, padding: 6px) {
+                                    Row {
+                                        Text(p.number, color: #263542, fontSize: 11px, weight: bold)
+                                        if saved(favorites, p.id) { Text("★", color: #263542, fontSize: 11px) }
+                                    }
+                                    Row(justify: center) {
+                                        Image(p.sprite, "", width: 108px, height: 108px)
+                                    }
+                                }
+                                Text(p.name, weight: bold, fontSize: 15px, color: #fafafa)
+                                Row(justify: center, gap: 5px) {
+                                    Text(p.primary, color: p.ink, fontSize: 12px)
+                                    if p.secondary != "" { Text(p.secondary, color: p.accent, fontSize: 12px) }
+                                }
+                            }
+                        }
+                    }
+                }
+                if count(results) > limit {
+                    Row {
+                        Text("{limit} of {count(results)} shown", color: #b8c1d6, fontSize: 13px)
+                        Button("Show more  ↓", onPress: more, style: chip)
+                    }
+                }
+            }
+        }
+        if validFilters && !browsing {
+            if selected < 1 || selected > count(entries) {
+                Column(style: panel) {
+                    match screen {
+                        InvalidLink => Title("Invalid Pokédex link")
+                        Pokemon(id) => Title("Pokémon not found")
+                        Index => Title("Index")
+                    }
+                    match screen {
+                        InvalidLink => Text("Check the address or return to the index.")
+                        Pokemon(id) => Text("There is no entry for #{id} in this catalog.")
+                        Index => Text("Search the catalog.")
+                    }
+                    Button("Show all Pokémon", onPress: reset, style: active)
+                }
+            }
+            for p in filter(entries, item => item.id == selected) key p.id {
+                Column(background: p.ink, radius: 19px, padding: 14px, gap: 0px) {
+                    Row {
+                        Text("{p.number}   /   GEN {p.generation}", color: #182634, weight: bold, fontSize: 13px)
+                        if saved(favorites, p.id) { Button("★  Saved", onPress: unstar(p.id), style: chip) }
+                        else { Button("☆  Favorite", onPress: star(p.id), style: chip) }
+                    }
+                    Row(justify: center) { Image(p.sprite, p.name, width: 192px, height: 192px) }
+                    Title(p.name, fontSize: 31px, color: #131d29)
+                    Text(p.genus, color: #283343)
+                }
+                Row {
+                    Row(justify: start, gap: 6px) {
+                        Badge(p.primary, p.ink)
+                        if p.secondary != "" { Badge(p.secondary, p.accent) }
+                    }
+                    Text("{p.height}   /   {p.mass}", color: #e4e9f3)
+                }
+                Column(style: panel) {
+                    Text("ABILITIES", style: eyebrow)
+                    Text(p.abilities, color: #f8fafc)
+                    Row {
+                        Text("BASE STATS", style: eyebrow)
+                        Text("{total(p)} total", color: p.ink, weight: bold)
+                    }
+                    Grid(columns: 3) {
+                        Stat("HP", p.hp)
+                        Stat("Attack", p.attack)
+                        Stat("Defense", p.defense)
+                        Stat("Sp. Atk", p.special)
+                        Stat("Sp. Def", p.resistance)
+                        Stat("Speed", p.speed)
+                    }
+                }
+                Text("EVOLUTION FAMILY", style: eyebrow)
+                Row(justify: start, gap: 6px) {
+                    for relative in filter(entries, r => r.family == p.family) key relative.id {
+                        if relative.id == selected { Text(relative.name, color: p.ink, weight: bold) }
+                        else { Button(relative.name, onPress: show(relative.id), style: chip) }
+                    }
+                }
+                Row {
+                    Button("← Previous", onPress: show(p.id - 1), enabled: p.id > 1, style: chip)
+                    Button("Next →", onPress: show(p.id + 1), enabled: p.id < count(entries), style: chip)
+                }
+            }
+        }
+    }
+}

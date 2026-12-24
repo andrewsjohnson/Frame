@@ -12,7 +12,7 @@ function load(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8')
 }
 // Small offline packer for our own known ES modules. Source programs are serialized as data.
-function inlineRuntime(side, plan) {
+function inlineRuntime(side, plan, navigation) {
   const local = side === 'local'
   const files = local
     ? [
@@ -46,6 +46,7 @@ function inlineRuntime(side, plan) {
           'update-trace',
           'machine',
           ...(side === 'server' ? ['server', 'actions'] : ['palette', 'text-input', 'react']),
+          ...(navigation ? ['navigation'] : []),
           ...(side === 'client' ? ['island'] : [])
         ]
   function part(name) {
@@ -56,7 +57,9 @@ function inlineRuntime(side, plan) {
     if (local && name === 'resources') return body.slice(body.indexOf('export function jsonSource'))
     return body
   }
-  return files
+  // Direct checklists still use Frame's input validation and error types.
+  const selected = side === 'directRows' ? ['parser', 'scalar', 'values'] : files
+  return selected
     .map((f) =>
       part(f)
         .replace(/^export \{[^}]*\}\s*$/gm, '')
@@ -160,7 +163,7 @@ function runtime(ir, side = 'standard', shared, plan) {
   return (
     imports.join('\n') +
     (imports.length ? '\n' : '') +
-    (shared ? '' : inlineRuntime(side, plan)) +
+    (shared ? '' : inlineRuntime(side, plan, !ir || ir.components?.some((c) => c.destination))) +
     '\nconst program = ' +
     JSON.stringify(data).replace(/</g, '\\u003c') +
     '\n' +
@@ -210,6 +213,7 @@ if(import.meta.hot) import.meta.hot.accept()
       return (
         directive +
         code +
+        (plan.rows ? inlineRuntime('directRows') + '\n' : '') +
         load('./pool.mjs') +
         '\n' +
         resources.slice(resources.indexOf('export function jsonSource'))

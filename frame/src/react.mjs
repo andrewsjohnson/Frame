@@ -4,6 +4,7 @@ import { mount, isReusableView } from './machine.mjs'
 import { paint } from './trails.mjs'
 import { isFragment, checkHosts, checkReactEntry } from './interop.mjs'
 import { createPaletteTabs } from './palette.mjs'
+import { connectDestination } from './navigation.mjs'
 import { createTextInput } from './text-input.mjs'
 
 // React and storage are provided by the application. No global DOM or disk access on import.
@@ -70,6 +71,13 @@ export function createReactHost(React, ir, defaults = {}) {
       }
     }, [instance])
     return h(Render, { instance, config, path, host })
+  }
+  function DestinationRoot({ instance, program, children, ...attrs }) {
+    const container = useRef(null)
+    layout(() => {
+      if (container.current) return connectDestination(program, instance, container.current)
+    }, [instance, program])
+    return h('div', { ...attrs, ref: container }, children)
   }
   function Render({ instance, config = defaults, path = ir.entry, host = {} }) {
     const gesture = useRef()
@@ -206,6 +214,8 @@ export function createReactHost(React, ir, defaults = {}) {
             h('i', { 'aria-hidden': true }),
             p.label || 'Loading…'
           )
+        case 'Image':
+          return h('img', { key, ...attrs, src: p.src, alt: p.alt, decoding: 'async' })
         case 'Title':
           return h('h2', { key, ...attrs }, p.text)
         case 'Text':
@@ -318,10 +328,12 @@ export function createReactHost(React, ir, defaults = {}) {
       root && theme && design.scope + '-t-' + theme,
       host.className
     ].filter(Boolean)
+    const navigating = root && instance.restoreDestination
     return h(
-      'div',
+      navigating ? DestinationRoot : 'div',
       {
         className: classes.join(' '),
+        ...(navigating && { instance, program: config.program?.current ?? ir }),
         'data-frame': s.name,
         'data-frame-mode': mode,
         'data-frame-theme': root ? theme : undefined,

@@ -40,7 +40,7 @@ The first command exports the reachable client contract. The second also runs [t
 | `roots`, `components` | Client entry points and their reachable components, source locations, Frame or React kind, optional usage notes, typed props, named parts, controls, child components, token references and style conditions. |
 | `records`, `unions` | Field and variant shapes for the client types. |
 | `primaryTheme`, `themes` | Theme names and token values retained in the client stylesheet, including light and dark values. A shared value appears in both columns. |
-| `contracts` | Read and write signatures exposed to the client and the reads a write invalidates. |
+| `contracts` | Read and write signatures exposed to the client and the reads a write invalidates. Optional [`invalidationKeys`](dependencies.md) describes targeted argument paths. |
 | `testTarget`, `examples` | With a test file, its relative import and each test's mounted component, status, assertion count, virtual duration, test body and any failure. Add the import before the test body to rerun it from the same folder. |
 
 The JavaScript API exports `componentCatalog(ir, { source, file })` for a static description, `await verifiedCatalog(testSource, ir, options)` for tested examples and `await inspectSuite(testSource, ir, { source, file, trace: true })` for both a catalog and the local execution report. Use the exact source used by the compiler, including the combined source for a linked build. The CLI supplies this automatically.

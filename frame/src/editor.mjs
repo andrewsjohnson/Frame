@@ -1039,7 +1039,9 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
     add('perform', 'effect', 'Read a host value once in this action', 'perform ¦¦', 3)
   const performing = canPerform && before.match(/\blet\s+\w+\s*=\s*perform\s+([\w.]*)$/)
   const invalidating =
-    owner?.mutation && !stack.length && before.match(/\binvalidates\s+((?:[\w.]+\s*,\s*)*)([\w.]*)$/)
+    owner?.mutation &&
+    !stack.length &&
+    before.match(/\binvalidates\s+((?:[\w.]+(?:\s*\([^()]*\))?\s*,\s*)*)([\w.]*)$/)
   // Names in a contract may be qualified or aliased. Complete the part
   // after the dot, preserving an existing call and its arguments.
   function offerContracts(contracts, path, role, used) {
@@ -1123,14 +1125,33 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
     const [, detail, value] = call.def.policy
     if (value && insertingArg) add(value.replaceAll('¦', ''), 'argument', detail, value, 3)
   } else if (invalidating) {
-    const tail = code.slice(to).match(/^(?:\s*,\s*[\w.]+)*/)[0]
-    const used = new Set((invalidating[1] + tail).split(',').map((s) => s.trim()))
+    const tail = code.slice(to).match(/^(?:\s*,\s*[\w.]+(?:\s*\([^()]*\))?)*/)[0]
+    const used = new Set(
+      (invalidating[1] + tail)
+        .replace(/\([^()]*\)/g, '')
+        .split(',')
+        .map((s) => s.trim())
+    )
     offerContracts(
       index.sources.filter((d) => !isServer(d)),
       invalidating[2],
       'source',
       used
     )
+  } else if (owner?.mutation && call && /\binvalidates\s+/.test(before)) {
+    // A cache selector can only project checked write inputs. Avoid offering
+    // computed values, methods and unrelated fields inside the declaration.
+    if (insertingArg)
+      for (const p of call.def.params)
+        if (!call.used.has(p.name)) add(p.name, 'argument', p.type, p.name + ': ', 5)
+    if (!insertingArg || !call.hadNamed) {
+      const inputs = receiver ? members(info, resolve(info, receiver)) : values
+      for (const d of inputs) {
+        if (index.records.some((r) => r.name === d.type))
+          add(d.name, d.kind, d.type, d.name + (/^\s*\./.test(code.slice(to)) ? '' : '.'), 2)
+        else if (d.type === target && ['Int', 'Bool', 'String'].includes(target)) addSymbol(d)
+      }
+    }
   } else if (performing) {
     if (!performing[1])
       for (const d of funcs) {
@@ -1345,6 +1366,28 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
       if (server) kw('let view')
       else kw(kind === 'model' ? 'state let action single' : 'state let action single view own')
       if (!server && index.sources.length && ['component', 'model'].includes(kind)) kw('latest')
+      if (
+        kind === 'component' &&
+        !server &&
+        owner === index.components.at(-1) &&
+        !/\bdestination\s+\w+\s*\(/.test(before)
+      ) {
+        for (const field of values) {
+          if (field.kind !== 'state') continue
+          const sum = index.unions.find((u) => u.name === field.type)
+          if (!sum?.variants.every((v) => v.types.every((t) => ['Int', 'Bool', 'String'].includes(t))))
+            continue
+          const fallback = sum.variants.find((v) => !v.types.length)
+          if (!fallback) continue
+          add(
+            'destination',
+            'keyword',
+            'Share screen and selected state in the URL',
+            'destination ' + field.name + '(¦¦) recover ' + fallback.name
+          )
+          break
+        }
+      }
       if (kind === 'component' && !server && !mutations.length) kw('resource')
       else if (kind === 'component') {
         const provider =

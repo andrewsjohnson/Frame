@@ -1,4 +1,6 @@
-# Frame 1.3.0
+# Frame 1.4.0-preview.1
+
+Try [typed destinations](docs/navigation.md), [targeted data refresh](docs/dependencies.md) and the expanded [Direct compiler](docs/direct.md). Use this build in a separate project. Frame 1.3.0 remains stable.
 
 **1.3 stable** · Try [incremental lists](docs/collections.md), [profile an update](docs/profiling.md) and inspect the [production update plan](docs/updates.md). Try [Direct React builds](docs/direct.md) with `--direct` for small controls. Direct remains opt-in and experimental.
 

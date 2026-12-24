@@ -1,0 +1,36 @@
+import "../Pokedex.frame"
+
+test "Name search and reset" {
+    mount Pokedex()
+    expect Text("1025 found")
+    enter "  pIKacHu  " into "Search"
+    expect Text("1 found")
+    expect Text("Pikachu")
+    press "Reset"
+    enter "#1025" into "Search"
+    expect Text("Pecharunt")
+}
+
+test "Secondary typing, generation and empty state" {
+    mount Pokedex()
+    press "Filters  +"
+    press "1"
+    press "Poison"
+    enter "Bulbasaur" into "Search"
+    expect Text("1 found")
+    press "2"
+    expect Text("0 found")
+    press "Show all Pokémon"
+    expect Text("1025 found")
+}
+
+test "Sort and expand the first page" {
+    mount Pokedex()
+    expect absent Text("Vulpix")
+    press "Show more  ↓"
+    expect Text("Vulpix")
+    press "Number ↑"
+    expect Text("Abomasnow")
+    press "Name A–Z"
+    expect Text("Arceus")
+}

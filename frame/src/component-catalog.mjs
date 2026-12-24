@@ -84,12 +84,22 @@ export function componentCatalog(ir, { source = '', file = 'App.frame' } = {}) {
       conditions: [...states]
     }
   })
+  function dependencyKeys(s) {
+    const entries = []
+    for (const [i, keys] of s.invalidationKeys.entries()) {
+      if (!keys) continue
+      const args = Object.fromEntries(keys.map(([name, path]) => [name, path.join('.')]))
+      entries.push([nameFor(s.invalidates[i]), args])
+    }
+    return Object.fromEntries(entries)
+  }
   const contracts = client.sources.map((s) => ({
     name: nameFor(s.name),
     kind: s.mutation ? 'write' : 'read',
     inputs: s.params.map(describe),
     result: typeFor(s.result),
-    ...(s.mutation ? { invalidates: (s.invalidates ?? []).map(nameFor) } : {})
+    ...(s.mutation ? { invalidates: (s.invalidates ?? []).map(nameFor) } : {}),
+    ...(s.invalidationKeys && { invalidationKeys: dependencyKeys(s) })
   }))
   return {
     schema: 'frame.catalog/1',

@@ -27,6 +27,8 @@ const replicate = process.argv.includes('--verify-cold')
 if (replicate && (smoke || series || extraSizes || process.argv.includes('--check-hydration')))
   throw Error('Run --verify-cold separately')
 const focused = replicate || series || extraSizes || process.argv.includes('--check-hydration')
+const direct = process.argv.includes('--direct')
+if (direct && focused) throw Error('Use --direct with the board comparison or --smoke')
 if (series && extraSizes) throw Error('Run the warm series separately')
 // Only the isolated Chromium diagnostic emits marks. The ordinary benchmark
 // keeps its original timer, bundles and registration of layout effects.
@@ -80,6 +82,13 @@ const targets = {
   Compiler: ['compiled', 'default'],
   CompilerMemo: ['compiled', 'MemoIssues'],
   Subscribed: ['subscribed', 'default']
+}
+if (direct) {
+  // Exercise the same Frame source, production React and transaction
+  // checks. A fallback must never be timed as specialized Direct output.
+  code.direct = emitReact(compile(read('Issues.frame')), { direct: true })
+  assert.match(code.direct, /function DirectFrame/)
+  targets.Direct = ['direct', 'default']
 }
 // The archived reference may have been measured in different conditions.
 // Load the trusted previous compiler into the same trial when available.
@@ -628,4 +637,7 @@ try {
   await browser.close()
 }
 if (!smoke && !focused)
-  writeFileSync('results-advanced-' + engine + '.json', JSON.stringify(report, null, 2) + '\n')
+  writeFileSync(
+    'results-advanced-' + (direct ? 'direct-' : '') + engine + '.json',
+    JSON.stringify(report, null, 2) + '\n'
+  )

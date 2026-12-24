@@ -168,6 +168,7 @@ export function createResourceManager(options, equal, validate, publish, recover
       time,
       hit,
       generation: pool.generation?.(decl.value.name, provider(decl)),
+      revision: pool.revision,
       invalidation: updating && key ? change.invalidation : undefined,
       hydrated: !!seed,
       replay,
@@ -295,10 +296,10 @@ export function createResourceManager(options, equal, validate, publish, recover
       options.onError?.(error)
     }
   }
-  function onInvalidate(source, read, wave, origin) {
+  function onInvalidate(source, read, wave, origin, matches) {
     for (const slot of [...slots.values()]) {
       if (slot.decl.value.name !== source || (read && read !== provider(slot.decl))) continue
-      invalidateSlot(slot, wave, origin)
+      if (!matches || matches(slot.data.args)) invalidateSlot(slot, wave, origin)
     }
   }
   function focus() {
@@ -358,10 +359,10 @@ export function createResourceManager(options, equal, validate, publish, recover
   return {
     plan,
     focus,
-    invalidate(source) {
+    invalidate(source, args) {
       if (!active || closed) return
       const read = sourceFor(source)
-      if (typeof read === 'function') pool.invalidate?.(source, read, owner)
+      if (typeof read === 'function') pool.invalidate?.(source, read, owner, args)
     },
     install(next) {
       const previous = slots
@@ -375,7 +376,10 @@ export function createResourceManager(options, equal, validate, publish, recover
       // Catch invalidation between planning and commit. Never prime the cache
       // from a superseded snapshot. No requests start before activation.
       for (const slot of [...slots.values()]) {
-        if (slot.generation !== pool.generation?.(slot.decl.value.name, provider(slot.decl)))
+        if (
+          slot.generation !== pool.generation?.(slot.decl.value.name, provider(slot.decl)) ||
+          pool.changed?.(slot.revision, slot.generation, slot.data.args)
+        )
           invalidateSlot(slot)
       }
       active = true

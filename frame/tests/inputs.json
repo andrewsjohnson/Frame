@@ -1,4 +1,7 @@
 {
+  "catalog14.test.mjs":{"inputs":["src"]},
+  "destinations14.test.mjs":{"inputs":["src","vendor/react.js"]},
+  "dependencies14.test.mjs":{"inputs":["src","examples/favorites","vendor/react.js","vendor/NOTICE.txt"]},
   "direct.test.mjs":{"inputs":["src","bin/frame.mjs"]},
   "collections13.test.mjs":{"inputs":["src","vite/index.mjs"]},
   "profile13.test.mjs":{"inputs":["src","package.json","docs/Save.frame","vite/index.mjs"]},

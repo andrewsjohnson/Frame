@@ -173,6 +173,10 @@ The checker can follow a record list through direct aliases, `filter`, `sortBy`,
 
 Only non-key fields can be edited through a row. Binding a whole row, a computed key, or a row produced by `map` is rejected. For more complex transformations, capture the stable ID in a typed action and update state explicitly.
 
+`Image(src, alt)` renders a web image from two strings. Give a meaningful image a short description. Use an empty alt string for a decorative image beside a visible label. Keep the label in an image button so that it has a name.
+
+For a large catalog, `items.take(limit)` returns the first items in order, clamping the count between zero and the list length. `items.includes(value)` uses Frame value equality.
+
 `TextField("Name", bind name)` accepts a String binding. The label supplies the accessible name and default placeholder. Optional named arguments control editing.
 
 | Argument | Behavior |

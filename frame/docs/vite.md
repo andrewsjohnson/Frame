@@ -93,4 +93,4 @@ In a trusted workspace with a locally installed SDK, the extension syncs types o
 - Use **Find All References** or **Frame: Rename Prop in Project** on a supported input. The extension checks direct references in TSX, JSX, Frame calls and test mounts. Review the changes and rerun the project check and tests. Dynamic usage and spreads can make a safe rename impossible.
 - Start a JSX tag for a component you have not imported yet. Accepting the Frame completion adds its default import.
 
-This distribution uses the local Frame 1.3.0 SDK and an unsigned VS Code extension. Use the matching tarball and extension when upgrading. See [Update impact](updates.md) for the production renderer and dependency information available on hover.
+This distribution uses the local Frame 1.4.0-preview.1 SDK and an unsigned VS Code extension. Use the matching tarball and extension when upgrading. See [Update impact](updates.md) for the production renderer and dependency information available on hover.

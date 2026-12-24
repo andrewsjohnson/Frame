@@ -1,0 +1,32 @@
+component Invoice(start:Int=1) {
+    state seats = start
+    state rate = 25
+    state previous = 0
+    state annual = false
+    let base = seats * rate
+    let fees = base * 8 / 100
+    let total = base + fees
+    action increment() { edit { previous = seats * rate seats += 1 rate += seats } }
+    action decrement() { edit { seats -= 1 rate -= 1 } }
+    action reset() { edit { seats = 1 rate = 25 } }
+    view {
+        Title("Total {total}")
+        Button("Add", onPress: increment)
+        Button("Remove {seats}", onPress: decrement, enabled: seats > 1)
+        Toggle("Annual", bind annual)
+        if annual {
+            Column {
+                Text("Annual {base * 12}")
+                if seats > 1 {
+                    Text("Previous {previous}")
+                } else {
+                    Text("Standard")
+                }
+                Slider("Price", bind rate, range: 1..100)
+                Button("Reset", onPress: reset, enabled: seats > 1)
+            }
+        } else {
+            ErrorText("Monthly {base}")
+        }
+    }
+}

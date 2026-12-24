@@ -9,6 +9,26 @@ export function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     flights = new Map(),
     watchers = new Map()
   let serial = 0
+  // A speculative render can seed a resource without an entry or a listener.
+  // Remember recent selective invalidations until commit. Bound the journal
+  // so visiting new IDs cannot grow an unbounded per-key generation table.
+  const journal = []
+  let revision = 0
+  function changed(since, owner, args) {
+    if (since === revision) return false
+    if (revision - since > limit) return true
+    for (let i = since; i < revision; i++) {
+      const change = journal[i % limit]
+      if (change.owner === owner && change.matches(args)) return true
+    }
+    return false
+  }
+  function exact(args) {
+    const fields = Object.keys(args)
+    return (other) =>
+      Object.keys(other).length === fields.length &&
+      fields.every((name) => Object.hasOwn(other, name) && args[name] === other[name])
+  }
   // Rotate just the affected source/provider at invalidation. A resource
   // planned before a React commit can then detect that its cache hit or
   // server snapshot has expired without subscribing during render.
@@ -31,22 +51,27 @@ export function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     readers.add(fn)
     return () => readers.delete(fn)
   }
-  function invalidate(source, provider, origin) {
+  function invalidate(source, provider, origin, args) {
     if (typeof source !== 'string' || !source) throw TypeError('Expected a source name')
     if (provider !== undefined && typeof provider !== 'function')
       throw TypeError('Expected a source provider')
     const providers = generations.get(source)
     if (provider && !providers?.has(provider)) return
-    // Match complete fields only, across all contracts and argument variants.
-    const fields = provider ? [source, providers.get(provider)] : [source]
+    // Invalidate every contract for the same provider. With a projection,
+    // keep other argument sets and their in-flight jobs on the same generation.
+    const owner = provider && providers.get(provider)
+    const fields = provider ? [source, owner] : [source]
     const prefix = JSON.stringify(fields).slice(0, -1) + ','
-    if (provider) providers.delete(provider)
+    const matches = args && exact(args)
+    const affected = (k) => k.startsWith(prefix) && (!matches || matches(JSON.parse(k)[3]))
+    if (matches) journal[revision++ % limit] = { owner, matches }
+    else if (provider) providers.delete(provider)
     else generations.delete(source)
     const observers = [...readers]
-    for (const k of entries.keys()) if (k.startsWith(prefix)) entries.delete(k)
+    for (const k of entries.keys()) if (affected(k)) entries.delete(k)
     const retired = []
     for (const [k, job] of flights) {
-      if (!k.startsWith(prefix)) continue
+      if (!affected(k)) continue
       flights.delete(k)
       retired.push(job)
     }
@@ -54,7 +79,7 @@ export function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     // Shared subscribers may have separate clocks. Reuse the outcome even
     // if a fast provider finishes between two zero-delay callbacks.
     const wave = new Map()
-    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin)
+    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin, matches)
   }
   function peek(k, policy) {
     const row = entries.get(k)
@@ -146,6 +171,10 @@ export function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     key,
     generation,
     observe,
+    changed,
+    get revision() {
+      return revision
+    },
     invalidate,
     peek,
     prime,

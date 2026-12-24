@@ -9,6 +9,7 @@ const controls = {
   Column: ['gap:Length?'],
   Grid: [],
   Row: ['gap:Length?'],
+  Image: ['src:String', 'alt:String'],
   Title: ['text:String'],
   Text: ['text:String'],
   ErrorText: ['text:String'],
@@ -55,6 +56,8 @@ export const builtins = {
   lower: { args: ['text:String'], result: 'String' },
   trim: { args: ['text:String'], result: 'String' },
   reverse: { param: 'T', args: ['items:List<T>'], result: 'List<T>' },
+  includes: { param: 'T', args: ['items:List<T>', 'value:T'], result: 'Bool' },
+  take: { param: 'T', args: ['items:List<T>', 'limit:Int'], result: 'List<T>' },
   rotate: { param: 'T', args: ['items:List<T>'], result: 'List<T>' },
   append: { param: 'T', args: ['items:List<T>', 'value:T'], result: 'List<T>' },
   remove: { param: 'T', args: ['items:List<T>', 'value:T'], result: 'List<T>' },
@@ -591,6 +594,8 @@ function validate(ir, probeAt, verifyJS, editor) {
           fail(p, 'Pass styles to built-in controls or pure functions', 'E0802')
     }
   }
+  let owner = null
+  const closures = []
   const sources = new Map(),
     contracts = new Map()
   for (const src of ir.sources) {
@@ -628,6 +633,21 @@ function validate(ir, probeAt, verifyJS, editor) {
           )
         if (seen.has(name)) fail(site, 'Repeated invalidation of ' + name, 'E1202')
         seen.add(name)
+        if (site.args) {
+          // A key projects only checked invocation data. Never run user code
+          // or read a changing field after a write has already committed.
+          const parameters = boundScope(src)
+          checkArgs({ ...site, name }, read.params, (value) => {
+            if (value.k !== 'ref' || !parameters.has(value.path[0]))
+              fail(value, 'Use an action parameter or its record field as a cache key', 'E1202')
+            const type = infer(value, parameters)
+            if (!['Int', 'String', 'Bool'].includes(type))
+              fail(value, 'A cache key requires Int, String or Bool, found ' + type, 'E1202')
+            return type
+          })
+          src.invalidationKeys ??= src.invalidates.map(() => null)
+          src.invalidationKeys[i] = site.args.map((a) => [a.name, a.value.path])
+        }
       }
       delete src.invalidationSites
     }
@@ -670,8 +690,6 @@ function validate(ir, probeAt, verifyJS, editor) {
       )
     return result
   }
-  let owner = null
-  const closures = []
   // Preserve a writable root only for operations that retain each input row.
   // The key is resolved against the current source at write time.
   function rowSource(e, scope) {
@@ -1167,7 +1185,7 @@ function validate(ir, probeAt, verifyJS, editor) {
       } else if (n.k === 'match') for (const arm of n.arms) checkButtonBody(arm.body)
       else if (
         n.k === 'for' ||
-        ['Column', 'Row', 'Grid', 'Text', 'ErrorText', 'Spinner'].includes(n.name)
+        ['Column', 'Row', 'Grid', 'Image', 'Text', 'ErrorText', 'Spinner'].includes(n.name)
       )
         checkButtonBody(n.children ?? [])
       else if (n.k !== 'widget' || !comps.has(n.name))
@@ -1422,6 +1440,38 @@ function validate(ir, probeAt, verifyJS, editor) {
   const readsFor = callbackEffects(fns)
   let usesLatest = false,
     usesParallel = false
+  // Only explicitly listed state may cross the URL boundary. Constructors,
+  // action calls and match cases still use the normal nominal type rules.
+  function checkDestination(c, scope) {
+    const { screen, query, recover } = c.destination
+    const scalar = (type) => ['Int', 'Bool', 'String'].includes(type)
+    const names = new Set()
+    for (const ref of [screen, ...query]) {
+      const name = ref.path[0]
+      if (scope.get(name)?.kind !== 'state')
+        fail(ref, 'Destination fields must be local state: ' + name, 'E3102')
+      if (names.has(name)) fail(ref, 'Repeated destination field ' + name, 'E3102')
+      names.add(name)
+      const type = infer(ref, scope, 'render')
+      const sum = sums.get(type)
+      if (ref === screen) {
+        if (!sum || sum.param)
+          fail(ref, 'A destination requires a concrete union of screens', 'E3103')
+        const tags = new Set()
+        for (const variant of sum.variants) {
+          const tag = variant.name.toLowerCase()
+          if (tags.has(tag)) fail(variant, 'Destination names must differ beyond case', 'E3103')
+          tags.add(tag)
+          if (!variant.types.every(scalar))
+            fail(variant, 'Path arguments must be Int, Bool or String', 'E3103')
+        }
+      } else if (!scalar(type) && (!sum || sum.param || sum.variants.some((v) => v.types.length)))
+        fail(ref, 'Query fields require Int, Bool, String or an enum without payloads', 'E3104')
+    }
+    const fallback = infer(recover, scope, 'render', screen.type)
+    if (fallback !== screen.type || recover.target !== 'variant' || recover.args.length)
+      fail(recover, 'Recover with a no-argument case of ' + screen.type, 'E3105')
+  }
   function checkComponent(c) {
     owner = c
     if (c.placement === 'server') {
@@ -1499,6 +1549,7 @@ function validate(ir, probeAt, verifyJS, editor) {
         source: d.k === 'let' && outer(t) === 'List' ? rowSource(d.value, scope) : undefined
       })
     }
+    if (c.destination) checkDestination(c, scope)
     for (const action of c.actions) {
       // Expanded model actions still have their original lexical scope.
       // Their parameters, let captures and replies may share a spelling
@@ -1700,6 +1751,9 @@ function validate(ir, probeAt, verifyJS, editor) {
     if (c.views) views(c.views, scope)
   }
   independent(ir.models, checkComponent)
+  for (const c of ir.components)
+    if (c.destination && c.name !== ir.entry)
+      fail(c.destination, 'Only the entry component may own navigation', 'E3101')
   independent(ir.components, checkComponent, true)
   for (const map of [types, fns, comps]) {
     const done = new Set(),
@@ -1726,7 +1780,9 @@ function validate(ir, probeAt, verifyJS, editor) {
     delete def.size
   }
   design.finish()
-  if (usesRecovery || ir.sources.some((s) => s.mutation && s.failureType)) ir.version = 16
+  if (ir.sources.some((s) => s.invalidationKeys) || ir.components.some((c) => c.destination))
+    ir.version = 17
+  else if (usesRecovery || ir.sources.some((s) => s.mutation && s.failureType)) ir.version = 16
   else if (ir.sources.some((s) => s.failureType)) ir.version = 15
   else if (usesParallel) ir.version = 14
   else if (usesLatest) ir.version = 13

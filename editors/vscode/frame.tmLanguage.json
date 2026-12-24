@@ -23,7 +23,7 @@
     },
     {
       "name": "storage.type.frame",
-      "match": "\\b(?:component|state|let|fn|view|action|edit|source|mutation|resource|record|enum|type|theme|style|slot|bind|test|expect|mount|press)\\b"
+      "match": "\\b(?:component|state|destination|recover|let|fn|view|action|edit|source|mutation|resource|record|enum|type|theme|style|slot|bind|test|expect|mount|press)\\b"
     },
     { "name": "constant.language.frame", "match": "\\b(?:true|false|none)\\b" },
     { "name": "constant.numeric.frame", "match": "\\b[0-9]+(?:\\.[0-9]+)?(?:ms|s|min|px)?\\b" },

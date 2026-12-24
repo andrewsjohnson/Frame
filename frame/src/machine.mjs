@@ -71,6 +71,8 @@ const lib = {
   },
   ...scalarBuiltins,
   reverse: (xs) => freeze([...xs].reverse()),
+  includes: (xs, value) => xs.some((x) => equal(x, value)),
+  take: (xs, limit) => freeze(xs.slice(0, Math.max(0, limit))),
   rotate: (xs) => (xs.length ? freeze([...xs.slice(1), xs[0]]) : xs),
   append: (xs, x) => listValue([...xs, x]),
   count: (xs) => xs.length,
@@ -410,7 +412,7 @@ export function isReusableView(node) {
 }
 
 export function mount(ir, options = {}) {
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(ir.version))
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].includes(ir.version))
     throw Error('Unsupported Frame IR version')
   let c = ir.components.find((x) => x.name === (options.name || ir.entry))
   if (!c) throw Error('No component with that name')
@@ -505,7 +507,7 @@ export function mount(ir, options = {}) {
     const prev = options.previous
     let v,
       used = false
-    if (options.hot) defaults[f.name] = run(f.value, values(props))
+    if (options.hot || c.destination) defaults[f.name] = run(f.value, values(props))
     const pristine = options.hot && prev?.defaults && equal(prev.state[f.name], prev.defaults[f.name])
     if (
       !pristine &&
@@ -520,7 +522,7 @@ export function mount(ir, options = {}) {
         /* shape changed */
       }
     }
-    if (!used) v = options.hot ? defaults[f.name] : run(f.value, values(props))
+    if (!used) v = options.hot || c.destination ? defaults[f.name] : run(f.value, values(props))
     state = setPath(state, [f.name], v)
   }
   const types = freeze(Object.fromEntries(fields.map((f) => [f.name, f.type])))
@@ -560,7 +562,7 @@ export function mount(ir, options = {}) {
     ? createMutationManager(options, {
         snapshot: () => snapshot,
         check: (t, v, prior) => normalize(ir, t, v, prior),
-        invalidate: (name) => manager.invalidate(name),
+        invalidate: (name, key) => manager.invalidate(name, key),
         publish(changes, next, event, install) {
           const stateAfter = Object.keys(changes).length ? freeze({ ...state, ...changes }) : state
           commit(
@@ -1276,6 +1278,21 @@ export function mount(ir, options = {}) {
   return {
     getSnapshot: () => snapshot,
     getConfirmedState: () => mutations?.confirmed(state) ?? state,
+    ...(c.destination && {
+      // Restore all routed fields in one checked transaction. Missing query
+      // fields use their initial values. Never hydrate private state from links.
+      restoreDestination(patch) {
+        let next = state
+        for (const ref of [c.destination.screen, ...c.destination.query]) {
+          const key = ref.path[0]
+          const value = Object.hasOwn(patch, key) ? normalize(ir, ref.type, patch[key]) : defaults[key]
+          if (!equal(state[key], value)) next = setPath(next, [key], value)
+        }
+        if (state !== next)
+          commit(next, status, props, { kind: 'navigation', name: 'Navigate', at: c.destination.at })
+      },
+      destinationDefaults: freeze(defaults)
+    }),
     prepareStyles,
     subscribe(fn) {
       listeners.add(fn)

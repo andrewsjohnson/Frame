@@ -1,5 +1,15 @@
 # Frame release record
 
+## Frame 1.4.0-preview.1 · December 23, 2026
+
+Three experiments share one compiler build. The default output is still React. Frame 1.3.0 remains the stable release.
+
+- [Typed destinations](navigation.md) let the browser restore a screen and selected fields from a URL fragment. The standalone Pokédex links to 1,025 entries. It exercises invalid links, filters, Back, Forward and scroll restoration. The web catalog also uses Image, includes and take.
+- [Frame Direct](direct.md) handles derived values, multi-field edits, conditional views and eligible fixed keyed checklists. It falls back for unsupported components. In a 1,000-row Chromium checklist, median warm edits took 30.47 microseconds for Direct, 49.22 for regular Frame and 639.84 for React.memo. Direct still lost to React.memo on first mount, hydration and compressed size. The benchmark excludes paint.
+- [Targeted invalidation](dependencies.md) refreshes reads identified by a successful action’s arguments alongside entire dependent collections. The Favorites example shows refresh counts and a rejected save.
+
+Before broadening these APIs, test shared history with hosted applications, close the startup gap in Direct and exercise refresh ordering against a real backend. Keep the outstanding device checks on the stable checklist.
+
 ## Frame 1.3.0 stable · December 23, 2026
 
 This release promotes the verified RC3 compiler and runtime unchanged. Use [the upgrade instructions](compatibility.md) to rebuild client, server and TypeScript outputs together. No Frame source migration is required.

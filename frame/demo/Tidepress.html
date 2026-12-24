@@ -1000,6 +1000,26 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     flights = new Map(),
     watchers = new Map()
   let serial = 0
+  // A speculative render can seed a resource without an entry or a listener.
+  // Remember recent selective invalidations until commit. Bound the journal
+  // so visiting new IDs cannot grow an unbounded per-key generation table.
+  const journal = []
+  let revision = 0
+  function changed(since, owner, args) {
+    if (since === revision) return false
+    if (revision - since > limit) return true
+    for (let i = since; i < revision; i++) {
+      const change = journal[i % limit]
+      if (change.owner === owner && change.matches(args)) return true
+    }
+    return false
+  }
+  function exact(args) {
+    const fields = Object.keys(args)
+    return (other) =>
+      Object.keys(other).length === fields.length &&
+      fields.every((name) => Object.hasOwn(other, name) && args[name] === other[name])
+  }
   // Rotate just the affected source/provider at invalidation. A resource
   // planned before a React commit can then detect that its cache hit or
   // server snapshot has expired without subscribing during render.
@@ -1022,22 +1042,27 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     readers.add(fn)
     return () => readers.delete(fn)
   }
-  function invalidate(source, provider, origin) {
+  function invalidate(source, provider, origin, args) {
     if (typeof source !== 'string' || !source) throw TypeError('Expected a source name')
     if (provider !== undefined && typeof provider !== 'function')
       throw TypeError('Expected a source provider')
     const providers = generations.get(source)
     if (provider && !providers?.has(provider)) return
-    // Match complete fields only, across all contracts and argument variants.
-    const fields = provider ? [source, providers.get(provider)] : [source]
+    // Invalidate every contract for the same provider. With a projection,
+    // keep other argument sets and their in-flight jobs on the same generation.
+    const owner = provider && providers.get(provider)
+    const fields = provider ? [source, owner] : [source]
     const prefix = JSON.stringify(fields).slice(0, -1) + ','
-    if (provider) providers.delete(provider)
+    const matches = args && exact(args)
+    const affected = (k) => k.startsWith(prefix) && (!matches || matches(JSON.parse(k)[3]))
+    if (matches) journal[revision++ % limit] = { owner, matches }
+    else if (provider) providers.delete(provider)
     else generations.delete(source)
     const observers = [...readers]
-    for (const k of entries.keys()) if (k.startsWith(prefix)) entries.delete(k)
+    for (const k of entries.keys()) if (affected(k)) entries.delete(k)
     const retired = []
     for (const [k, job] of flights) {
-      if (!k.startsWith(prefix)) continue
+      if (!affected(k)) continue
       flights.delete(k)
       retired.push(job)
     }
@@ -1045,7 +1070,7 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     // Shared subscribers may have separate clocks. Reuse the outcome even
     // if a fast provider finishes between two zero-delay callbacks.
     const wave = new Map()
-    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin)
+    for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin, matches)
   }
   function peek(k, policy) {
     const row = entries.get(k)
@@ -1137,6 +1162,10 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     key,
     generation,
     observe,
+    changed,
+    get revision() {
+      return revision
+    },
     invalidate,
     peek,
     prime,
@@ -1321,6 +1350,7 @@ function createResourceManager(options, equal, validate, publish, recover) {
       time,
       hit,
       generation: pool.generation?.(decl.value.name, provider(decl)),
+      revision: pool.revision,
       invalidation: updating && key ? change.invalidation : undefined,
       hydrated: !!seed,
       replay,
@@ -1448,10 +1478,10 @@ function createResourceManager(options, equal, validate, publish, recover) {
       options.onError?.(error)
     }
   }
-  function onInvalidate(source, read, wave, origin) {
+  function onInvalidate(source, read, wave, origin, matches) {
     for (const slot of [...slots.values()]) {
       if (slot.decl.value.name !== source || (read && read !== provider(slot.decl))) continue
-      invalidateSlot(slot, wave, origin)
+      if (!matches || matches(slot.data.args)) invalidateSlot(slot, wave, origin)
     }
   }
   function focus() {
@@ -1511,10 +1541,10 @@ function createResourceManager(options, equal, validate, publish, recover) {
   return {
     plan,
     focus,
-    invalidate(source) {
+    invalidate(source, args) {
       if (!active || closed) return
       const read = sourceFor(source)
-      if (typeof read === 'function') pool.invalidate?.(source, read, owner)
+      if (typeof read === 'function') pool.invalidate?.(source, read, owner, args)
     },
     install(next) {
       const previous = slots
@@ -1528,7 +1558,10 @@ function createResourceManager(options, equal, validate, publish, recover) {
       // Catch invalidation between planning and commit. Never prime the cache
       // from a superseded snapshot. No requests start before activation.
       for (const slot of [...slots.values()]) {
-        if (slot.generation !== pool.generation?.(slot.decl.value.name, provider(slot.decl)))
+        if (
+          slot.generation !== pool.generation?.(slot.decl.value.name, provider(slot.decl)) ||
+          pool.changed?.(slot.revision, slot.generation, slot.data.args)
+        )
           invalidateSlot(slot)
       }
       active = true
@@ -2125,7 +2158,15 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
         transition(job, 'failure', {}, 'Could not apply the result')
         return false
       }
-      for (const name of decl.invalidates ?? []) if (!closed) invalidate(name)
+      for (let i = 0; !closed && i < (decl.invalidates?.length ?? 0); i++) {
+        const keys = decl.invalidationKeys?.[i]
+        const select =
+          keys &&
+          Object.fromEntries(
+            keys.map(([label, path]) => [label, path.reduce((data, field) => data[field], args)])
+          )
+        invalidate(decl.invalidates[i], select ?? undefined)
+      }
       return true
     }
     transition(job, 'failure', {}, error)
@@ -2646,6 +2687,8 @@ const lib = {
   },
   ...scalarBuiltins,
   reverse: (xs) => freeze([...xs].reverse()),
+  includes: (xs, value) => xs.some((x) => equal(x, value)),
+  take: (xs, limit) => freeze(xs.slice(0, Math.max(0, limit))),
   rotate: (xs) => (xs.length ? freeze([...xs.slice(1), xs[0]]) : xs),
   append: (xs, x) => listValue([...xs, x]),
   count: (xs) => xs.length,
@@ -2985,7 +3028,7 @@ function isReusableView(node) {
 }
 
 function mount(ir, options = {}) {
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(ir.version))
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].includes(ir.version))
     throw Error('Unsupported Frame IR version')
   let c = ir.components.find((x) => x.name === (options.name || ir.entry))
   if (!c) throw Error('No component with that name')
@@ -3080,7 +3123,7 @@ function mount(ir, options = {}) {
     const prev = options.previous
     let v,
       used = false
-    if (options.hot) defaults[f.name] = run(f.value, values(props))
+    if (options.hot || c.destination) defaults[f.name] = run(f.value, values(props))
     const pristine = options.hot && prev?.defaults && equal(prev.state[f.name], prev.defaults[f.name])
     if (
       !pristine &&
@@ -3095,7 +3138,7 @@ function mount(ir, options = {}) {
         /* shape changed */
       }
     }
-    if (!used) v = options.hot ? defaults[f.name] : run(f.value, values(props))
+    if (!used) v = options.hot || c.destination ? defaults[f.name] : run(f.value, values(props))
     state = setPath(state, [f.name], v)
   }
   const types = freeze(Object.fromEntries(fields.map((f) => [f.name, f.type])))
@@ -3135,7 +3178,7 @@ function mount(ir, options = {}) {
     ? createMutationManager(options, {
         snapshot: () => snapshot,
         check: (t, v, prior) => normalize(ir, t, v, prior),
-        invalidate: (name) => manager.invalidate(name),
+        invalidate: (name, key) => manager.invalidate(name, key),
         publish(changes, next, event, install) {
           const stateAfter = Object.keys(changes).length ? freeze({ ...state, ...changes }) : state
           commit(
@@ -3851,6 +3894,21 @@ function mount(ir, options = {}) {
   return {
     getSnapshot: () => snapshot,
     getConfirmedState: () => mutations?.confirmed(state) ?? state,
+    ...(c.destination && {
+      // Restore all routed fields in one checked transaction. Missing query
+      // fields use their initial values. Never hydrate private state from links.
+      restoreDestination(patch) {
+        let next = state
+        for (const ref of [c.destination.screen, ...c.destination.query]) {
+          const key = ref.path[0]
+          const value = Object.hasOwn(patch, key) ? normalize(ir, ref.type, patch[key]) : defaults[key]
+          if (!equal(state[key], value)) next = setPath(next, [key], value)
+        }
+        if (state !== next)
+          commit(next, status, props, { kind: 'navigation', name: 'Navigate', at: c.destination.at })
+      },
+      destinationDefaults: freeze(defaults)
+    }),
     prepareStyles,
     subscribe(fn) {
       listeners.add(fn)
@@ -4013,6 +4071,7 @@ function createTextInput(React) {
 
 
 
+
 // React and storage are provided by the application. No global DOM or disk access on import.
 function createReactHost(React, ir, defaults = {}) {
   const { createElement: h, useState, useEffect, useLayoutEffect, useSyncExternalStore, useRef } = React
@@ -4077,6 +4136,13 @@ function createReactHost(React, ir, defaults = {}) {
       }
     }, [instance])
     return h(Render, { instance, config, path, host })
+  }
+  function DestinationRoot({ instance, program, children, ...attrs }) {
+    const container = useRef(null)
+    layout(() => {
+      if (container.current) return connectDestination(program, instance, container.current)
+    }, [instance, program])
+    return h('div', { ...attrs, ref: container }, children)
   }
   function Render({ instance, config = defaults, path = ir.entry, host = {} }) {
     const gesture = useRef()
@@ -4213,6 +4279,8 @@ function createReactHost(React, ir, defaults = {}) {
             h('i', { 'aria-hidden': true }),
             p.label || 'Loading…'
           )
+        case 'Image':
+          return h('img', { key, ...attrs, src: p.src, alt: p.alt, decoding: 'async' })
         case 'Title':
           return h('h2', { key, ...attrs }, p.text)
         case 'Text':
@@ -4325,10 +4393,12 @@ function createReactHost(React, ir, defaults = {}) {
       root && theme && design.scope + '-t-' + theme,
       host.className
     ].filter(Boolean)
+    const navigating = root && instance.restoreDestination
     return h(
-      'div',
+      navigating ? DestinationRoot : 'div',
       {
         className: classes.join(' '),
+        ...(navigating && { instance, program: config.program?.current ?? ir }),
         'data-frame': s.name,
         'data-frame-mode': mode,
         'data-frame-theme': root ? theme : undefined,

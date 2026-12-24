@@ -76,14 +76,14 @@ The CLI also supports [typed JavaScript imports](imports.md) from local .mjs and
 - Imports of a variant type bring its cases into scope. A host passes a value such as `{ tag: "Some", values: [42] }` using the declared case spelling. Matching checks the cases of the specific type.
 - `record`, `type`, `fn`, `source`, `server action`, `component`, `react component`, `model`, `style` and `theme` can be exported. Imports do not automatically re-export names. There are no package downloads, wildcard imports, default exports or module initialization effects.
 - Relative paths start with `./` or `../`. Each path segment uses letters, digits, underscores or hyphens, with internal dots allowed. The `.frame` extension is optional. Paths are normalized within one project root. The CLI takes the entry directory as that root. The in-memory compiler uses the root of the supplied file map. Cycles are diagnosed on the edge that closes the loop.
-- Only reachable files are read. A project may contain up to 256 reachable files, 100,000 UTF-16 code units per file and 1,000,000 total.
+- Only reachable files are read. A project may contain up to 256 reachable files, 2,000,000 UTF-16 code units in a linked module and 2,000,000 across the project. The standalone parser and formatter retain the 100,000-unit limit. Keep generated catalogs in a separate module.
 
 Two standard modules expose existing built-ins. Existing code can keep using their unqualified names. Explicit imports allow aliases.
 
 | Module            | Names                                                                                 |
 | ----------------- | ------------------------------------------------------------------------------------- |
 | `std/text`        | `contains`, `lower`, `trim`                                                           |
-| `std/collections` | `append`, `count`, `filter`, `map`, `reduce`, `remove`, `reverse`, `rotate`, `sortBy` |
+| `std/collections` | `append`, `count`, `filter`, `includes`, `map`, `reduce`, `remove`, `reverse`, `rotate`, `sortBy`, `take` |
 
 ```frame
 import { lower as fold } from "std/text"

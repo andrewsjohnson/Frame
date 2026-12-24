@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Frame • The checklist study</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f6f3eb;
+        color: #212423;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        --ink: #212423;
+        --accent: #a23419;
+        --rule: #c6c5bb;
+      }
+      header,
+      main {
+        max-width: 1160px;
+        margin: auto;
+        padding: 0 5%;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 25px;
+      }
+      header strong {
+        font: 700 25px/1 system-ui;
+        letter-spacing: -1.6px;
+      }
+      header strong:before {
+        content: '';
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        border: 4px solid var(--accent);
+        margin-right: 7px;
+        vertical-align: -2px;
+        transform: rotate(-8deg);
+      }
+      small,
+      .tag,
+      label.pick,
+      summary {
+        font:
+          600 12px/1.55 ui-monospace,
+          monospace;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      h1 {
+        font:
+          normal clamp(42px, 7vw, 79px)/1 Georgia,
+          serif;
+        letter-spacing: -0.049em;
+        margin: 50px 0 16px;
+      }
+      p {
+        margin: 10px 0;
+        max-width: 66ch;
+      }
+      .lead {
+        font-size: 18px;
+        max-width: 60ch;
+        color: #4b514f;
+      }
+      nav {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin: 30px 0 26px;
+        padding: 15px 0;
+        border-block: 1px solid var(--ink);
+      }
+      label.pick {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      select,
+      button {
+        font: 500 15px system-ui;
+        color: inherit;
+        background: transparent;
+        border: 1px solid #858880;
+        border-radius: 3px;
+        padding: 8px;
+        min-height: 42px;
+        cursor: pointer;
+      }
+      button {
+        padding: 9px 15px;
+      }
+      button:first-child {
+        background: var(--ink);
+        color: white;
+        border-color: var(--ink);
+      }
+      button:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      button:first-child:hover {
+        background: var(--accent);
+        color: white;
+      }
+      :focus-visible {
+        outline: 3px solid #006585;
+        outline-offset: 3px;
+      }
+      article {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6%;
+      }
+      section {
+        min-width: 0;
+      }
+      .tag {
+        color: var(--accent);
+      }
+      h2 {
+        font:
+          normal 28px/1.15 Georgia,
+          serif;
+        letter-spacing: -0.03em;
+        margin: 7px 0 16px;
+      }
+      #board {
+        background: #fffdf8;
+        border: 1px solid var(--rule);
+        height: 283px;
+        overflow: auto;
+        overscroll-behavior: contain;
+      }
+      #board > div {
+        display: block !important;
+        padding: 0 !important;
+        background: transparent !important;
+        color: inherit !important;
+        font: 14px system-ui !important;
+      }
+      #board h2 {
+        position: sticky;
+        top: 0;
+        background: #e0e7dc;
+        z-index: 1;
+        color: var(--ink);
+        padding: 12px 14px;
+        font: 600 16px system-ui;
+        margin: 0;
+      }
+      #board > div > div {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 46px;
+        padding: 8px 14px;
+        border-bottom: 1px solid #deded5;
+      }
+      #board span,
+      #board label {
+        font: 14px/1.35 system-ui;
+        color: var(--ink);
+      }
+      #board label {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+      }
+      #board input {
+        width: 17px;
+        height: 17px;
+        margin: 0;
+        accent-color: var(--accent);
+      }
+      #board > div > div:has(:checked) > span {
+        color: #646761;
+        text-decoration: line-through;
+      }
+      .controls {
+        display: flex;
+        gap: 10px;
+        margin: 14px 0;
+      }
+      #result,
+      #caption,
+      details p,
+      footer {
+        font-size: 14px;
+        color: #515650;
+      }
+      #chart {
+        margin: 17px 0;
+      }
+      .bar {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 5px 10px;
+        margin: 16px 0;
+        font-size: 15px;
+      }
+      .bar strong {
+        font:
+          600 14px/1.6 ui-monospace,
+          monospace;
+      }
+      .bar b {
+        grid-column: 1/-1;
+        grid-row: 2;
+        background: #e5e3da;
+        height: 9px;
+      }
+      .bar i {
+        display: block;
+        background: #606962;
+        height: 100%;
+      }
+      .active i {
+        background: var(--accent);
+      }
+      .active {
+        color: var(--accent);
+        font-weight: 650;
+      }
+      details {
+        border-top: 1px solid var(--rule);
+        margin: 24px 0 0;
+        padding: 16px 0;
+      }
+      summary {
+        cursor: pointer;
+      }
+      pre {
+        font: 14px/1.55 monospace;
+        overflow: auto;
+        padding: 20px;
+        color: #f9f7f2;
+        background: #212423;
+      }
+      footer {
+        border-top: 1px solid var(--ink);
+        padding: 18px 0 34px;
+      }
+      @media (max-width: 780px) {
+        article {
+          display: block;
+        }
+        section + section {
+          margin-top: 32px;
+        }
+        h1 {
+          margin-top: 34px;
+        }
+        nav {
+          gap: 8px;
+        }
+        label.pick {
+          justify-content: space-between;
+          width: 100%;
+        }
+        select {
+          width: 67%;
+        }
+        #board > div > div {
+          padding: 9px;
+        }
+        header small {
+          font-size: 10px;
+        }
+        #board span,
+        #board label {
+          font-size: 13px;
+        }
+        .lead {
+          font-size: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header><strong>Frame</strong><small>1.4 preview · Study 01</small></header>
+    <main>
+      <h1>The checklist study</h1>
+      <p class="lead">
+        What changes when you tick one box in a thousand? Try four implementations of the same board,
+        then compare the cost of editing with the cost of starting up.
+      </p>
+      <nav aria-label="Board settings">
+        <label class="pick"
+          >Rows<select id="size">
+            <option value="100">100</option>
+            <option value="500">500</option>
+            <option value="1000" selected>1,000</option>
+          </select></label
+        >
+        <label class="pick"
+          >Build<select id="kind">
+            <option value="Direct">Frame Direct</option>
+            <option value="Frame">Frame default</option>
+            <option value="Memo">React.memo</option>
+            <option value="Subscribed">Subscribed React</option>
+          </select></label
+        >
+      </nav>
+      <article>
+        <section>
+          <div class="tag">01 / Live board</div>
+          <h2>Try an edit</h2>
+          <div id="board" aria-label="Interactive issue list" role="region" tabindex="0"></div>
+          <div class="controls">
+            <button id="run">Run 64 edits</button><button id="reset">Reset</button>
+          </div>
+          <p id="result" role="status"></p>
+        </section>
+        <section>
+          <div class="tag">02 / Recorded results</div>
+          <h2>Compare the builds</h2>
+          <label class="pick"
+            >Measure<select id="stat">
+              <option value="0">Warm edit</option>
+              <option value="1">First mount</option>
+              <option value="2">Hydration</option>
+              <option value="3">Bundle size</option>
+            </select></label
+          >
+          <div id="chart"></div>
+          <p id="caption"></p>
+          <p>
+            Lower is better. The bars show archived measurements from Chromium 143 on Linux. Live edits
+            only verify behavior.
+          </p>
+        </section>
+      </article>
+      <details>
+        <summary>Read the Frame source and method</summary>
+        <pre><code><!--SOURCE--></code></pre>
+        <p>
+          The default and Direct builds use this exact component. Direct updates one checkbox and adjusts
+          the count. React.memo reuses unchanged rows while the parent maps and recounts the list.
+          Subscribed React maintains an incremental count.
+        </p>
+        <p>
+          Five trials per size with production React 19.3.1. Each warm trial used three warmup batches
+          and eight measured batches of 64 clicks. Bars show the median of the trial medians. This fixed
+          list does not test insertion, sorting, network work or a general app. Changing build or row
+          count resets the board.
+        </p>
+      </details>
+      <footer>Frame 1.4.0-preview.1 · December 23, 2026 · Works offline</footer>
+    </main>
+    <!--NOTICE--><!--SCRIPT-->
+  </body>
+</html>

@@ -22,10 +22,11 @@ test('Direct uses slot names and preserves client exports', () => {
   assert.ok(emitReactClient(ir, { direct: true }).startsWith("'use client'"))
   assert.ok(emitReact(ir).includes('const program'))
 })
-test('Unsupported expressions and dynamic button state use original output', () => {
+test('potentially failing arithmetic and unsupported calls preserve original output', () => {
   for (const input of [
-    src.replace('score -= 2', 'score = score / 2'),
-    src.replace('onPress:minus', 'onPress:minus, enabled:score > 0')
+    src.replace('score -= 2', 'score = score / score'),
+    src.replace('score -= 2', 'score = score % 0'),
+    src.replace('onPress:minus', 'onPress:minus, quiet:true')
   ]) {
     const ir = compile(input)
     assert.equal(emitReact(ir, { direct: true }), emitReact(ir))
@@ -50,11 +51,71 @@ test('nested layouts, boolean bindings and transitive lets specialize together',
 test('direct refuses live prop dependencies, unsafe arithmetic, unsupported trees and partial edits', () => {
   for (const text of [
     src.replace('Points {score}', 'Points {start}'),
-    src.replace('score -= 2', 'score = score % 2'),
-    src.replace('Title("Points {score}")', 'if score > 0 { Text("OK") }'),
+    src.replace('score -= 2', 'score = score % (score - 1)'),
+    src.replace('Title("Points {score}")', 'if score > 0 { Text("OK", part:label) }'),
     src
       .replace('state score = start', 'state score = start state other = 0')
-      .replace('score -= 2', 'score -= 2 other += 1')
+      .replace('score -= 2', 'score -= 2 other = 1 / score')
+  ]) {
+    const ir = compile(text)
+    assert.equal(emitReact(ir, { direct: true }), emitReact(ir))
+  }
+})
+
+test('Direct emits guarded arithmetic, multi-field edits and dynamic button state', () => {
+  const ir = compile(`component Pricing() {
+    state seats = 1
+    state rate = 25
+    let subtotal = seats * rate
+    let tax = subtotal * 8 / 100
+    let total = min(subtotal + tax, 9999)
+    action increase() { edit { seats += 1 rate = clamp(rate + seats,1,100) } }
+    view {
+      Title("{total}")
+      if seats % 2 == 0 { Text("Even") } else { ErrorText("Odd") }
+      Button("Add",onPress:increase,enabled:total < 9999)
+    }
+  }`)
+  const js = emitReact(ir, { direct: true })
+  assert.match(js, /function DirectFrame/)
+  assert.match(js, /useSyncExternalStore/)
+  assert.match(js, /Math.min\(100,Math.max\(1,/)
+  // Initialization and one update. The second assignment must not cause
+  // another evaluation of the shared dependency chain.
+  assert.equal(js.match(/s2=Math.imul\(s0,s1\)/g).length, 2)
+  assert.doesNotMatch(js, /localEngine|createLocalComponent/)
+})
+
+test('Direct requires immutable keys, static row labels and a local boolean predicate', () => {
+  const board = `record Item { code: String, on: Bool }
+component Items(initial: List<Item>) {
+  state items = initial
+  let live = count(filter(items, x => x.on))
+  view {
+    Title("{live} enabled")
+    for item in items key item.code {
+      Row { Text("{item.code}") Toggle("On",bind item.on) }
+    }
+  }
+}`
+  for (const text of [
+    board,
+    board.replace('x.on', '!x.on'),
+    board.replace('filter(items, x => x.on)', 'items')
+  ]) {
+    const js = emitReact(compile(text), { direct: true })
+    assert.match(js, /function DirectFrame/)
+    assert.match(js, /R0602/)
+    assert.doesNotMatch(js, /localRows|createLocalComponent|const program/)
+  }
+  for (const text of [
+    board.replace('x.on', 'x.on && x.code != ""'),
+    board.replace('Text("{item.code}")', 'Text("{item.on}")'),
+    board.replace('Text("{item.code}")', 'Text("{live}")'),
+    board.replace('Text("{item.code}")', 'Toggle("Also on",bind item.on)'),
+    board
+      .replace('key item.code', 'key lower(item.code)')
+      .replace('Toggle("On",bind item.on)', 'Text("OK")')
   ]) {
     const ir = compile(text)
     assert.equal(emitReact(ir, { direct: true }), emitReact(ir))

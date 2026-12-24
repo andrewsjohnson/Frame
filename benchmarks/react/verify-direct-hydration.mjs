@@ -8,6 +8,7 @@ import { compile } from '../../frame/src/check.mjs'
 import { emitReact } from '../../frame/src/web.mjs'
 import { engine, launch } from './browser.mjs'
 import { bundle } from './harness.mjs'
+import { verifyUpdates } from './verify-direct-updates.mjs'
 
 const ir = compile(readFileSync('Score.frame', 'utf8'))
 const builds = { Regular: emitReact(ir), Direct: emitReact(ir, { direct: true }) }
@@ -87,6 +88,7 @@ try {
   assert.equal(await page.locator('input').count(), 0)
   assert.deepEqual(await page.evaluate(() => window.mismatches), [])
   assert.deepEqual(errors, [])
+  await verifyUpdates(browser)
   console.log(
     engine,
     'Direct and regular hydration, overflow, mirrors, keyboard, parent render and cleanup passed'

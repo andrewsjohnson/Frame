@@ -641,7 +641,8 @@ export class Parser {
       fields = [],
       actions = [],
       owns = []
-    let views = null
+    let views = null,
+      destination
     this.need('{')
     while (!this.eat('}')) {
       const t = this.t
@@ -650,6 +651,14 @@ export class Parser {
         const annotation = this.eat(':') ? this.typeName() : null
         this.need('=')
         fields.push({ at: t.at, name, annotation, k: t.v, value: this.expr() })
+      } else if (this.eat('destination')) {
+        if (model || destination) fail(t, 'Only one destination per entry component', 'E3101')
+        const field = () => ({ k: 'ref', at: this.t.at, path: [this.name()] })
+        const screen = field()
+        this.need('(')
+        const query = this.many(')', field, true)
+        this.need('recover')
+        destination = { at: t.at, screen, query, recover: field() }
       } else if (this.eat('resource')) {
         if (model) fail(t, 'Declare resources on the component that owns their lifetime', 'E0702')
         fields.push(this.resource(t.at))
@@ -668,7 +677,7 @@ export class Parser {
       else fail(t, 'Expected state, let, resource, action, view or a closing brace')
     }
     if (!model && !views) fail({ at }, 'Missing view in ' + name)
-    return { at, name, params, fields, actions, views, owns }
+    return { at, name, params, fields, actions, views, owns, ...(destination && { destination }) }
   }
   end() {
     const t = this.ts[this.i - 1]
@@ -819,7 +828,7 @@ export class Parser {
             do {
               const target = this.path()
               invalidates.push(target.path.join('.'))
-              invalidationSites.push({ at: target.at })
+              invalidationSites.push({ at: target.at, ...(this.t.v === '(' && { args: this.args() }) })
             } while (this.eat(','))
           }
           sources.push({
@@ -935,7 +944,12 @@ export class Parser {
   }
 }
 export function parse(source, { module = false } = {}) {
-  if (source.length > 100000) throw new FrameError('E0102', 'Source exceeds 100,000 characters')
+  const limit = module ? 2000000 : 100000
+  if (source.length > limit)
+    throw new FrameError(
+      'E0102',
+      'Source exceeds ' + (limit === 100000 ? '100,000' : '2,000,000') + ' characters'
+    )
   return new Parser(source).program(module)
 }
 

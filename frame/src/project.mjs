@@ -6,11 +6,27 @@ import { styleProperties } from './style-check.mjs'
 
 const groups = ['themes', 'sources', 'records', 'functions', 'components', 'unions', 'models']
 const positions = new Set(['at', 'valueAt', 'methodAt', 'end', 'insert'])
+// Selector paths are part of the action contract. Source offsets are not.
+function dependencySignature(d) {
+  return d.invalidationSites?.map((site) => site.args?.map((a) => [a.name, a.value.path]))
+}
 const std = new Map([
   ['std/text', ['contains', 'lower', 'trim']],
   [
     'std/collections',
-    ['append', 'count', 'filter', 'map', 'reduce', 'remove', 'reverse', 'rotate', 'sortBy']
+    [
+      'append',
+      'count',
+      'filter',
+      'map',
+      'reduce',
+      'remove',
+      'reverse',
+      'rotate',
+      'sortBy',
+      'take',
+      'includes'
+    ]
   ]
 ])
 const reserved = new Set([
@@ -103,7 +119,14 @@ export function isJSModule(raw) {
 // Only top-level import clauses and export markers need new grammar.
 // Mask those ranges so the parser retains original UTF-16 offsets.
 function header(source, file, { syntaxOnly = false } = {}) {
-  if (source.length > 100000) problem(file, 0, 'Source exceeds 100,000 characters', 'E0102')
+  const limit = syntaxOnly ? 100000 : 2000000
+  if (source.length > limit)
+    problem(
+      file,
+      0,
+      'Source exceeds ' + (limit === 100000 ? '100,000' : '2,000,000') + ' characters',
+      'E0102'
+    )
   const tokens = scan(source, 0)
   const exports = new Set(),
     imports = [],
@@ -501,6 +524,7 @@ function link(unit, globalNames) {
             if (step.k === 'let' || (step.k === 'await' && step.name)) locals.add(step.name)
           }
         }
+        if (d.destination) walk(d.destination.recover, bound)
         walk(d.views, bound)
       }
       if (decl.pub)
@@ -515,6 +539,7 @@ function link(unit, globalNames) {
           d.failureType,
           d.hostEffects,
           d.invalidates,
+          dependencySignature(d),
           d.variants?.map((v) => [v.name, v.types])
         ])
     }
@@ -593,8 +618,8 @@ function build(files, entry, options, cache, stats) {
     const source = read(file)
     if (typeof source !== 'string') problem(parent, at, 'Module not found: ' + file, 'E0902')
     size += source.length
-    if (graph.size >= 256 || size > 1000000)
-      problem(parent, at, 'Project exceeds 256 files or 1,000,000 characters', 'E0102')
+    if (graph.size >= 256 || size > 2000000)
+      problem(parent, at, 'Project exceeds 256 files or 2,000,000 characters', 'E0102')
     let part = cache?.get(file)?.part
     if (part && part.source === source) stats.reused.push(file)
     else {
@@ -686,7 +711,8 @@ function build(files, entry, options, cache, stats) {
         d.params.map((p) => [p.name, p.type]),
         d.result,
         d.failureType,
-        d.invalidates
+        d.invalidates,
+        dependencySignature(d)
       ])
       if (first && first.contract !== contract)
         problem(
