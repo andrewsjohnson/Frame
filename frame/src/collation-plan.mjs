@@ -15,8 +15,8 @@ export function collationTable(locale) {
   for (const part of own.order)
     if (Array.isArray(part)) data.root.rows.slice(...part).forEach(add)
     else add(part)
-  const { same, expand, doubled, long } = { ...data.root, ...own }
-  return { order, same, expand, doubled, long }
+  const { same, expand, doubled, long, marks, compose } = { ...data.root, ...own }
+  return { order, same, expand, doubled, long, marks, compose }
 }
 
 // Embed the rules that a program names. Server and client programs differ, so

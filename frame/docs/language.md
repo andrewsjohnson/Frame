@@ -238,10 +238,11 @@ component Directory(people: List<Person>) {
 
 Letters decide first, then accents, then case. Items that are still equal keep their current order. Swedish puts Å, Ä and Ö after Z, Spanish puts Ñ after N, and Czech treats CH as one letter.
 
-The compiler includes the rules in your program, so the server and every browser give the same order. It never uses the browser's own sorting, which can change between versions. The first language adds about 5 KB to a compressed build. Chinese and Japanese add about 50 KB each, because they order thousands of characters. An app that never names a language pays almost nothing. A language used only in server code adds nothing to the browser's download.
+The compiler includes the rules in your program, so the server and every browser give the same order. It never uses the browser's own sorting or its Unicode data, which change between versions. The first language adds about 11 KB to a compressed build, and each further one about 0.3 KB. Chinese and Japanese add about 58 KB each, because they order thousands of characters. An app that never names a language pays nothing.
 
 - Write the language as quoted text. To let a person choose, use a branch for each language you support.
 - Use a language code without a region, such as `"en"`. Traditional Chinese is `"zh-Hant"`. The compiler lists the 54 supported languages if it does not know the one you wrote.
+- Text typed with separate accents sorts like the same text typed whole. Hebrew points and Arabic vowel signs count as accents. Full-width letters and half-width kana sort with their usual forms. Invisible characters, such as a soft hyphen, are ignored.
 - Digits compare one at a time, so `item 10` comes before `item 2`.
 - The rules come from Unicode 17 and change only when you upgrade Frame. An upgrade that changes them will say so in its notes.
 

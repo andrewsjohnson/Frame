@@ -162,7 +162,8 @@ function readsName(e, name) {
   if (!e || typeof e !== 'object') return null
   if (e.k === 'ref' && e.path[0] === name) return e
   if (e.k === 'lambda' && e.params.some((p) => p.name === name)) return null
-  if (e.k === 'choose' && e.capture === name) return readsName(e.test, name) ?? readsName(e.no, name)
+  if (e.k === 'choose' && e.capture === name)
+    return readsName(e.test, name) ?? readsName(e.no, name)
   if (e.k === 'match') {
     const subject = readsName(e.value, name)
     if (subject) return subject

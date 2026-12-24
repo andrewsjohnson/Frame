@@ -5,7 +5,10 @@ import { emitDevHTML, emitReact, emitRSC } from '../src/web.mjs'
 import { complete } from '../src/editor.mjs'
 import { formatFrame } from '../src/format.mjs'
 import { localPlan } from '../src/local-plan.mjs'
-import { sortLanguages } from '../src/collation-plan.mjs'
+import { collationTable, sortLanguages } from '../src/collation-plan.mjs'
+import { collationKey } from '../src/collation.mjs'
+import * as tables from '../src/collation-data.mjs'
+import { verify } from '../tools/build-collation.mjs'
 
 // Recorded from Unicode 17 and CLDR 48. Never compare with the Intl of the
 // Node running the tests. Its rules can differ, which is why Frame has its own.
@@ -231,4 +234,94 @@ test('emitted server pages and client modules run the same order', async () => {
     client.frameMount(client.program, { props: { xs: mixed } }).getSnapshot().view[0].args.text,
     words.join(' ')
   )
+})
+
+// Recorded from Unicode 17 and CLDR 48. < orders two texts and = ties them.
+const relations = {
+  he: 'א < אָ < אב < אַב < אבא < ב < בַּ < בָּ < בּ',
+  ja: 'カ = ｶ = か < ガ = が < ｶﾞ < ｶｰ < カー < かあ < キ = ｷ < ク = ｸ < は < パ = ぱ < ﾊﾟ',
+  hu: 'ccS < cCs < cscs < ccs < Cscs < CsCs < Ccs < CSCS < CCS < dzsdzs < ddzs < Ddzs',
+  ar: 'أ < آ < إئ < اا < آدم < أحمد < احمد < محمد < مَحمد < مُحَمَّد',
+  en: 'a < ａ < A < Ａ < ae < AE < æ < Æ < b < e < é < ễ < ệ < ha < hä < ḥa < hb < ss < ß < ẞ',
+  fa: 'کتاب < كتاب < میز',
+  sv: 'o < z < å < Ǻ < ä < ö < ö\u0301'
+}
+
+test('marks, widths and doubled letters keep their place in each script', () => {
+  for (const [locale, text] of Object.entries(relations)) {
+    const table = collationTable(locale)
+    const parts = text.split(' ')
+    for (let i = 2; i < parts.length; i += 2) {
+      const [x, y] = [collationKey(table, parts[i - 2]), collationKey(table, parts[i])]
+      const found = x < y ? '<' : x > y ? '>' : '='
+      assert.equal(found, parts[i - 1], locale + ': ' + parts[i - 2] + ' and ' + parts[i])
+    }
+  }
+})
+
+test('text typed in parts gets the key of the same text typed whole', () => {
+  const same = (locale, x, y) =>
+    assert.equal(collationKey(collationTable(locale), x), collationKey(collationTable(locale), y), x)
+  same('fr', 'e\u0301', 'é')
+  same('vi', 'e\u0323\u0302', 'ệ')
+  same('vi', 'e\u0302\u0323', 'ệ')
+  same('sv', 'A\u030a\u0301', 'Ǻ')
+  same('el', 'α\u0301', 'ά')
+  same('ja', 'か\u3099', 'が')
+  same('ko', '\u1112\u1161\u11ab', '한')
+  same('ar', 'ا\u0653', 'آ')
+  same('hr', 'dz\u030c', 'dž')
+  // Invisible characters do not count, but they keep two letters apart.
+  same('fa', 'می\u200cخواهم', 'میخواهم')
+  same('en', 'co\u00adop', 'coop')
+  const czech = collationTable('cs')
+  assert.notEqual(collationKey(czech, 'c\u200ch'), collationKey(czech, 'ch'))
+})
+
+test('no part of the order comes from the Unicode data of the host', () => {
+  // Take the tables from compiled programs, as a server and a browser would.
+  const programs = ['sv', 'ja', 'he', 'ar', 'hu', 'vi', 'tr', 'zh'].map(
+    (locale) => compile(program(locale)).collations[locale]
+  )
+  const words = [...Object.values(ordered), ...Object.values(relations)].join(' ').split(/[ <=]+/)
+  // Unicode 16 made U+105C9 the composed form of U+105D2 and U+0307. Older
+  // hosts leave them apart, so a key must not depend on either answer.
+  words.push(String.fromCodePoint(0x105d2, 0x307), String.fromCodePoint(0x105c9), 'İ', 'ǅ', 'ß')
+  const keys = () => programs.map((table) => words.map((word) => collationKey(table, word)))
+  const expected = keys()
+  const host = [
+    [String.prototype, 'normalize'],
+    [String.prototype, 'toLowerCase'],
+    [String.prototype, 'toUpperCase'],
+    [String.prototype, 'toLocaleLowerCase'],
+    [String.prototype, 'toLocaleUpperCase'],
+    [String.prototype, 'localeCompare'],
+    [globalThis, 'Intl']
+  ].map(([owner, name]) => [owner, name, Object.getOwnPropertyDescriptor(owner, name)])
+  let found
+  try {
+    // A host with other Unicode data would answer differently. Give answers
+    // that are plainly wrong, so that any use of them changes a key.
+    for (const [owner, name] of host)
+      Object.defineProperty(owner, name, { configurable: true, value: () => 'x' })
+    found = keys()
+  } finally {
+    for (const [owner, name, original] of host) Object.defineProperty(owner, name, original)
+  }
+  assert.deepEqual(found, expected)
+  const [apart, whole] = [words.at(-5), words.at(-4)].map((word) => collationKey(programs[0], word))
+  assert.notEqual(apart, whole)
+})
+
+test('the tables agree with the Unicode release they were made from', async (t) => {
+  if (tables.unicode !== process.versions.unicode || tables.cldr !== process.versions.cldr)
+    return t.skip(
+      'This Node has other Unicode data. Run tools/build-collation.mjs --verify on ' + tables.unicode
+    )
+  const report = await verify(11, 2500)
+  assert.deepEqual(
+    Object.entries(report).filter(([, result]) => result.wrong),
+    []
+  )
+  assert.equal(Object.keys(report).length, sortLanguages.length)
 })
