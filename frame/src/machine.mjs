@@ -356,7 +356,10 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
               pass = current
             }
           }
-          if (e.name === 'lookup' && pure.lookup === lib.lookup) return indexed(e, ...args)
+          // An inline key reads only its item, so it is the same at every call.
+          // A key passed in as a parameter can differ, so compare each item.
+          if (e.name === 'lookup' && e.args[1].value.k === 'lambda' && pure.lookup === lib.lookup)
+            return indexed(e, ...args)
           return pure[e.name](...args)
         }
         if (e.target === 'fn') return apply(fns.get(e.name), args)

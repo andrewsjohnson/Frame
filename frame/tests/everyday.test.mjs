@@ -91,6 +91,22 @@ test('lookup joins lists that would exhaust a nested filter', () => {
   )
 })
 
+test('a key function passed as a parameter is never confused with another', () => {
+  const show = (fn, view) => text(view, 'state xs = [1, 2, 3]', fn)
+  const pick = 'fn pick(xs: List<Int>, key: (Int) -> Int, id: Int) -> Int? = xs.lookup(key, id)'
+  assert.equal(show(pick, 'pick(xs, x => x, 2) ?? 0} {pick(xs, x => x + 1, 2) ?? 0'), '2 1')
+  assert.equal(show(pick, 'pick(xs, x => x + 1, 2) ?? 0} {pick(xs, x => x, 2) ?? 0'), '1 2')
+  // One inline key at a shared call site, with different lists and values.
+  const inline = 'fn pick(xs: List<Int>, id: Int) -> Int? = xs.lookup(x => x % 10, id)'
+  assert.equal(show(inline, 'pick(xs, 2) ?? 0} {pick([12, 13], 2) ?? 0} {pick(xs, 3) ?? 0'), '2 12 3')
+  // Through a second function, where the key is a parameter twice over.
+  const twice = pick + '\nfn relay(xs: List<Int>, key: (Int) -> Int) -> Int? = pick(xs, key, 2)'
+  assert.equal(
+    show(twice, 'relay(xs, x => x) ?? 0} {relay(xs, x => 4 - x) ?? 0} {relay(xs, x => x - 1) ?? 0'),
+    '2 2 3'
+  )
+})
+
 test('a lookup key reads only its item', () => {
   const source = (key) =>
     `component A(n: Int = 1) { state xs = [1, 2] view { Text("{xs.lookup(${key}, 2) ?? 0}") } }`

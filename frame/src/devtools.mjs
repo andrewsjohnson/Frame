@@ -99,8 +99,7 @@ function createFramePanel() {
     info.textContent =
       index + 1 + ' / ' + steps.length + '  ·  ' + steps[index].name + (busy ? '  ·  pending' : '')
     const snapshots = []
-    for (const instance of current.debug.session.active.values()) {
-      const { name, state, derived } = instance.getSnapshot()
+    for (const { name, state, derived } of current.debug.inspect()) {
       snapshots.push(name + '\n' + JSON.stringify({ state, derived }, null, 2))
     }
     data.textContent = snapshots.join('\n\n')

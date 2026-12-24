@@ -76,7 +76,7 @@ Call these as functions or in a chain, as in `name.trim().length()`.
 | `take(count)`, `drop(count)` | The start of the list, or the rest. |
 | `lookup(item => item.id, id)` | The first item with this key, or `none`. |
 
-Use `lookup` to join two lists. Frame indexes the list once, so it stays fast where a `filter` or `find` inside another list function would compare every pair. The key must be an Int or String and can read only its item.
+Use `lookup` to join two lists. Frame indexes the list once, so it stays fast where a `filter` or `find` inside another list function would compare every pair. The key must be an Int or String and can read only its item. Write the key function at the call, as here. A key function passed in as a parameter also works, but compares each item in turn.
 
 ```frame
 record Order {
@@ -313,7 +313,7 @@ Only non-key fields can be edited through a row. Binding a whole row, a computed
 | `submitEnabled: Bool` | Gates the submit action. Defaults to true. |
 | `commitOnBlur: Bool` | Defaults to false for immediate updates. When true, keep a local draft, commit on Enter or focus loss, and cancel with Escape. |
 | `required: Bool` | A blank or whitespace-only value cannot submit. In deferred mode it also cancels the edit. |
-| `kind: String` | `"text"`, `"email"`, `"password"`, `"search"`, `"tel"` or `"url"`. Phones show a matching keyboard. The bound value is always a String. The development inspector and history show it in plain text, including passwords. |
+| `kind: String` | `"text"`, `"email"`, `"password"`, `"search"`, `"tel"` or `"url"`. Phones show a matching keyboard. The bound value is always a String. The development inspector and history hide text from a password field, along with values computed from it. |
 | `autofill: String` | An HTML autocomplete value, such as `"name"` or `"new-password"`. Email, password, tel and url kinds have a default. Other fields turn autofill off. |
 | `lines: Int` | Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
 | `showLabel: Bool` | Show the label above the field. It stays visible while people type. Defaults to false. |

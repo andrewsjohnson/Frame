@@ -1,5 +1,6 @@
 import { equal } from './machine.mjs'
 import { createLivePreview } from './react.mjs'
+import { maskFields, maskValue, sensitiveNames } from './sensitive.mjs'
 
 function changes(before, after) {
   const result = []
@@ -12,8 +13,10 @@ function changes(before, after) {
   for (const k of Object.keys(after)) walk(k, before[k], after[k])
   return result
 }
-function describe(s) {
-  const value = Object.values(s.props).find((v) => typeof v === 'string' || v?.title || v?.name)
+function describe(s, hidden) {
+  const value = Object.values(maskFields(s.props, hidden)).find(
+    (v) => typeof v === 'string' || v?.title || v?.name
+  )
   const hint = typeof value === 'string' ? value : (value?.title ?? value?.name)
   return typeof hint === 'string' ? s.name + ' · ' + hint.slice(0, 32) : s.name
 }
@@ -21,6 +24,21 @@ function describe(s) {
 // A branch stores one tip. Prefix snapshots are shared, including when a
 // user pauses on an older branch and forks again. IDs never depend on position.
 export function createDebugSession(React, ir, options = {}, prior) {
+  // Checkpoints keep real values, because rewinding restores them. Everything
+  // that a tool can display goes through this mask.
+  const hidden = sensitiveNames(ir)
+  function mask(component, list) {
+    const names = hidden.get(component)
+    if (!names?.size) return list
+    const shown = new Set([...names].map((name) => name.replace('$', '.')))
+    const covers = (name) => {
+      const path = name.replace('$', '.').split(/[.[]/)
+      return shown.has(path[0]) || shown.has(path.slice(0, 2).join('.'))
+    }
+    return list.map((x) =>
+      covers(x.name) ? { ...x, before: maskValue(x.before), after: maskValue(x.after) } : x
+    )
+  }
   const mutations = new Map(
     ir.components.map((c) => [
       c.name,
@@ -83,18 +101,21 @@ export function createDebugSession(React, ir, options = {}, prior) {
       id,
       kind: event.kind,
       ...(event.mutation ? { mutation: event.mutation } : {}),
-      component: describe(after),
+      component: describe(after, hidden.get(after.name)),
       name: event.name.replace('$', '.'),
       at: event.at,
-      changes: event.detail
-        ? [
-            {
-              name: event.detail.name ?? event.name,
-              before: merge ? nodes.get(current).info.changes[0].before : event.detail.before,
-              after: event.detail.after
-            }
-          ]
-        : changes(drag?.initial ?? before.state, after.state)
+      changes: mask(
+        after.name,
+        event.detail
+          ? [
+              {
+                name: event.detail.name ?? event.name,
+                before: merge ? nodes.get(current).info.changes[0].before : event.detail.before,
+                after: event.detail.after
+              }
+            ]
+          : changes(drag?.initial ?? before.state, after.state)
+      )
     }
     recording = true
     nodes.set(id, { parent, info, data: checkpoint(session) })
@@ -173,6 +194,14 @@ export function createDebugSession(React, ir, options = {}, prior) {
     },
     get session() {
       return session
+    },
+    // Current values for display, with password text hidden.
+    inspect() {
+      return [...session.active.values()].map((instance) => {
+        const { name, state, derived } = instance.getSnapshot()
+        const names = hidden.get(name)
+        return { name, state: maskFields(state, names), derived: maskFields(derived, names) }
+      })
     },
     get history() {
       const rows = steps()
