@@ -356,3 +356,14 @@ test('formatting a branch with a write is stable', () => {
   assert.equal(formatFrame(once), once)
   compile(once)
 })
+
+test('a branch returning on every path rejects unreachable continuation', () => {
+  for (const body of [
+    'if id == 0 { return } else { return }',
+    `if id == 0 { ${create} return } else { ${update} return }`
+  ]) {
+    assert.match(failure(body + '\nedit { n = unknown }'), /^E0415/)
+    assert.match(failure(body + '\nedit { n = "bad" }'), /^E0415/)
+    assert.equal(failure(body), 'ok')
+  }
+})

@@ -1848,7 +1848,7 @@ function validate(ir, probeAt, verifyJS, editor) {
       let phase = 'action'
       // True when later steps can still run.
       const checkSteps = (steps, local) => {
-        for (const s of steps) {
+        for (const [i, s] of steps.entries()) {
           if (s.k === 'return') return false
           if (s.k === 'guard') {
             const block = condition(s.present ? { ...s, capture: '$value' } : s, local, phase)
@@ -1867,7 +1867,11 @@ function validate(ir, probeAt, verifyJS, editor) {
               return checkSteps(branch, scope) ? phase : null
             })
             phase = ends.includes('resumed') ? 'resumed' : before
-            if (ends.every((end) => end === null)) return false
+            if (ends.every((end) => end === null)) {
+              if (steps[i + 1])
+                fail(steps[i + 1], 'This step can never run after return', 'E0415')
+              return false
+            }
             continue
           }
           if (s.k === 'edit' || s.k === 'optimistic') effects.add('State')
