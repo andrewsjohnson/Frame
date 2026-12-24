@@ -880,7 +880,15 @@ function getCall(info) {
   }
   if (!def?.params) return null
   const boundary = info.server && index.components.includes(def) && !isServer(def)
-  const hint = signature(boundary ? { ...def, params: def.params.filter(wireInput) } : def)
+  let hint = signature(boundary ? { ...def, params: def.params.filter(wireInput) } : def)
+  const transform = def.name === 'map' && def.params.find((p) => p.name === 'transform')
+  const transformType = transform && callableSignature(transform.type)
+  if (transformType?.args?.length === 1) {
+    const indexed = { ...def, params: def.params.map((p) =>
+      p === transform ? { ...p, type: '(' + transformType.args[0] + ', Int) -> ' + transformType.result } : p
+    ) }
+    hint += '  |  ' + signature(indexed)
+  }
   if (index.components.includes(def)) def = { ...def, params: def.params.filter((p) => !isSlot(p)) }
   const used = new Set()
   let text = '',
@@ -941,7 +949,7 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
       (lambda[1] ?? lambda[2]).split(',').forEach((param, i) => {
         const [name, annotation] = param.trim().split(/\s*:\s*/)
         const position = i === 1 && call.def.name === 'map' && 'Int'
-        if (name && !scope.has(name))
+        if (name && (position || !scope.has(name)))
           scope.set(name, {
             name,
             type: annotation || callback.args[i] || position || '?',

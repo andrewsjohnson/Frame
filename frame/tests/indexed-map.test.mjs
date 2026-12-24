@@ -136,3 +136,50 @@ test('linked modules, the formatter and completion support it', () => {
     )
   }
 })
+
+test('computed callbacks use their inferred parameter count', () => {
+  const declarations = `
+fn tag(name: String, i: Int) -> String = "{i}:{name}"
+fn other(name: String, i: Int) -> String = "{name}:{i}"
+fn get() -> (String, Int) -> String = tag
+fn unary() -> (String) -> String = name => "<{name}>"
+fn identity<V>(x: V) -> V = x
+fn provider(f: (String, Int) -> String) -> (String, Int) -> String = f
+type Choice = First | Second
+`
+  const tagged = ['0:a', '1:b', '2:c']
+  for (const expr of [
+    'names.map(get())',
+    'map(names, get())',
+    'map(transform: get(), items: names)',
+    'names.map(if true { tag } else { other })',
+    'map(names, if true { (name, i) => "{i}:{name}" } else { (name, i) => "{name}:{i}" })',
+    'names.map(match First { First => tag Second => other })',
+    'names.map(match First { First => (name, i) => "{i}:{name}" Second => (name, i) => "{name}:{i}" })',
+    'names.map(identity(tag))',
+    'names.map(provider(tag))'
+  ]) {
+    assert.deepEqual(value(expr, declarations), tagged, expr)
+    const ir = compile(program(expr, declarations).replace('let result =', 'let result: List<String> ='))
+    assert.deepEqual(mount(ir, { props: { names: ['a', 'b', 'c'] } }).getSnapshot().derived.result, tagged, expr)
+  }
+  assert.deepEqual(value('names.map(unary())', declarations), ['<a>', '<b>', '<c>'])
+  assert.equal(JSON.stringify(compile(program('names.map(unary())', declarations))).includes('"indexed":true'), false)
+  assert.match(problem('names.map(get())', 'fn get() -> (String, String) -> String = (name, i) => name'), /^E0301 /)
+})
+
+test('completion respects a shadowing index and advertises both callback forms', () => {
+  for (const call of [
+    'names.map((label, position) => pos|)',
+    'map(names, (label, position) => pos|)',
+    'map(transform: (label, position) => pos|, items: names)',
+    'names.map((label, position) => "{pos|}")',
+    'names.map((label, position) => pos|'
+  ]) {
+    const source = program(call).replace('state offset = 1', 'state position = "outer"')
+    const { items, signature } = complete(source.replace('|', ''), source.indexOf('|'))
+    assert.deepEqual(items.map((item) => [item.name, item.detail]), [['position', 'Int']], call)
+    assert.match(signature, /transform: \((String|T)\) -> U/)
+    assert.match(signature, /transform: \((String|T), Int\) -> U/)
+  }
+})

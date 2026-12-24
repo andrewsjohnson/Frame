@@ -1460,7 +1460,7 @@ component Totals() {
 </tr>
 </tbody>
 </table></div>
-<p><code>names.map((name, i) =&gt; &quot;{i + 1}. {name}&quot;)</code> numbers a list. The position counts the items <code>map</code> receives, so <code>names.filter(...).map(...)</code> numbers the filtered list. A named function with a second Int parameter works too. Other list functions do not pass a position. To refer to one item later, keep its id and use <code>find</code> or <code>lookup</code>, because positions change with the list.</p>
+<p><code>names.map((name, i) =&gt; &quot;{i + 1}. {name}&quot;)</code> numbers a list. The position counts the items <code>map</code> receives, so <code>names.filter(...).map(...)</code> numbers the filtered list. A named function or a function value with a second Int parameter works too. Other list functions do not pass a position. To refer to one item later, keep its id and use <code>find</code> or <code>lookup</code>, because positions change with the list.</p>
 <h2 id="language--typed-chains">Typed chains</h2>
 <p>Write <code>value.f(x)</code> for <code>f(value, x)</code>. Frame passes the receiver once as the first argument. Remaining arguments can use the normal names. The result type determines what the next dot offers. Autocomplete uses the same type checker, including inside an inferred callback.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>fn descending(xs: List&lt;Int&gt;) -&gt; List&lt;Int&gt; = xs.sortBy(n =&gt; n).reverse()

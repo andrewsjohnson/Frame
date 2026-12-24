@@ -288,7 +288,7 @@ An arrow type describes the parameter and result types. Ordinary expressions req
 | `contains(text, part)` | Case-sensitive substring test. Use `lower` on both inputs for simple case-insensitive matching. |
 | `lower(text)` and `trim(text)` | Unicode default lowercase conversion and trimming of surrounding whitespace. |
 
-`names.map((name, i) => "{i + 1}. {name}")` numbers a list. The position counts the items `map` receives, so `names.filter(...).map(...)` numbers the filtered list. A named function with a second Int parameter works too. Other list functions do not pass a position. To refer to one item later, keep its id and use `find` or `lookup`, because positions change with the list.
+`names.map((name, i) => "{i + 1}. {name}")` numbers a list. The position counts the items `map` receives, so `names.filter(...).map(...)` numbers the filtered list. A named function or a function value with a second Int parameter works too. Other list functions do not pass a position. To refer to one item later, keep its id and use `find` or `lookup`, because positions change with the list.
 
 ## Typed chains
 
