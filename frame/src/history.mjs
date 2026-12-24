@@ -1,5 +1,6 @@
 import { equal } from './machine.mjs'
 import { createLivePreview } from './react.mjs'
+import { allSteps } from './values.mjs'
 import { maskFields, maskValue, sensitiveNames } from './sensitive.mjs'
 
 function changes(before, after) {
@@ -75,7 +76,7 @@ export function createDebugSession(React, ir, options = {}, prior) {
       c.name,
       new Set(
         c.actions
-          .filter((a) => a.steps.some((s) => s.k === 'await' && s.value.target === 'mutation'))
+          .filter((a) => allSteps(a.steps).some((s) => s.k === 'await' && s.value.target === 'mutation'))
           .map((a) => a.name)
       )
     ])
@@ -215,7 +216,9 @@ export function createDebugSession(React, ir, options = {}, prior) {
           component[section].forEach((x, j) => {
             const to = next.components[i][section][j]
             offsets.set(x.at, to.at)
-            x.steps?.forEach((item, k) => offsets.set(item.at, to.steps[k].at))
+            if (!x.steps) return
+            const moved = allSteps(to.steps)
+            allSteps(x.steps).forEach((item, k) => offsets.set(item.at, moved[k].at))
           })
         }
       })

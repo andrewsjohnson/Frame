@@ -8,6 +8,7 @@ import React, {
 } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderInsights, describeRenderer, describeField } from '../src/render-insights.mjs'
+import { allSteps } from '../src/values.mjs'
 import { createServerActions, createDebugSession, emitWasm, projectFileIR } from '../src/index.mjs'
 import {
   Library,
@@ -269,7 +270,9 @@ function prepare(id, draft, preserve) {
     reads: ir.components.some((c) => c.fields.some((d) => d.k === 'resource')),
     n: ++serial,
     async: ir.components.some((c) =>
-      c.actions.some((a) => a.steps.some((s) => s.k === 'await' && s.value.name === 'store.write'))
+      c.actions.some((a) =>
+        allSteps(a.steps).some((s) => s.k === 'await' && s.value.name === 'store.write')
+      )
     )
   }
   old?.debug.dispose()

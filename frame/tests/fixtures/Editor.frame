@@ -1,0 +1,41 @@
+type Refusal = Denied
+
+server action notes.create(title: String) -> Int throws Refusal
+
+server action notes.rename(id: Int, title: String) -> String throws Refusal
+
+client component Editor() {
+    state id: Int? = none
+    state title = ""
+    state message = ""
+
+    single action save() {
+        if title == "" {
+            edit {
+                message = "Add a title"
+            }
+            return
+        }
+        if let current = id {
+            try await notes.rename(current, title) recover {
+                Denied => fail "This note is locked."
+            }
+        } else {
+            let created = try await notes.create(title) recover {
+                Denied => fail "You cannot add notes."
+            }
+            edit {
+                id = created
+            }
+        }
+        edit {
+            message = "Saved"
+        }
+    }
+
+    view {
+        TextField("Title", bind title)
+        Button("Save", onPress: save, enabled: !save.pending)
+        Text(save.error ?? message)
+    }
+}
