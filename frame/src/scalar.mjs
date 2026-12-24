@@ -53,14 +53,14 @@ export function scalarBinary(op, a, b, compare, float) {
   }
 }
 
+function limited(text) {
+  if (text === undefined || text.length > 65536) throw Error('Text exceeds 65536 characters')
+  return text
+}
 export const scalarBuiltins = {
   contains: (text, part) => text.includes(part),
   trim: (text) => text.trim(),
-  lower: (text) => {
-    const s = text.toLowerCase()
-    if (s.length > 65536) throw Error('Text exceeds 65536 characters')
-    return s
-  },
+  lower: (text) => limited(text.toLowerCase()),
   min: Math.min,
   max: Math.max,
   clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x)),
@@ -68,6 +68,24 @@ export const scalarBuiltins = {
   round: (x) => toInt(Math.round(x)),
   floor: (x) => toInt(Math.floor(x)),
   ceil: (x) => toInt(Math.ceil(x)),
+  length: (text) => text.length,
+  upper: (text) => limited(text.toUpperCase()),
+  startsWith: (text, part) => text.startsWith(part),
+  endsWith: (text, part) => text.endsWith(part),
+  replace: (text, part, other) => {
+    if (!part) return text
+    const pieces = text.split(part)
+    if (text.length + (pieces.length - 1) * (other.length - part.length) > 65536) limited()
+    return pieces.join(other)
+  },
+  toInt: (text) => {
+    const n = /^\s*[+-]?\d+\s*$/.test(text) ? Number(text) : NaN
+    return n >= -2147483648 && n <= 2147483647 ? n | 0 : null
+  },
+  toFloat: (text) => {
+    const n = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(text) ? Number(text) : NaN
+    return Number.isFinite(n) ? n : null
+  },
   fixed: (x, digits) => {
     if (digits < 0 || digits > 20) throw Error('fixed needs 0 to 20 digits')
     return x.toFixed(digits)

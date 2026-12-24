@@ -36,6 +36,7 @@ const ordinary = new Set([
   'slot',
   'match',
   'choose',
+  'with',
   'branch',
   'guard',
   'return',

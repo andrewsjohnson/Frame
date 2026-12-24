@@ -13,6 +13,7 @@ const runtimeFiles = new Set(
     'catalog',
     'design',
     'devtools',
+    'sensitive',
     'history',
     'interop',
     'local-react',

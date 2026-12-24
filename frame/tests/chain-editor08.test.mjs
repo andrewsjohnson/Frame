@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { complete, compile, diagnostics } from '../src/index.mjs'
 
+const textFunctions =
+  'contains endsWith length lower replace split startsWith toFloat toInt trim upper'.split(' ')
+
 function at(marked, options = {}) {
   const offset = marked.indexOf('^')
   assert.ok(offset >= 0)
@@ -20,11 +23,7 @@ const search =
   'source api.search(query:String)->List<String> component App(){state query="" resource hits=api.search('
 
 test('dot completion follows the current result, including literals and incomplete programs', () => {
-  assert.deepEqual(at('component App(){let t="Title".^', { explicit: false }).names, [
-    'contains',
-    'lower',
-    'trim'
-  ])
+  assert.deepEqual(at('component App(){let t="Title".^', { explicit: false }).names, textFunctions)
   assert.deepEqual(at(items + 'rows.reverse().count().^ view{}}').names, [
     'clamp',
     'float',
@@ -32,11 +31,7 @@ test('dot completion follows the current result, including literals and incomple
     'min',
     'trace'
   ])
-  assert.deepEqual(at(items + 'rows.map(it=>it.title).map(name=>name.^').names, [
-    'contains',
-    'lower',
-    'trim'
-  ])
+  assert.deepEqual(at(items + 'rows.map(it=>it.title).map(name=>name.^').names, textFunctions)
   const list = at('component App(){let t=[1,2].\n  ^')
   assert.ok(list.item('filter'))
   assert.equal(list.item('append').detail, 'append(value: Int) → List<Int>')
@@ -50,7 +45,7 @@ test('completion follows a record through ordinary calls, chained calls and proj
     'record Item{id:Int,title:String} fn wrap(x:Int)->Item=Item(x,"name") component App(){let t='
   for (const expression of ['wrap(1).', '1.wrap().', '(1 + 2).wrap().']) {
     assert.deepEqual(at(header + expression + '^ view{}}').names, ['id', 'title'])
-    assert.deepEqual(at(header + expression + 'title.^').names, ['contains', 'lower', 'trim'])
+    assert.deepEqual(at(header + expression + 'title.^').names, textFunctions)
   }
   const choice = at(header + '1.wrap().title.tr^mi() view{}}')
   assert.equal(choice.item('trim').text, 'trim')
@@ -60,7 +55,7 @@ test('completion follows a record through ordinary calls, chained calls and proj
 test('incomplete interpolations and callbacks use the edited source ahead of a stale checked tree', () => {
   const ir = compile('component App(){state values=[1] view{Text("{values.count()}")}}')
   const draft = 'component App(){state values=["one"] view{Text("{values.map(v=>v.'
-  assert.deepEqual(at(draft + '^', { ir }).names, ['contains', 'lower', 'trim'])
+  assert.deepEqual(at(draft + '^', { ir }).names, textFunctions)
   assert.deepEqual(at(draft + 'trim()).count().^', { ir }).names, [
     'clamp',
     'float',
@@ -122,7 +117,7 @@ test('qualified providers, nested chains and policies have separate completion c
   assert.deepEqual(at(search.replace('=api.search(', '=api.^')).names, ['search'])
   const nested = at(search + 'query.trim().^) view{}}')
   assert.equal(nested.parameter, 'query')
-  assert.deepEqual(nested.names, ['contains', 'lower', 'trim'])
+  assert.deepEqual(nested.names, textFunctions)
   const duration = at(search + 'query).cacheFor(^) view{}}')
   assert.equal(duration.parameter, 'duration')
   assert.deepEqual(duration.names, ['5min'])
@@ -145,11 +140,7 @@ test('qualified providers, nested chains and policies have separate completion c
     'refreshOnFocus',
     'staleAfter'
   ])
-  assert.deepEqual(at(search + 'query).cacheFor(5min) let t=query.trim().^').names, [
-    'contains',
-    'lower',
-    'trim'
-  ])
+  assert.deepEqual(at(search + 'query).cacheFor(5min) let t=query.trim().^').names, textFunctions)
   assert.deepEqual(at(search + 'query) view{Button("Retry",onPress:hits.^)}}').names, ['retry'])
 })
 

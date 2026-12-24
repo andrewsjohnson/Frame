@@ -311,7 +311,8 @@ async function runCase(ir, item, trace, signal) {
     const { node, owner, enabled } = matches[0]
     const args = node.args
     if (kind === 'TextField') {
-      if (/[\r\n]/.test(s.value)) issue('A TextField accepts a single line', 'R1302')
+      if (args.lines == null && /[\r\n]/.test(s.value))
+        issue('This TextField accepts a single line', 'R1302', 'Set lines on the field to accept more.')
       // "enter" replaces the field and commits it, including blur-only edits.
       if (!args.commitOnBlur || !args.required || s.value.trim()) owner.bind(args.value.path, s.value)
     } else {
