@@ -29,7 +29,7 @@ In a fixed list, a caption that reads only uneditable row fields needs no DOM re
 | Text binding or control | A possible dependency in the compiled view. Two calls to the same child count separately. |
 | Condition | A field can change which branch is mounted. Both arms appear in static counts. Only the selected arm runs. |
 | Independent view region | A group of widgets that can reuse its previous output when its inputs are unchanged. |
-| Row reuse | A keyed loop can reuse a row when its immutable item and other inputs are unchanged. The count refers to loops, regardless of how many rows are present. |
+| Row reuse | A keyed loop can reuse a row when its immutable item and other inputs are unchanged. A row that reads its position must also be in the same place. The count refers to loops, regardless of how many rows are present. |
 
 The report predicts dependencies. It cannot tell you an exact number of DOM writes, React renders or milliseconds. The development inspector uses the general runtime to support history and hot edits. Use production builds for timing.
 

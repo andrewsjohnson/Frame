@@ -526,6 +526,17 @@ function mutationStep(action, sources, foreign) {
     'Capture values with let, optionally update state in optimistic, then use try await and an optional edit.'
   )
 }
+// The first read of an outer name in an expression, past any lambda that reuses it.
+function readsName(e, name) {
+  if (!e || typeof e !== 'object') return null
+  if (e.k === 'ref' && e.path[0] === name) return e
+  if (e.k === 'lambda' && e.params.some((p) => p.name === name)) return null
+  for (const child of Object.values(e)) {
+    const found = readsName(child, name)
+    if (found) return found
+  }
+  return null
+}
 function validate(ir, probeAt, verifyJS, editor) {
   const eager = prepareJS(ir, verifyJS)
   let usesRecovery = false,
@@ -1521,9 +1532,25 @@ function validate(ir, probeAt, verifyJS, editor) {
               : null
         }
         unique(block, { name: v.item, at: v.at }, { type: inner(list), kind: 'local', row })
+        // Validate the position's name first, but keep it out of the key. Identity
+        // that follows position would move child state to another record.
+        const rows = new Map(block)
+        if (v.index) {
+          unique(rows, { name: v.index, at: v.at }, { type: 'Int', kind: 'local' })
+          const moved = readsName(v.key, v.index)
+          if (moved)
+            fail(
+              moved,
+              'A key cannot use the position ' + v.index,
+              'E0602',
+              'Positions change when the list is filtered or reordered. Use a stable value from ' +
+                v.item +
+                '.'
+            )
+        }
         if (!['Int', 'String'].includes(infer(v.key, block)))
           fail(v.key, 'Keys must be Int or String', 'E0602')
-        views(v.children, block)
+        views(v.children, rows)
         continue
       }
       if (v.k === 'if') {

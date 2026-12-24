@@ -108,6 +108,7 @@ export function localRows(ir, plan, derived, run) {
     const scope = { ...data }
     function row(entry) {
       scope[cell.v.item] = entry.slot === edit?.slot ? edit.value : entry.slot.value
+      if (cell.v.index) scope[cell.v.index] = entry.index
       stage(entry.children, scope, dirty, entering, changed, edit)
     }
     // Another list or a derived value used inside these rows may also

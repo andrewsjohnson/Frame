@@ -433,7 +433,10 @@ function staticInputs(nodes, ir, local) {
 export function rowPlan(loop, ir) {
   if (loop.key.k !== 'ref' || loop.key.path[0] !== loop.item || loop.key.path.length > 2) return null
   const inputs = staticInputs(loop.children, ir, loop.item)
-  return inputs && { key: loop.key.path[1], inputs }
+  if (!inputs) return null
+  // A row that shows its position is reusable only where it already was.
+  const positioned = loop.index != null && inputs.includes(loop.index)
+  return { key: loop.key.path[1], inputs: inputs.filter((name) => name !== loop.index), positioned }
 }
 
 // Fixed siblings of dynamic content can update independently. A static site
@@ -704,9 +707,14 @@ export function mount(ir, options = {}) {
         const rows = new Map()
         const first = list.length
         const before = rendered
-        for (const item of items) {
+        const locals = (item, index) => ({
+          ...env,
+          [v.item]: item,
+          ...(v.index && { [v.index]: index })
+        })
+        for (const [index, item] of items.entries()) {
           let block
-          if (!plan) block = { ...env, [v.item]: item }
+          if (!plan) block = locals(item, index)
           const value = plan ? (plan.key ? item[plan.key] : item) : run(v.key, block)
           if (rows.has(value))
             throw new FrameError(
@@ -716,7 +724,7 @@ export function mount(ir, options = {}) {
               'Choose a unique, stable key for each item.'
             )
           const prior = reusable && previous.rows.get(value)
-          if (prior && Object.is(prior.item, item)) {
+          if (prior && Object.is(prior.item, item) && (!plan.positioned || prior.index === index)) {
             rendered += prior.size
             if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
             rows.set(value, prior)
@@ -727,11 +735,11 @@ export function mount(ir, options = {}) {
           const start = rendered
           const nodes = render(
             v.children,
-            block ?? { ...env, [v.item]: item },
+            block ?? locals(item, index),
             id + 'f' + key.length + ':' + key + '/'
           )
           if (plan) for (const node of nodes) stableViews.add(node)
-          rows.set(value, plan ? { item, nodes, size: rendered - start } : true)
+          rows.set(value, plan ? { item, index, nodes, size: rendered - start } : true)
           list.push(...nodes)
         }
         if (plan) {

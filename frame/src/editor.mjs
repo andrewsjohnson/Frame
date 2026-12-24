@@ -428,8 +428,11 @@ function symbolTable(source, code, from, ir) {
       )
       declare(capture[1], type || (fields[0] === 'refreshError' ? 'String' : '?'), 'local')
     }
-    const loop = header.match(/\bfor\s+(\w+)\s+in\s+(\w+)[^{}]*$/)
-    if (loop) declare(loop[1], scope.get(loop[2])?.type?.match(/^List<(.+)>$/)?.[1] ?? '?', 'item')
+    const loop = header.match(/\bfor\s+(\w+)(?:\s*,\s*(\w+))?\s+in\s+(\w+)[^{}]*$/)
+    if (loop) {
+      declare(loop[1], scope.get(loop[3])?.type?.match(/^List<(.+)>$/)?.[1] ?? '?', 'item')
+      if (loop[2]) declare(loop[2], 'Int', 'item')
+    }
     const subject = header.match(/\bmatch\s+(\w+)\s*$/)
     const recovery =
       client &&
@@ -507,7 +510,7 @@ function symbolTable(source, code, from, ir) {
       if (lambda) declare(lambda[1], lambda[2] || type || '?', 'local')
     }
   }
-  const loopKey = before.match(/\bfor\s+(\w+)\s+in\s+(\w+)\s+key\s+[^{}]*$/)
+  const loopKey = before.match(/\bfor\s+(\w+)(?:\s*,\s*\w+)?\s+in\s+(\w+)\s+key\s+[^{}]*$/)
   if (loopKey)
     declare(loopKey[1], scope.get(loopKey[2])?.type?.match(/^List<(.+)>$/)?.[1] ?? '?', 'item')
   return {

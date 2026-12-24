@@ -35,6 +35,7 @@ export function indexLocals(text, ir) {
       const block = new Map(scope)
       declare(block, node, 'row', { name: node.item, skip: 1, type: node.list.type?.slice(5, -1) })
       visit(node.key, block)
+      if (node.index) declare(block, node, 'row', { name: node.index, skip: 3, type: 'Int' })
       return visit(node.children, block)
     }
     if (node.k === 'if' || (node.k === 'choose' && node.capture)) {

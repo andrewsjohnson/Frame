@@ -221,6 +221,32 @@ Use `match` for data or views. Each case must appear exactly once, and bindings 
 
 `reverse(xs)` and `rotate(xs)` return a reversed list and a list with its first item moved to the end, respectively. `append(xs, x)` adds one item. `remove(xs, x)` removes every equal item. `count(xs)` gives the length. These operations leave the original list unchanged. Lists are limited to 2,048 elements. Duplicate keys in one list cause R0602 and prevent the edit from committing.
 
+### Positions in a list
+
+Name a second value to number the rows.
+
+```frame
+record Track { id: String, title: String, played: Bool }
+
+component Queue(tracks: List<Track>) {
+    state unplayedOnly = false
+    let visible = tracks.filter(track => !unplayedOnly || !track.played)
+
+    view {
+        Toggle("Unplayed only", bind unplayedOnly)
+        for track, i in visible key track.id {
+            Text("{i + 1}. {track.title}")
+        }
+    }
+}
+```
+
+`i` is an Int that starts at 0. It counts the rows being shown, in the order they are shown. Filtering, sorting or inserting renumbers the rows that follow. The name is available inside the loop body only, and it cannot be edited or bound to a control.
+
+The key still decides which row is which. A row that moves keeps its child state and focus and receives its new position as an ordinary value. A key that reads the position is an error, because identity would then stay with the place on screen and state would move to another record.
+
+A row that shows its position renders again when that position changes. Rows that do not move are reused. See [how updates are planned](updates.md).
+
 ## Functions, closures and collection operations
 
 ```frame
@@ -507,6 +533,7 @@ For this storage adapter, a new draft made while the write is pending remains in
 | `Plot(paths, ink: ink, height: 88px)` | Draw 1–512 paths. Height is optional. Supply `paper: #f7f5ed` to draw a single ink on a solid ground. `trace(count, seed)` accepts an optional Int seed. |
 | `if visible { Detail() } else { Text("Hidden") }` | Conditionally mount a subtree. Use `else if` for further conditions. |
 | `for item in items key item.id { ... }` | Render an ordered list of keyed children. |
+| `for item, i in items key item.id { ... }` | Also give each row its [position](#positions-in-a-list), from 0. |
 | `match focus { Browsing => Text("Choose") Picked(n) => Title(n) }` | Render the selected case. |
 | `Tally("Home", 0) key round` | Use an Int or String as part of a child's identity. |
 

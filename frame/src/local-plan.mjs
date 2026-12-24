@@ -209,7 +209,10 @@ export function localPlan(ir, explain) {
       const mask = bits.get(name)
       const cursor = plan.views.length
       plan.views.push(mask)
-      if (!children(v.children, new Map(bits).set(v.item, mask))) return false
+      const row = new Map(bits).set(v.item, mask)
+      // Rows here never move, so a position is fixed when the list mounts.
+      if (v.index) row.set(v.index, 0)
+      if (!children(v.children, row)) return false
       plan.rows.ends[cursor] = plan.views.length
       return true
     }
