@@ -2839,7 +2839,8 @@ function indexed(site, items, key, value) {
 }
 const lib = {
   filter: (xs, keep) => listValue(xs.filter((x) => keep(x))),
-  map: (xs, transform) => listValue(xs.map((x) => transform(x))),
+  map: (xs, transform, indexed) =>
+    listValue(xs.map(indexed ? (x, i) => transform(x, i) : (x) => transform(x))),
   reduce: (xs, initial, combine) => xs.reduce((acc, x) => combine(acc, x), initial),
   sortBy: (xs, key) => {
     const indexed = xs.map((value) => ({ value, k: key(value) }))
@@ -3101,6 +3102,7 @@ function engine(ir, extensions, useWasm, readHost, observer) {
         const args = e.args.map((a) => run(a.value))
         if (e.target === 'variant') return freeze({ tag: e.name, values: freeze(args) })
         if (e.target === 'builtin') {
+          if (e.indexed) args.push(true)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           // Collection operations in a callback can execute thousands of
           // times per field. Only track the outer pipeline, after its input
