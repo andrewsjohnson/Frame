@@ -1788,11 +1788,14 @@ const frameLayout = `@layer frameBase, frame;
   .frame-column,.frame-row{flex-wrap:wrap}
   .frame-row{flex-direction:row;align-items:center;justify-content:space-between}
   .frame-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  .frame-textfield{min-width:0}
+  .frame-textfield,.frame-select{min-width:0}
+  .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
+  .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
   .frame-component [data-frame-node]{box-sizing:border-box}
-  .frame-component :where(button,input,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-component :where(a,button,input,select,textarea):focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
 }
 `
 const paletteLayout = `@layer frame {
@@ -2821,6 +2824,7 @@ function createUpdateTrace(options, renderer, component) {
 
 
 
+
 const freeze = Object.freeze
 function equal(a, b) {
   if (a === b) return true
@@ -3632,6 +3636,11 @@ function mount(ir, options = {}) {
           return [name, data]
         })
       )
+      if (v.settles) {
+        settleControl(v, args, equal)
+        rendered += args.choices?.length ?? 0
+        if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
+      }
       // Evaluate content where it is written. Its bindings and events keep
       // targeting this instance even when several layouts forward the slot.
       for (const slot of v.slots ?? []) {
@@ -4394,6 +4403,7 @@ function createTextInput(React) {
 
 
 
+
 // React and storage are provided by the application. No global DOM or disk access on import.
 function createReactHost(React, ir, defaults = {}) {
   const { createElement: h, useState, useEffect, useLayoutEffect, useSyncExternalStore, useRef } = React
@@ -4659,6 +4669,14 @@ function createReactHost(React, ir, defaults = {}) {
               onChange: (e) => bind(e.target.checked)
             })
           )
+        case 'Select':
+          return drawSelect(h, p, attrs, key, bind)
+        case 'Link':
+          return drawLink(h, v, { key, ...attrs }, config.Link, (child) =>
+            draw(child, owner, base, design, true)
+          )
+        case 'Image':
+          return drawImage(h, p, { key, ...attrs })
         case 'Palette':
           return h(
             'div',

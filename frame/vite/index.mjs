@@ -25,6 +25,7 @@ const runtimeFiles = new Set(
     'scalar',
     'values',
     'collections',
+    'controls',
     'machine',
     'mutations',
     'palette',

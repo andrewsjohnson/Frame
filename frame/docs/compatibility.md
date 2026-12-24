@@ -17,6 +17,10 @@ Patch releases keep valid source and documented host contracts compatible. Minor
 
 Keep the compiler, generated modules, TypeScript declarations, server manifest and client runtime on the same version. Rebuild all of them for each deployment. Generated JavaScript, CSS hashes, IR numbering, internal symbol names, serialized caches and diagnostic wording are implementation details. Do not exchange saved IR or debugger checkpoints between releases. Source and application-owned data are the durable inputs.
 
+## Select, Link and Image
+
+These controls are new. A program that already declares a component with one of these names keeps using its own, in single files and in linked projects. Records and other types can keep these names too.
+
 ## Several problems in one check
 
 A failed check can now print more than one problem, up to twelve. Each keeps its code and its `file:line:column` heading, and the exit status is unchanged. A script that expects one heading per run should read them all. A caught compiler error is still the first problem. Its optional `additional` list holds the others. See [the editor guide](editor.md#several-problems-at-once).

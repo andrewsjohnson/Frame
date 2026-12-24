@@ -1,0 +1,21 @@
+import "../examples/Guide.frame"
+
+test "a state filter can be chosen and cleared" {
+    mount Guide()
+    expect Title("4 parks")
+    choose "Utah" from "State"
+    expect Title("2 parks")
+    expect absent Link("Acadia, Maine")
+    choose "Every state" from "State"
+    expect Title("4 parks")
+}
+
+test "each row keeps its own plan while the order changes" {
+    mount Guide()
+    choose "Visited" from "Plan for Zion"
+    choose "State" from "Sort by"
+    choose "Utah" from "State"
+    choose "Someday" from "Plan for Arches"
+    expect state.order == ByState
+    expect Link("Zion, Utah")
+}

@@ -92,12 +92,12 @@ class TestParser extends Parser {
     const target = this.t,
       widget = this.name()
     if (!Object.hasOwn(widgets, widget)) fail(target, 'Unknown widget ' + widget, 'E1307')
-    if ((mode === 'enabled' || mode === 'disabled') && widget !== 'Button')
-      fail(site, 'Only Button has an enabled state', 'E1307')
+    if ((mode === 'enabled' || mode === 'disabled') && !['Button', 'Select'].includes(widget))
+      fail(site, 'Only Button and Select have an enabled state', 'E1307')
     this.need('(')
     let label
     if (this.t.v !== ')') {
-      if (!widgets[widget].some((p) => p.name === 'label' || p.name === 'text'))
+      if (!widgets[widget].some((p) => ['label', 'text', 'alt'].includes(p.name)))
         fail(this.t, widget + ' has no text label', 'E1307')
       label = this.quoted()
     }
@@ -141,6 +141,11 @@ class TestParser extends Parser {
         this.need('into')
         return { k, at, value, label: this.quoted() }
       }
+      case 'choose': {
+        const value = this.quoted()
+        this.need('from')
+        return { k, at, value, label: this.quoted() }
+      }
       case 'advance':
         return { k, at, ms: this.duration() }
       case 'expect':
@@ -150,7 +155,7 @@ class TestParser extends Parser {
           t,
           'Unknown test step ' + k,
           'E1300',
-          'Use mount, press, enter, let, resolve, reject, advance or expect.'
+          'Use mount, press, enter, choose, let, resolve, reject, advance or expect.'
         )
     }
   }

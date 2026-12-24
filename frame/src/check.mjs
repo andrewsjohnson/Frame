@@ -1,4 +1,5 @@
 import { allSteps } from './values.mjs'
+import { webAddress } from './controls.mjs'
 import { callbackEffects } from './callback-effects.mjs'
 import { designChecker } from './style-check.mjs'
 import { checkPlacement } from './graph.mjs'
@@ -31,8 +32,23 @@ const controls = {
   Slider: ['label:String', 'value:Binding<Int>', 'range:Range'],
   Palette: ['label:String', 'value:Binding<Color>'],
   Plot: ['paths:Paths', 'ink:Color', 'height:Length?', 'paper:Color?'],
-  Toggle: ['label:String', 'value:Binding<Bool>']
+  Toggle: ['label:String', 'value:Binding<Bool>'],
+  // T is an option and V the bound value. key turns one into the other.
+  Select: [
+    'label:String',
+    'value:Binding<V>',
+    'options:List<T>',
+    'key:(T) -> V?',
+    'text:(T) -> String?',
+    'placeholder:String?',
+    'enabled:Bool?',
+    'showLabel:Bool?'
+  ],
+  Link: ['text:String', 'to:String', 'newTab:Bool?', 'current:Bool?'],
+  Image: ['src:String', 'alt:String', 'contain:Bool?', 'eager:Bool?']
 }
+// Controls added after 1.0. A program's own declaration of the name wins.
+export const newerWidgets = new Set(['Select', 'Link', 'Image'])
 export const serverWidgets = Object.freeze([
   'Row',
   'Column',
@@ -40,7 +56,9 @@ export const serverWidgets = Object.freeze([
   'Text',
   'Title',
   'ErrorText',
-  'Spinner'
+  'Spinner',
+  'Link',
+  'Image'
 ])
 export const widgets = Object.fromEntries(
   Object.entries(controls).map(([name, params]) => [
@@ -641,7 +659,7 @@ function validate(ir, probeAt, verifyJS, editor) {
   const globalNames = new Map(
     [
       ...dataTypes,
-      ...Object.keys(widgets),
+      ...Object.keys(widgets).filter((name) => !newerWidgets.has(name)),
       ...Object.keys(builtins).filter((name) => !yielding.has(name)),
       'List',
       'Binding',
@@ -1561,19 +1579,61 @@ function validate(ir, probeAt, verifyJS, editor) {
     if (lines && lines.value.k === 'literal' && (lines.value.value < 1 || lines.value.value > 50))
       fail(lines, 'lines must be from 1 to 50', 'E0416')
   }
-  function checkButtonBody(nodes) {
+  // A fixed address is checked now. Any other one is checked as it renders.
+  function checkAddress(v, name, image) {
+    const arg = v.args.find((a) => a.name === name)
+    if (arg?.value.k !== 'format') return
+    const [start] = arg.value.parts
+    if (typeof start === 'string' && webAddress(start, image) === null)
+      fail(
+        arg,
+        v.name + ' cannot use this address',
+        'E0417',
+        image
+          ? 'Use a path, an http or https address, or image data.'
+          : 'Use a path, or an http, https, mailto, tel or sms address.'
+      )
+  }
+  function checkSelect(v, infer) {
+    const given = (name) => v.args.find((a) => a.name === name)
+    // Without a key, the options are the values themselves.
+    const inputs = widgets.Select
+    checkArgs(v, inputs, infer, { param: 'T,V' })
+    const bound = inner(given('value').value.type),
+      option = inner(given('options').value.type),
+      key = given('key')
+    const chosen = key ? signature(key.value.type).result : option
+    if (!accepts(bound, chosen))
+      fail(
+        key ?? given('options'),
+        'Select binds ' + bound + ', but its options are ' + chosen,
+        'E0418',
+        key ? 'Return the bound value from key.' : 'Add key: to turn an option into the bound value.'
+      )
+    if (!wireData(chosen)) fail(key ?? given('options'), 'Select options must be data', 'E0418')
+    if (!given('text') && !['String', 'Int'].includes(option))
+      fail(
+        v,
+        'Select needs text for ' + option + ' options',
+        'E0418',
+        'Add text: x => ... to label each one.'
+      )
+    // An optional field can be cleared again.
+    v.clearable = isOptional(bound)
+  }
+  function checkInlineBody(nodes, name) {
     for (const n of nodes) {
       if (n.k === 'if') {
-        checkButtonBody(n.yes)
-        checkButtonBody(n.no)
-      } else if (n.k === 'match') for (const arm of n.arms) checkButtonBody(arm.body)
+        checkInlineBody(n.yes, name)
+        checkInlineBody(n.no, name)
+      } else if (n.k === 'match') for (const arm of n.arms) checkInlineBody(arm.body, name)
+      else if (n.k === 'widget' && comps.has(n.name)) continue
       else if (
         n.k === 'for' ||
-        ['Column', 'Row', 'Grid', 'Text', 'ErrorText', 'Spinner'].includes(n.name)
+        ['Column', 'Row', 'Grid', 'Text', 'ErrorText', 'Spinner', 'Image'].includes(n.name)
       )
-        checkButtonBody(n.children ?? [])
-      else if (n.k !== 'widget' || !comps.has(n.name))
-        fail(n, 'Use inline content inside Button', 'E1004')
+        checkInlineBody(n.children ?? [], name)
+      else fail(n, 'Use inline content inside ' + name, 'E1004')
     }
   }
   function slots(v, params, scope) {
@@ -1792,16 +1852,16 @@ function validate(ir, probeAt, verifyJS, editor) {
       } else {
         design.widget(v, (x, t) => infer(x, scope, 'view', t))
         let inputs = widgets[v.name]
-        if (v.children && ['Button', 'Title', 'Text', 'ErrorText'].includes(v.name)) {
+        if (v.children && ['Button', 'Link', 'Title', 'Text', 'ErrorText'].includes(v.name)) {
           const prop = inputs[0].name
           if (v.args.some((a) => !a.name || a.name === prop))
             fail(v, 'Repeated content in ' + v.name, 'E1002', 'Use either an argument or a block.')
           if (v.children.length === 1 && v.children[0].bare) {
             v.args.unshift({ ...v.children[0].args[0], name: prop })
             v.children = null
-          } else if (v.name === 'Button' && v.children.length) {
+          } else if (['Button', 'Link'].includes(v.name) && v.children.length) {
             inputs = inputs.slice(1)
-            checkButtonBody(v.children)
+            checkInlineBody(v.children, v.name)
           } else fail(v, v.name + ' expects one quoted string', 'E1004')
         } else if (
           v.children &&
@@ -1820,8 +1880,13 @@ function validate(ir, probeAt, verifyJS, editor) {
           v.children = [{ k: 'widget', name: 'Text', at: a.at, args: [a], children: null }]
         } else if (v.children && !['Column', 'Row', 'Grid'].includes(v.name))
           fail(v, v.name + ' does not accept children')
-        checkArgs(v, inputs, (x, t) => infer(x, scope, 'view', t))
+        const read = (x, t) => infer(x, scope, 'view', t)
+        if (v.name === 'Select') checkSelect(v, read)
+        else checkArgs(v, inputs, read)
         if (v.name === 'TextField') checkTextField(v)
+        if (newerWidgets.has(v.name)) v.settles = true
+        if (v.name === 'Link') checkAddress(v, 'to')
+        if (v.name === 'Image') checkAddress(v, 'src', true)
         if (v.children) views(v.children, scope)
       }
     }

@@ -1,7 +1,7 @@
 // Project linking is independent of storage. A reader receives paths within
 // one root, and the ordinary Frame checker sees resolved declarations.
 import { allErrors, collectErrors, FrameError, parse, scan, jsContract } from './parser.mjs'
-import { builtins, yielding, widgets, compileParsed, resolveSlotBlocks } from './check.mjs'
+import { builtins, yielding, widgets, newerWidgets, compileParsed, resolveSlotBlocks } from './check.mjs'
 import { styleProperties } from './style-check.mjs'
 
 const groups = ['themes', 'sources', 'records', 'functions', 'components', 'unions', 'models']
@@ -31,7 +31,7 @@ const std = new Map([
   ]
 ])
 const reserved = new Set([
-  ...Object.keys(widgets),
+  ...Object.keys(widgets).filter((name) => !newerWidgets.has(name)),
   ...Object.keys(builtins).filter((name) => !yielding.has(name)),
   'Int',
   'Float',
@@ -343,6 +343,7 @@ function link(unit, globalNames) {
           if (generics.has(name)) return generics.get(name)
           if (reserved.has(name)) return name
           const def = scope.get(name)
+          if (!def && newerWidgets.has(name)) return name
           if (!def) hidden(name, x)
           if (!def) return name
           if (!['records', 'unions'].includes(def.kind))
@@ -432,21 +433,25 @@ function link(unit, globalNames) {
             // Slot labels name inputs, never module symbols. Their contents
             // resolve in the caller's lexical scope, including loop items.
             return walk(x.children, locals)
-          case 'widget':
-            if (!Object.hasOwn(widgets, x.name)) {
+          case 'widget': {
+            const control =
+              Object.hasOwn(widgets, x.name) &&
+              !(newerWidgets.has(x.name) && scope.get(x.name)?.kind === 'components')
+            if (!control) {
               const def = scope.get(x.name)
               x.name = symbol(x.name, x, ['components'])
               if (def) resolveSlotBlocks(x, def.params, (name) => scope.get(name)?.kind === 'components')
             }
             for (const arg of x.args) {
-              if (Object.hasOwn(widgets, x.name) && arg.name === 'theme' && arg.value.path)
+              if (control && arg.name === 'theme' && arg.value.path)
                 arg.value.path[0] = symbol(arg.value.path[0], arg.value, ['themes'])
-              else if (!Object.hasOwn(widgets, x.name)) walk(arg.value, locals)
+              else if (!control) walk(arg.value, locals)
               else if (!['part', 'themeMode'].includes(arg.name)) property(arg.name, arg.value, locals)
             }
             walk(x.key, locals)
             walk(x.children, locals)
             return
+          }
           case 'lambda':
             for (const p of x.params) if (p.type) p.type = type(p.type, p)
             return walk(x.body, new Set([...locals, ...x.params.map((p) => p.name)]))

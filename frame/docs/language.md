@@ -534,6 +534,9 @@ For this storage adapter, a new draft made while the write is pending remains in
 | `TextField("Search", bind query)` | Edit a String, optionally deferring the write. |
 | `Slider("Step", bind step, 1..10)` | Bind Int state. |
 | `Toggle("Visible", bind visible)` | Bind Bool state. |
+| `Select("Size", bind size, ["S", "M", "L"])` | Bind one [choice from a list](#select-link-and-image). |
+| `Link("Docs", to: "/docs")` | Go to an address. |
+| `Image("/canyon.jpg", alt: "A red canyon")` | Show a picture with its description. |
 | `Palette("Ink", bind ink)` | Bind Color state. |
 | `Plot(paths, ink: ink, height: 88px)` | Draw 1–512 paths. Height is optional. Supply `paper: #f7f5ed` to draw a single ink on a solid ground. `trace(count, seed)` accepts an optional Int seed. |
 | `if visible { Detail() } else { Text("Hidden") }` | Conditionally mount a subtree. Use `else if` for further conditions. |
@@ -543,6 +546,45 @@ For this storage adapter, a new draft made while the write is pending remains in
 | `Tally("Home", 0) key round` | Use an Int or String as part of a child's identity. |
 
 The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.
+
+### Select, Link and Image
+
+```frame
+record Person { id: Int, name: String }
+
+component Assign(people: List<Person>) {
+    state size = "M"
+    state owner: Int? = none
+
+    view {
+        Select("Size", bind size, ["S", "M", "L"], showLabel: true)
+        Select("Owner", bind owner, people, key: p => p.id, text: p => p.name,
+               placeholder: "Nobody")
+        Link("Team handbook", to: "/handbook")
+        Image("/team.jpg", alt: "The team at lunch", width: 320px, height: 200px)
+    }
+}
+```
+
+`Select` keeps the type of its options. They can be text, numbers, records or variants.
+
+| Argument | Behavior |
+| --- | --- |
+| `key: x => x.id` | Turn an option into the value to bind. Leave it out when the options are the values. |
+| `text: x => x.name` | Label each option. Required unless the options are String or Int. |
+| `placeholder: String` | Shown while nothing is chosen. An optional field, such as `Int?`, can always be cleared by choosing it again. Its default is `None`. |
+| `enabled: Bool` | Defaults to true. |
+| `showLabel: Bool` | Show the label above the control. Defaults to false. The label is always the accessible name. |
+
+If the bound value is not among the options, no option is shown as chosen. Two options with the same value are an error.
+
+`Link` takes its text first, or a block of inline content such as an `Image`. Use `newTab: true` to open a new tab and `current: true` to mark the page the reader is on. `Link` accepts a path or an `http`, `https`, `mailto`, `tel` or `sms` address. A fixed address with another scheme, such as `javascript:`, is a compile error. An address computed while running that uses one becomes a link that cannot be followed.
+
+Links are ordinary page links by default. To use a router, pass its component to `configure({ Link })`. It receives `href` and the rest of the attributes. A server page and each client entry are configured separately.
+
+`Image` always needs `alt`. Describe the picture, or write `alt: ""` when it is only decoration. Give it a `width` and `height` to keep the page from moving while it loads. It fills that space and crops the edges. Use `contain: true` to show the whole picture. Images load as they come near the screen. Add `eager: true` to one that is visible at the start.
+
+`Link` and `Image` work in server components. `Select` needs a client component. If your program already declares its own `Select`, `Link` or `Image` component, yours is used. [Guide.frame](../examples/Guide.frame) is a small app that uses all three with no JavaScript or TypeScript.
 
 ## Styles and themes
 
