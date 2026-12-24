@@ -70,13 +70,14 @@ test('one compile reports every independent problem and nothing that follows fro
   assert.equal(errors[0].message, 'Unknown name one')
 })
 
-test('the CLI, playground and language server agree on count and range', (t) => {
+// Run one source through the CLI, the playground and a language server.
+function everywhere(t, { source, at }, tokens) {
   const dir = mkdtempSync(join(tmpdir(), 'frame-errors-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const file = join(dir, 'App.frame')
-  writeFileSync(file, mixed.source)
-  const expected = mixed.at.map((at) => {
-    const before = mixed.source.slice(0, at).split('\n')
+  writeFileSync(file, source)
+  const expected = at.map((at) => {
+    const before = source.slice(0, at).split('\n')
     return [before.length, before.at(-1).length + 1]
   })
   const run = spawnSync(process.execPath, [cli, 'check', file], { encoding: 'utf8' })
@@ -85,16 +86,16 @@ test('the CLI, playground and language server agree on count and range', (t) => 
     lines(run.stderr).map((x) => x.slice(0, 2)),
     expected
   )
-  assert.match(run.stderr, /\n\n8 errors\n$/)
-  const issues = diagnostics(mixed.source)
+  assert.ok(run.stderr.endsWith('\n\n' + at.length + ' errors\n'))
+  const issues = diagnostics(source)
   assert.deepEqual(
     issues.map((x) => [x.line, x.column]),
     expected
   )
   // Each range covers the token that has to change.
   assert.deepEqual(
-    issues.map((x) => mixed.source.slice(x.at, x.end)),
-    ['one', 'n', 'two', '"x"', 'three', 'nope', 'four', 'five']
+    issues.map((x) => source.slice(x.at, x.end)),
+    tokens
   )
   const sent = []
   const server = languageServer(
@@ -106,7 +107,7 @@ test('the CLI, playground and language server agree on count and range', (t) => 
   handle({ id: 1, method: 'initialize', params: { capabilities: {} } })
   handle({
     method: 'textDocument/didOpen',
-    params: { textDocument: { uri: pathToFileURL(file).href, version: 1, text: mixed.source } }
+    params: { textDocument: { uri: pathToFileURL(file).href, version: 1, text: source } }
   })
   const { diagnostics: published } = sent.findLast(
     (m) => m.method === 'textDocument/publishDiagnostics'
@@ -114,9 +115,126 @@ test('the CLI, playground and language server agree on count and range', (t) => 
   assert.deepEqual(
     published
       .map((d) => [d.range.start.line + 1, d.range.start.character + 1])
-      .sort((a, b) => a[0] - b[0]),
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1]),
     expected
   )
+}
+
+test('the CLI, playground and language server agree on count and range', (t) => {
+  everywhere(t, mixed, ['one', 'n', 'two', '"x"', 'three', 'nope', 'four', 'five'])
+})
+
+test('every independent step of an action is checked, on every surface', (t) => {
+  const sample = marked(`source load(id: Int) -> String
+
+component A() {
+    state name = "x"
+    state count = 0
+    action local(n: Int) {
+        let a = ^one
+        let b = a + 1
+        if ^two { return }
+        if let q = ^three { edit { name = q } } else { edit { count = ^four } }
+        edit {
+            count = b
+            name = ^n
+            count = ^five
+        }
+    }
+    latest action read() {
+        let reply = try await load(^"x")
+        edit {
+            name = reply
+            count = ^reply
+        }
+    }
+    view { Text(name) }
+}
+`)
+  everywhere(t, sample, ['one', 'two', 'three', 'four', 'n', 'five', '"x"', 'reply'])
+})
+
+const world = `type Oops = Offline | Conflict(String)
+source load(id: Int) -> String
+source user(id: Int) -> String throws Oops
+server action save(name: String) -> String
+server action risky(name: String) -> String throws Oops
+js fn send(text: String) -> String !{Foreign} from "./send.mjs"
+component A() {
+    state name = "x"
+    state count = 0
+`
+const inAction = (action, fields = '') => {
+  const source = world + fields + action + '\n    view { Text("x") }\n}'
+  return failures(() => compile(source)).map(
+    (e) => e.code + ' ' + source.slice(e.at).match(/^"[^"]*"|^[\w.]+|^./)[0]
+  )
+}
+
+test('a failed step does not cause more problems', () => {
+  // A let, reply, capture or parameter that failed is not reported where it is used.
+  for (const [action, expected] of [
+    ['action a() { let x = zip let y = x + 1 edit { count = y name = x } }', ['E0202 zip']],
+    ['action a(p: String?) { if let v = zip { edit { name = v count = v } } }', ['E0202 zip']],
+    ['action a(p: Nope) { edit { name = p count = p } }', ['E0203 p']],
+    ['single action a() { let r = try await what(1) edit { name = r count = r } }', ['E1204 what']],
+    ['action a() { let t = perform clock.nope() edit { name = t count = t } }', ['E2001 clock.nope']],
+    // The first declaration of a repeated name is the one that counts.
+    ['action a() { let x = 1 let x = "s" edit { count = x } }', ['E0201 let']]
+  ])
+    assert.deepEqual(inAction(action), expected, action)
+  // The same holds for a field that failed outside the action.
+  assert.deepEqual(
+    inAction(
+      'action a() { optimistic { bad = 1 } let r = try await save("a") edit { name = r } }',
+      'state bad = zip\n'
+    ),
+    ['E0202 zip']
+  )
+})
+
+test('a reply keeps its type when only the arguments are wrong', () => {
+  assert.deepEqual(inAction('action a() { let r = try await save(1) edit { name = r count = r } }'), [
+    'E0301 1',
+    'E0301 r'
+  ])
+  assert.deepEqual(
+    inAction(
+      'latest action a() { parallel { let one = try await load("x") let two = try await load(zip) } edit { count = one name = two } }'
+    ),
+    ['E0301 "x"', 'E0202 zip', 'E0301 one']
+  )
+  assert.deepEqual(inAction('latest action a() { let r = try await user("s") edit { count = r } }'), [
+    'E0301 "s"',
+    'E2403 user',
+    'E0301 r'
+  ])
+})
+
+test('a wrong order of steps does not hide what they contain', () => {
+  for (const [action, expected] of [
+    [
+      'action a() { let r = try await save(1) let q = try await save("b") edit { count = r name = q } }',
+      ['E1205 let', 'E0301 1', 'E0301 r']
+    ],
+    [
+      'latest action a() { edit { name = zip } let r = try await load("no") edit { name = r } }',
+      ['E2202 edit', 'E0202 zip', 'E0301 "no"']
+    ],
+    ['action a() { try await store.write(name) edit { name = zip } }', ['E0202 zip', 'E0501 action']],
+    [
+      'action a(b: Bool) { if b { edit { name = 1 } return } else { return } edit { count = 2 } }',
+      ['E0301 1', 'E0415 edit']
+    ],
+    [
+      'single action a() !{Foreign, Async, Fail, State, Bogus} { let r = try await send(1) edit { count = r } }',
+      ['E0301 1', 'E0301 r', 'E0413 single']
+    ]
+  ])
+    assert.deepEqual(inAction(action), expected, action)
+  // A missing effect is only certain once every step is understood.
+  assert.deepEqual(inAction('action a() !{Async} { edit { name = "y" } }'), ['E0413 action'])
+  assert.deepEqual(inAction('action a() !{Async} { edit { name = zip } }'), ['E0202 zip'])
 })
 
 test('syntax errors in separate declarations are reported together', () => {
@@ -258,13 +376,22 @@ test('spelling fixes still reveal what they hide, in original positions', () => 
 test('missing types do not suppress unrelated missing value names', () => {
   const source = 'component A() { state p: Foo = 1 view { Text(Foo) Text(abc) } }'
   const expected = ['Unknown type Foo', 'Unknown name Foo', 'Unknown name abc']
-  assert.deepEqual(failures(() => compile(source)).map((e) => e.message), expected)
-  assert.deepEqual(diagnostics(source).map((e) => e.message), expected)
+  assert.deepEqual(
+    failures(() => compile(source)).map((e) => e.message),
+    expected
+  )
+  assert.deepEqual(
+    diagnostics(source).map((e) => e.message),
+    expected
+  )
 })
 
 test('parser resumes at indented peer declarations', () => {
   const { source, at } = marked(`    fn first() -> Int = ^= 1
     fn second() -> Int = ^* 2
     component A() { view { Text("ok") } }`)
-  assert.deepEqual(failures(() => compile(source)).map((e) => e.at), at)
+  assert.deepEqual(
+    failures(() => compile(source)).map((e) => e.at),
+    at
+  )
 })

@@ -1939,19 +1939,49 @@ function validate(ir, probeAt, verifyJS, editor) {
       // with a field on the component that owns them.
       const prefix = action.name.slice(0, action.name.indexOf('$') + 1)
       const local = new Map(prefix ? [...scope].filter(([name]) => name.startsWith(prefix)) : scope)
-      for (const p of action.params) {
-        typeExists(p.type, p, null, { links: [] })
-        unique(local, p, { kind: 'local', type: p.type })
+      const errors = collectErrors()
+      // Check one part, then continue. A name that the part would have declared
+      // stays known as broken, so its later uses are not reported again.
+      const attempt = (check, onFailure) => {
+        if (!recover) return check()
+        if (errors.full) return
+        const depth = closures.length,
+          zone = effectZone
+        try {
+          return check()
+        } catch (e) {
+          if (!(e instanceof FrameError) || e.code === 'E_PROBE') throw e
+          closures.length = depth
+          effectZone = zone
+          errors.add(relate(e))
+          onFailure?.()
+        }
       }
+      const broken = (names, name) => {
+        if (name && (!names.has(name) || names.get(name).kind === 'joining'))
+          names.set(name, { kind: 'broken' })
+      }
+      for (const p of action.params)
+        attempt(
+          () => {
+            typeExists(p.type, p, null, { links: [] })
+            unique(local, p, { kind: 'local', type: p.type })
+          },
+          () => broken(local, p.name)
+        )
+      // The order of writes decides how each await is checked. When that order
+      // is wrong, still check what each step contains.
+      let ordered = true
+      const misordered = () => (ordered = false)
       if (action.latest) {
         usesLatest = true
-        checkLatest(action, sources)
+        attempt(() => checkLatest(action, sources), misordered)
       }
       const foreign = new Map()
-      for (const s of allSteps(action.steps)) {
-        if (s.k !== 'await' || s.value.k !== 'call' || s.value.receiver) continue
+      const checkForeign = (s) => {
+        if (s.k !== 'await' || s.value.k !== 'call' || s.value.receiver) return
         const f = fns.get(s.value.name)
-        if (!f?.js) continue
+        if (!f?.js) return
         if (!f.js.effects.length) fail(s, 'Use this pure function in a normal expression', 'E1902')
         if (eager.has(f.js.moduleKey))
           fail(
@@ -1970,24 +2000,184 @@ function validate(ir, probeAt, verifyJS, editor) {
           )
         foreign.set(s, f)
       }
-      const mutation = !action.latest && mutationSteps(action, sources, foreign)
+      for (const s of allSteps(action.steps)) attempt(() => checkForeign(s), misordered)
+      const mutation =
+        !action.latest && ordered && attempt(() => mutationSteps(action, sources, foreign), misordered)
+      // The contract of an awaited call, when it has one of the expected kinds.
+      const contract = (read) => {
+        const call = read.value
+        if (foreign.has(read)) return foreign.get(read)
+        return call.k === 'call' && !call.receiver && call.name !== 'store.write'
+          ? sources.get(call.name)
+          : undefined
+      }
       const effects = new Set()
       let phase = 'action'
+      const checkStep = (s, local) => {
+        if (s.k === 'edit' || s.k === 'optimistic') effects.add('State')
+        if (s.k === 'await' || s.k === 'parallel')
+          for (const name of [
+            ...(foreign.get(s)?.js.effects ?? [
+              action.latest ? 'Read' : mutation ? 'Server' : 'Storage'
+            ]),
+            'Async',
+            'Fail'
+          ])
+            effects.add(name)
+        if (s.k === 'let' && (s.performed || s.value.k === 'perform')) {
+          effectZone = true
+          s.type = infer(s.value, local, phase)
+          effectZone = false
+          if (!wireData(s.type))
+            fail(s, 'A performed call must return data. A callback cannot escape its action.', 'E2103')
+          if (s.performed) {
+            usesCallbacks = true
+            s.hostReads = readsFor(s.value)
+            for (const read of s.hostReads) effects.add(read.effect)
+          } else {
+            usesHost = true
+            effects.add(s.value.effect)
+          }
+          unique(local, s, { kind: 'local', type: s.type })
+        } else if (s.k === 'let') {
+          const type = infer(s.value, local, phase)
+          if (isAction(type) || type.startsWith('Binding'))
+            fail(s, 'Capture data instead of an action or binding')
+          unique(local, s, { kind: 'local', type })
+          s.type = type
+        } else if (
+          mutation?.has?.(s) ||
+          foreign.has(s) ||
+          (action.latest && (s.k === 'await' || s.k === 'parallel')) ||
+          (!ordered && (s.k === 'parallel' || (s.k === 'await' && s.value.name !== 'store.write')))
+        ) {
+          // All sibling arguments see the same snapshot and suspension phase.
+          // Reserve names together so forward and backward references agree.
+          const parallel = s.k === 'parallel'
+          const group = parallel ? s.reads : [s]
+          if (parallel) {
+            usesParallel = true
+            for (const read of group) if (read.name) unique(local, read, { kind: 'joining' })
+          }
+          const checkCall = (read, src) => {
+            const call = read.value
+            checkArgs(call, src.params, (e, t) => infer(e, local, phase, t))
+            call.target = action.latest ? 'read' : foreign.has(read) ? 'foreign' : 'mutation'
+            call.type = read.type = src.result
+          }
+          const checkRecovery = (read, src) => {
+            if (src.failureType && !read.recover)
+              fail(
+                read.value,
+                'Missing recovery for ' + src.failureType,
+                'E2403',
+                'Add recover { ... } with a case for every failure.'
+              )
+            if (!read.recover) return
+            if (!src.failureType)
+              fail(read.recover, 'This source does not declare a failure type', 'E2402')
+            if (src.mutation) {
+              usesRecovery = true
+              for (const arm of read.recover.arms)
+                attempt(() => {
+                  if (arm.retry)
+                    fail(
+                      arm,
+                      'Server actions cannot retry automatically',
+                      'E2501',
+                      'Keep the draft after rollback and let the user submit a new action.'
+                    )
+                  if (!arm.fail)
+                    fail(
+                      arm,
+                      'A rejected write must fail with a message',
+                      'E2502',
+                      'Use fail with a String. Only the server can confirm the edit.'
+                    )
+                })
+            }
+            read.recover.failureType = src.failureType
+            checkMatch(read.recover, local, 'resumed', false, src.result, src.failureType)
+          }
+          for (const read of group) {
+            const src = contract(read)
+            if (!src) continue
+            attempt(() => checkCall(read, src))
+            attempt(() => checkRecovery(read, src))
+          }
+          for (const read of group) {
+            if (!read.name) continue
+            // The reply has a known type even when the arguments are wrong.
+            const src = contract(read)
+            const info = src ? { kind: 'local', type: src.result } : { kind: 'broken' }
+            if (parallel) local.set(read.name, info)
+            else unique(local, read, info)
+          }
+        } else if (s.k === 'await') {
+          if (s.recover) fail(s.recover, 'Storage writes do not declare typed failures', 'E2402')
+          const e = s.value
+          if (e.k !== 'call' || e.name !== 'store.write' || e.args.length !== 1 || e.args[0].name)
+            fail(s, 'Expected try await store.write(value)', 'E0412')
+          const t = infer(e.args[0].value, local, phase)
+          typeExists(t, e, null, { links: [] })
+        } else {
+          const assigned = new Set()
+          const checkChange = (x) => {
+            if (s.k === 'optimistic' || s.confirms) {
+              const [name] = x.target.path
+              if (local.get(name)?.kind === 'broken') dependsOn(x.target, name)
+              if (
+                x.op !== '=' ||
+                x.target.path.length !== 1 ||
+                local.get(name)?.kind !== 'state' ||
+                assigned.has(name)
+              )
+                fail(
+                  x,
+                  'A server write can assign each local state field once per block',
+                  'E1206',
+                  'Use = with a whole state field. Construct a replacement value for a nested edit.'
+                )
+              assigned.add(name)
+            }
+            const t = infer(x.target, local, 'edit')
+            if (x.target.origin === 'binding') {
+              if (action.latest) fail(x, 'A latest action can only edit its own state', 'E2202')
+              if (s.changes.length !== 1)
+                fail(x, 'A forwarded binding needs its own edit block', 'E0403')
+            } else if (x.target.origin !== 'state') fail(x, 'Only state can change in edit', 'E0403')
+            if (x.op !== '=' && t === 'Float') x.float = true
+            else if (x.op !== '=' && !(x.op === '+=' && t === 'String')) expect(x, t, 'Int')
+            expect(x.value, infer(x.value, local, 'edit', t), t)
+          }
+          for (const x of s.changes) attempt(() => checkChange(x))
+        }
+      }
       // True when later steps can still run.
       const checkSteps = (steps, local) => {
         for (const [i, s] of steps.entries()) {
           if (s.k === 'return') return false
           if (s.k === 'guard') {
-            const block = condition(s.present ? { ...s, capture: '$value' } : s, local, phase)
-            if (s.capture) local.set(s.capture, block.get(s.capture))
+            attempt(
+              () => {
+                const block = condition(s.present ? { ...s, capture: '$value' } : s, local, phase)
+                if (s.capture) local.set(s.capture, block.get(s.capture))
+              },
+              () => broken(local, s.capture)
+            )
             continue
           }
           if (s.k === 'branch') {
             // Each branch starts from the same point. Later steps have resumed
             // if any branch that reaches them has awaited.
             const before = phase
+            let block = new Map(local)
+            attempt(
+              () => (block = condition(s, local, phase)),
+              () => broken(block, s.capture)
+            )
             const ends = [
-              [s.yes, condition(s, local, phase)],
+              [s.yes, block],
               [s.no, new Map(local)]
             ].map(([branch, scope]) => {
               phase = before
@@ -1996,139 +2186,20 @@ function validate(ir, probeAt, verifyJS, editor) {
             phase = ends.includes('resumed') ? 'resumed' : before
             if (ends.every((end) => end === null)) {
               if (steps[i + 1])
-                fail(steps[i + 1], 'This step can never run after return', 'E0415')
+                attempt(() => fail(steps[i + 1], 'This step can never run after return', 'E0415'))
               return false
             }
             continue
           }
-          if (s.k === 'edit' || s.k === 'optimistic') effects.add('State')
-          if (s.k === 'await' || s.k === 'parallel')
-            for (const name of [
-              ...(foreign.get(s)?.js.effects ?? [
-                action.latest ? 'Read' : mutation ? 'Server' : 'Storage'
-              ]),
-              'Async',
-              'Fail'
-            ])
-              effects.add(name)
-          if (s.k === 'let' && (s.performed || s.value.k === 'perform')) {
-            effectZone = true
-            s.type = infer(s.value, local, phase)
-            effectZone = false
-            if (!wireData(s.type))
-              fail(s, 'A performed call must return data. A callback cannot escape its action.', 'E2103')
-            if (s.performed) {
-              usesCallbacks = true
-              s.hostReads = readsFor(s.value)
-              for (const read of s.hostReads) effects.add(read.effect)
-            } else {
-              usesHost = true
-              effects.add(s.value.effect)
+          const waits = s.k === 'await' || s.k === 'parallel'
+          attempt(
+            () => checkStep(s, local),
+            () => {
+              if (!waits) return broken(local, s.name)
+              for (const read of s.k === 'parallel' ? s.reads : [s]) broken(local, read.name)
             }
-            unique(local, s, { kind: 'local', type: s.type })
-          } else if (s.k === 'let') {
-            const type = infer(s.value, local, phase)
-            if (isAction(type) || type.startsWith('Binding'))
-              fail(s, 'Capture data instead of an action or binding')
-            unique(local, s, { kind: 'local', type })
-            s.type = type
-          } else if (
-            mutation?.has?.(s) ||
-            foreign.has(s) ||
-            (action.latest && (s.k === 'await' || s.k === 'parallel'))
-          ) {
-            // All sibling arguments see the same snapshot and suspension phase.
-            // Reserve names together so forward and backward references agree.
-            const parallel = s.k === 'parallel'
-            const group = parallel ? s.reads : [s]
-            if (parallel) {
-              usesParallel = true
-              for (const read of group) if (read.name) unique(local, read, { kind: 'joining' })
-            }
-            for (const read of group) {
-              const call = read.value
-              const src = foreign.get(read) ?? sources.get(call.name)
-              checkArgs(call, src.params, (e, t) => infer(e, local, phase, t))
-              call.target = action.latest ? 'read' : foreign.has(read) ? 'foreign' : 'mutation'
-              call.type = read.type = src.result
-              if (src.failureType && !read.recover)
-                fail(
-                  call,
-                  'Missing recovery for ' + src.failureType,
-                  'E2403',
-                  'Add recover { ... } with a case for every failure.'
-                )
-              if (read.recover) {
-                if (!src.failureType)
-                  fail(read.recover, 'This source does not declare a failure type', 'E2402')
-                if (src.mutation) {
-                  usesRecovery = true
-                  for (const arm of read.recover.arms) {
-                    if (arm.retry)
-                      fail(
-                        arm,
-                        'Server actions cannot retry automatically',
-                        'E2501',
-                        'Keep the draft after rollback and let the user submit a new action.'
-                      )
-                    if (!arm.fail)
-                      fail(
-                        arm,
-                        'A rejected write must fail with a message',
-                        'E2502',
-                        'Use fail with a String. Only the server can confirm the edit.'
-                      )
-                  }
-                }
-                read.recover.failureType = src.failureType
-                checkMatch(read.recover, local, 'resumed', false, src.result, src.failureType)
-              }
-            }
-            for (const read of group) {
-              if (!read.name) continue
-              const info = { kind: 'local', type: read.type }
-              if (parallel) local.set(read.name, info)
-              else unique(local, read, info)
-            }
-            phase = 'resumed'
-          } else if (s.k === 'await') {
-            if (s.recover) fail(s.recover, 'Storage writes do not declare typed failures', 'E2402')
-            const e = s.value
-            if (e.k !== 'call' || e.name !== 'store.write' || e.args.length !== 1 || e.args[0].name)
-              fail(s, 'Expected try await store.write(value)', 'E0412')
-            const t = infer(e.args[0].value, local, phase)
-            typeExists(t, e, null, { links: [] })
-            phase = 'resumed'
-          } else {
-            const assigned = new Set()
-            for (const x of s.changes) {
-              if (s.k === 'optimistic' || s.confirms) {
-                const [name] = x.target.path
-                if (
-                  x.op !== '=' ||
-                  x.target.path.length !== 1 ||
-                  local.get(name)?.kind !== 'state' ||
-                  assigned.has(name)
-                )
-                  fail(
-                    x,
-                    'A server write can assign each local state field once per block',
-                    'E1206',
-                    'Use = with a whole state field. Construct a replacement value for a nested edit.'
-                  )
-                assigned.add(name)
-              }
-              const t = infer(x.target, local, 'edit')
-              if (x.target.origin === 'binding') {
-                if (action.latest) fail(x, 'A latest action can only edit its own state', 'E2202')
-                if (s.changes.length !== 1)
-                  fail(x, 'A forwarded binding needs its own edit block', 'E0403')
-              } else if (x.target.origin !== 'state') fail(x, 'Only state can change in edit', 'E0403')
-              if (x.op !== '=' && t === 'Float') x.float = true
-              else if (x.op !== '=' && !(x.op === '+=' && t === 'String')) expect(x, t, 'Int')
-              expect(x.value, infer(x.value, local, 'edit', t), t)
-            }
-          }
+          )
+          if (waits) phase = 'resumed'
         }
         return true
       }
@@ -2136,14 +2207,17 @@ function validate(ir, probeAt, verifyJS, editor) {
       action.effects = [...effects]
       if (action.declared) {
         const seen = new Set()
-        for (const name of action.declared) {
-          if (
-            seen.has(name) ||
-            !['State', 'Server', 'Read', ...foreignEffects, 'Async', 'Fail'].includes(name)
-          )
-            fail(action, 'Unknown or repeated effect ' + name, 'E0413')
-          seen.add(name)
-        }
+        for (const name of action.declared)
+          attempt(() => {
+            if (
+              seen.has(name) ||
+              !['State', 'Server', 'Read', ...foreignEffects, 'Async', 'Fail'].includes(name)
+            )
+              fail(action, 'Unknown or repeated effect ' + name, 'E0413')
+            seen.add(name)
+          })
+        // A step that failed may not have reported every effect it needs.
+        if (errors.failed) errors.finish()
         for (const name of effects)
           if (!seen.has(name))
             fail(
@@ -2154,14 +2228,17 @@ function validate(ir, probeAt, verifyJS, editor) {
             )
       }
       const waits = allSteps(action.steps).some((s) => s.k === 'await' || s.k === 'parallel')
-      if (waits && !action.single && !action.latest && !mutation)
-        fail(
-          action,
-          foreign.size
-            ? 'JavaScript calls require a single action'
-            : 'An action that writes to storage must be declared single action',
-          'E0501'
+      if (ordered && waits && !action.single && !action.latest && !mutation)
+        attempt(() =>
+          fail(
+            action,
+            foreign.size
+              ? 'JavaScript calls require a single action'
+              : 'An action that writes to storage must be declared single action',
+            'E0501'
+          )
         )
+      errors.finish()
     }
     // An annotated field still has a known type when its value is wrong.
     const keepName = (d) => {
