@@ -153,6 +153,17 @@ export function resolveSlotBlocks(call, params, isComponent) {
 const isAction = (t) => t === 'Action' || t?.startsWith('Action<')
 const callable = (t) => t?.startsWith('(')
 const fnType = (args, result) => '(' + args.join(', ') + ') -> ' + result
+// The first read of an outer name in an expression, past any lambda that reuses it.
+function readsName(e, name) {
+  if (!e || typeof e !== 'object') return null
+  if (e.k === 'ref' && e.path[0] === name) return e
+  if (e.k === 'lambda' && e.params.some((p) => p.name === name)) return null
+  for (const child of Object.values(e)) {
+    const found = readsName(child, name)
+    if (found) return found
+  }
+  return null
+}
 function signature(t) {
   if (!callable(t)) return null
   let depth = 0,
@@ -525,17 +536,6 @@ function mutationStep(action, sources, foreign) {
     'E1205',
     'Capture values with let, optionally update state in optimistic, then use try await and an optional edit.'
   )
-}
-// The first read of an outer name in an expression, past any lambda that reuses it.
-function readsName(e, name) {
-  if (!e || typeof e !== 'object') return null
-  if (e.k === 'ref' && e.path[0] === name) return e
-  if (e.k === 'lambda' && e.params.some((p) => p.name === name)) return null
-  for (const child of Object.values(e)) {
-    const found = readsName(child, name)
-    if (found) return found
-  }
-  return null
 }
 function validate(ir, probeAt, verifyJS, editor) {
   const eager = prepareJS(ir, verifyJS)
