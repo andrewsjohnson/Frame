@@ -3564,7 +3564,7 @@ Cart.frame:8:14  E0202  Unknown name coupon
 </tr>
 <tr>
 <td>Actions</td>
-<td>One problem per action</td>
+<td>One problem per <code>let</code>, condition, assignment and branch step. For a call, one in its arguments and one for a missing or wrong <code>recover</code></td>
 </tr>
 <tr>
 <td>Views</td>
@@ -14557,11 +14557,7 @@ function createReactHost(React, ir, defaults = {}) {
         style: host.style
       },
       root && config.stylesheet !== false
-        ? h(
-            'style',
-            { 'data-frame-css': s.name },
-            emitCSS({ components: (config.program?.current ?? ir).components, design })
-          )
+        ? h('style', { 'data-frame-css': s.name }, emitCSS({ components: (config.program?.current ?? ir).components, design }))
         : null,
       s.view.map((v) => draw(v, instance, path))
     )

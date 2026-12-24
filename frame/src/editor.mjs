@@ -1712,8 +1712,15 @@ export function diagnostics(source, { ir, error } = {}) {
     for (const e of allErrors(error)) {
       const issue = issueAt(e, working, ir)
       const at = original(issue.at)
-      if (at === null || found.some((x) => x.at === at)) continue
+      if (at === null) continue
+      const known = found.find((x) => x.at === at)
+      // Repairing one name can reveal what a later misspelling meant.
+      if (known && (known.fix || !issue.fix || known.message !== issue.message)) continue
       if (issue.fix && issue.at !== issue.end) fixes.push({ ...issue })
+      if (known) {
+        known.fix = issue.fix
+        continue
+      }
       issue.end += at - issue.at
       issue.at = at
       const lines = source.slice(0, at).split('\n')
