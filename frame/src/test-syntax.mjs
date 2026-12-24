@@ -1,4 +1,4 @@
-import { Parser, FrameError, fail } from './parser.mjs'
+import { Parser, FrameError, fail, unescapeString } from './parser.mjs'
 import { widgets } from './check.mjs'
 import { normalize } from './machine.mjs'
 
@@ -10,7 +10,7 @@ class TestParser extends Parser {
     if (t.k !== 'string') fail(t, 'Expected a quoted string', 'E1300')
     this.i++
     try {
-      return JSON.parse(t.v)
+      return unescapeString(t.v.slice(1, -1))
     } catch {
       fail(t, 'Invalid string escape', 'E1300')
     }
@@ -21,11 +21,16 @@ class TestParser extends Parser {
     if (t.k === 'string') return { k: 'literal', at, type: 'String', value: this.quoted() }
     if (this.eat('-')) {
       const n = this.t
+      if (n.k === 'float') {
+        this.i++
+        return { k: 'literal', at, type: 'Float', value: -Number(n.v) }
+      }
       if (n.k !== 'int' || Number(n.v) > 2147483648) fail(n, 'Expected a signed 32-bit integer', 'E1310')
       this.i++
       return { k: 'literal', at, type: 'Int', value: -Number(n.v) || 0 }
     }
-    if (t.k === 'int' || t.k === 'color' || t.v === 'true' || t.v === 'false') return this.atom()
+    if (t.k === 'int' || t.k === 'float' || t.k === 'color' || t.v === 'true' || t.v === 'false')
+      return this.atom()
     if (this.eat('[')) return { k: 'list', at, items: this.many(']', () => this.expr(), true) }
     if (t.k !== 'id') fail(t, 'Expected a data literal or constructor', 'E1311')
     const name = this.name()
@@ -265,7 +270,7 @@ function dataChecker(ir, { id, label }) {
         return { tag: variant.name, values: Object.values(args({ ...v, args: v.args ?? [] }, params)) }
       }
     }
-    if (!rec && !sum && !['List', 'Int', 'Bool', 'String', 'Color', 'Length'].includes(base))
+    if (!rec && !sum && !['List', 'Int', 'Float', 'Bool', 'String', 'Color', 'Length'].includes(base))
       fail(v, 'Tests need data values, found ' + label(type), 'E1311')
     const found = v.k === 'literal' ? v.type : v.k === 'list' ? 'List' : v.name
     fail(v, 'Expected ' + label(type) + ', found ' + found, 'E1310')

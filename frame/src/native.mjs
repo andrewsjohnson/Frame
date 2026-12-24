@@ -40,6 +40,8 @@ export function emitC(ir) {
         return Object.hasOwn(bin, e.op)
           ? `${bin[e.op]}(${val(e.a)},${val(e.b)})`
           : `(${val(e.a)} ${e.op} ${val(e.b)})`
+      case 'choose':
+        return `(${val(e.test)} ? ${val(e.yes)} : ${val(e.no)})`
       case 'call':
         return (
           (e.target === 'fn' ? 'fn_' + e.name : std[e.name]) +

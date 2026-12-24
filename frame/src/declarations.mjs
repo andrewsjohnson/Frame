@@ -76,6 +76,7 @@ function schema(ir) {
       case 'String':
         return 'string'
       case 'Int':
+      case 'Float':
       case 'Length':
         return 'number'
       case 'Bool':

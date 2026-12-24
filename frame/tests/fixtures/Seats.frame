@@ -1,0 +1,51 @@
+record Seat {
+    id: Int,
+    name: String,
+    active: Bool
+}
+
+fn activate(seats: List<Seat>, id: Int) -> List<Seat> = seats.map(s => if s.id == id {
+    Seat(s.id, s.name, true)
+} else {
+    s
+})
+
+fn price(seats: Int) -> Float = if seats > 10 { 7.5 } else if seats > 2 { 9.0 } else { 0 }
+
+/// Choose values from Bool conditions in state, actions, props and styles.
+component Seats(limit: Int = 3) {
+    state seats = [Seat(1, "Ada", true), Seat(2, "Lin", false)]
+    state open = false
+    state count = 1
+    let label = if open { "Close" } else { "Open" }
+    let cost = max(price(count), 1.25) * float(count)
+
+    action toggle() {
+        edit {
+            open = if open { false } else { true }
+        }
+    }
+
+    action add() {
+        edit {
+            count = if count < limit { count + 1 } else { count }
+            seats = activate(seats, 2)
+        }
+    }
+
+    view {
+        Button(label, onPress: toggle)
+        Button("Add", onPress: add)
+        Text("Cost {fixed(cost, 2)}", padding: if open { 8px } else { 2px })
+        for seat in seats key seat.id {
+            Text(if seat.active { seat.name } else { "Invited" })
+        }
+        if count == 1 {
+            Text("One seat")
+        } else if count == 2 {
+            Text("Two seats")
+        } else {
+            Text("Many seats")
+        }
+    }
+}

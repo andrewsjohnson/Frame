@@ -1,6 +1,27 @@
 // Both evaluators use the same scalar semantics. The general evaluator
 // additionally supplies structural equality for records, lists and variants.
-export function scalarBinary(op, a, b, compare) {
+// Float arithmetic is IEEE 754 double precision. A result must stay finite.
+function finite(x) {
+  if (!Number.isFinite(x)) throw Error('Float result is not finite')
+  return x
+}
+function toInt(x) {
+  if (x < -2147483648 || x > 2147483647) throw Error('Float does not fit in Int')
+  return x | 0
+}
+export function scalarBinary(op, a, b, compare, float) {
+  if (float)
+    switch (op) {
+      case '+':
+        return finite(a + b)
+      case '-':
+        return finite(a - b)
+      case '*':
+        return finite(a * b)
+      case '/':
+        if (!b) throw Error('Division by zero')
+        return finite(a / b)
+    }
   switch (op) {
     case '+':
       return typeof a === 'number' ? (a + b) | 0 : a + b
@@ -42,7 +63,15 @@ export const scalarBuiltins = {
   },
   min: Math.min,
   max: Math.max,
-  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x))
+  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x)),
+  float: (n) => n,
+  round: (x) => toInt(Math.round(x)),
+  floor: (x) => toInt(Math.floor(x)),
+  ceil: (x) => toInt(Math.ceil(x)),
+  fixed: (x, digits) => {
+    if (digits < 0 || digits > 20) throw Error('fixed needs 0 to 20 digits')
+    return x.toFixed(digits)
+  }
 }
 
 const scalarModules = new WeakMap()
@@ -62,6 +91,7 @@ export function loadScalarModule(ir) {
 
 export function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
+  if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()

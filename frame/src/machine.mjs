@@ -57,8 +57,8 @@ function pathName(path) {
   for (const k of path) name += k?.[rowKey] ? '[' + JSON.stringify(k.key) + ']' : (name ? '.' : '') + k
   return name
 }
-export function binary(op, a, b) {
-  return scalarBinary(op, a, b, equal)
+export function binary(op, a, b, float) {
+  return scalarBinary(op, a, b, equal, float)
 }
 const lib = {
   filter: (xs, keep) => listValue(xs.filter((x) => keep(x))),
@@ -250,6 +250,8 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
             })
         )
       }
+      case 'choose':
+        return run(run(e.test) ? e.yes : e.no)
       case 'literal':
         return e.value
       case 'ref': {
@@ -275,12 +277,12 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
         return { path: freeze(path), value: run(e.ref) }
       }
       case 'unary':
-        return e.op === '!' ? !run(e.a) : -run(e.a) | 0
+        return e.op === '!' ? !run(e.a) : e.float ? -run(e.a) : -run(e.a) | 0
       case 'binary': {
         const a = run(e.a)
         if (e.op === '&&') return a && run(e.b)
         if (e.op === '||') return a || run(e.b)
-        const result = binary(e.op, a, run(e.b))
+        const result = binary(e.op, a, run(e.b), e.float)
         if (typeof result === 'string' && result.length > 65536)
           throw Error('Text exceeds 65536 characters')
         return result
@@ -1193,7 +1195,7 @@ export function mount(ir, options = {}) {
             const path = x.target.path
             const env = { ...values(props, true), ...status, ...next, ...locals }
             const right = run(x.value, env)
-            const v = x.op === '=' ? right : binary(x.op[0], read(env, path), right)
+            const v = x.op === '=' ? right : binary(x.op[0], read(env, path), right, x.float)
             if (x.target.origin === 'binding') bind(path, v)
             else next = setPath(next, path, v)
           }

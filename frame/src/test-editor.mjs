@@ -51,6 +51,7 @@ function labelsIn(component, components) {
 
 const scalar = new Map([
   ['Int', '0'],
+  ['Float', '0.0'],
   ['Length', '1px'],
   ['String', '""'],
   ['Color', '#000000'],

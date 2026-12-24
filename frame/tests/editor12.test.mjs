@@ -45,6 +45,7 @@ test('server action snippets create data-only contracts and preserve existing de
     assert.deepEqual(at('record Item{id:Int} ' + context).names, [
       'Bool',
       'Color',
+      'Float',
       'Int',
       'Item',
       'Length',
