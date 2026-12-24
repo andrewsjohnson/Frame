@@ -92,6 +92,8 @@ export const builtins = {
   all: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: 'Bool' },
   lookup: { param: 'T,K', args: ['items:List<T>', 'key:(T) -> K', 'value:K'], result: '?<T>' }
 }
+// map also accepts a callback that takes each item's position.
+const indexedMap = { ...builtins.map, args: ['items:List<T>', 'transform:(T, Int) -> U'] }
 // Built-ins added after 1.0 yield to a project's own declaration of the same
 // name, so an existing `fn round` keeps compiling and keeps its meaning.
 const original =
@@ -204,7 +206,7 @@ function applyType(t, param, actual) {
 }
 // Marks a type variable that has no binding yet.
 const unknown = '*'
-function checkArgs(call, params, infer, { param, result, hint } = {}) {
+function checkArgs(call, params, infer, { param, result, hint, mapCallback } = {}) {
   const names = new Set(variables(param))
   const bindings = new Map()
   function substitute(t, partial = false) {
@@ -271,7 +273,13 @@ function checkArgs(call, params, infer, { param, result, hint } = {}) {
   for (const a of call.args) {
     const slot = params.find((p) => p.name === a.name)
     const actual = infer(a.value, context(slot.type))
-    unify(slot.type, actual, a.value)
+    if (mapCallback && slot.name === 'transform') {
+      // The inferred type, not the syntax used to obtain the callback, decides
+      // which calling convention is emitted. Keep unary IR byte-for-byte stable.
+      if (signature(actual)?.args.length === 2) call.indexed = true
+      else delete call.indexed
+      unify(call.indexed ? '(T, Int) -> U' : '(T) -> U', actual, a.value)
+    } else unify(slot.type, actual, a.value)
   }
   for (const param of names)
     if (!bindings.has(param))
@@ -822,7 +830,7 @@ function validate(ir, probeAt, verifyJS, editor) {
       sum = outer(type) === 'Resource' ? resourceType : sums.get(outer(type))
     if (!sum) fail(e, 'match needs a variant type, found ' + type, 'E0603')
     const remaining = new Map(sum.variants.map((v) => [v.name, v]))
-    let result = hint
+    let result = hint?.includes(unknown) ? undefined : hint
     // A bare none takes its type from the other cases, so look at it last.
     const arms =
       view || hint ? e.arms : [...e.arms].sort((a, b) => isNone(a.body, scope) - isNone(b.body, scope))
@@ -843,7 +851,7 @@ function validate(ir, probeAt, verifyJS, editor) {
       if (view) views(a.body, block)
       else if (a.fail) expect(a.body, infer(a.body, block, phase, 'String'), 'String')
       else {
-        const actual = infer(a.body, block, phase, result)
+        const actual = infer(a.body, block, phase, result ?? hint)
         result = (!hint && result && join(result, actual)) || (result ?? actual)
         expect(a.body, actual, result)
         if (isAction(actual) || actual.startsWith('Binding<'))
@@ -1426,7 +1434,9 @@ function validate(ir, probeAt, verifyJS, editor) {
           Object.hasOwn(builtins, e.name) &&
           (e.builtin || !(yielding.has(e.name) && (fns.has(e.name) || records.has(e.name))))
         ) {
-          const sig = builtins[e.name]
+          // Pass a position only to a callback that declares one, so every other
+          // callback is called exactly as before.
+          const sig = e.name === 'map' && callbackSize(e, scope) > 1 ? indexedMap : builtins[e.name]
           def = {
             ...sig,
             params: sig.args.map((s) => {
@@ -1449,7 +1459,8 @@ function validate(ir, probeAt, verifyJS, editor) {
           e.type = checkArgs(e, def.params, sub, {
             param: def.param,
             result: def.result || def.name,
-            hint
+            hint,
+            mapCallback: e.target === 'builtin' && e.name === 'map'
           })
         if (
           receiver &&
@@ -1491,6 +1502,48 @@ function validate(ir, probeAt, verifyJS, editor) {
         fail(e, 'Unknown expression')
     }
     return e.type
+  }
+  // Supply contextual types for lambdas and generic function references. For
+  // computed callbacks, declared return types and branches supply the same
+  // arity hint; checkArgs always verifies the actual inferred callable type.
+  function callbackSize(call, scope) {
+    const value = (call.args.find((a) => a.name === 'transform') ?? call.args[1])?.value
+    function typeOfRef(node) {
+      if (node?.k === 'function') {
+        const f = fns.get(node.name)
+        return f && fnType(f.params.map((p) => p.type), f.result)
+      }
+      if (node?.k !== 'ref' || node.path.length !== 1) return
+      const local = scope.get(node.path[0])
+      if (local) return local.type
+      const f = fns.get(node.path[0])
+      return f && fnType(f.params.map((p) => p.type), f.result)
+    }
+    function size(node) {
+      if (!node) return
+      if (node.k === 'lambda') return node.params.length
+      if (node.k === 'choose') return size(node.yes) ?? size(node.no)
+      if (node.k === 'match') return node.arms.map((a) => size(a.body)).find((n) => n != null)
+      if (node.k === 'call') {
+        const local = scope.get(node.name)
+        const f = fns.get(node.name)
+        const result = local ? signature(local.type)?.result : f?.result
+        const arity = signature(result)?.args.length
+        if (arity != null) return arity
+        // A generic identity-like function can return one of its arguments.
+        if (!local && f && variables(f.param).includes(result)) {
+          const i = f.params.findIndex((p) => p.type === result)
+          if (i >= 0) {
+            const argument = node.args.find((a) => a.name === f.params[i].name) ??
+              (node.receiver && i === 0 ? { value: node.receiver } : node.args[i - (node.receiver ? 1 : 0)])
+            return size(argument?.value)
+          }
+        }
+      }
+      if (node.k === 'invoke') return signature(signature(typeOfRef(node.callee))?.result)?.args.length
+      return signature(typeOfRef(node))?.args.length
+    }
+    return size(value) ?? 1
   }
   // Group content at the call site. Only a direct named block supplies a
   // slot. Bare placeholders still render in the caller's lexical scope.

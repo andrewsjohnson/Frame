@@ -276,12 +276,15 @@ function request(doc, method, position, snippets) {
   const result = complete(text, caret, { ir: doc.view, explicit: true })
   if (method === 'textDocument/signatureHelp') {
     if (!result.signature) return null
-    const parameters = [...result.signature.matchAll(/\b(\w+)\s*:/g)].map((m) => ({ label: m[1] }))
+    const signatures = result.signature.split('  |  ').map((label) => ({
+      label,
+      parameters: [...label.matchAll(/\b(\w+)\s*:/g)].map((m) => ({ label: m[1] }))
+    }))
     const activeParameter = Math.max(
       0,
-      parameters.findIndex((p) => p.label === result.parameter)
+      signatures[0].parameters.findIndex((p) => p.label === result.parameter)
     )
-    return { signatures: [{ label: result.signature, parameters }], activeSignature: 0, activeParameter }
+    return { signatures, activeSignature: 0, activeParameter }
   }
   return result.items.map((item, index) => {
     let newText = item.text
