@@ -1,0 +1,59 @@
+import "./fixtures/Labels.frame"
+
+test "A rejected rename leaves a newer rename of another row alone" {
+    mount Labels()
+    press "First"
+    let first = take labels.rename(1, "ONE")
+    press "Second"
+    let second = take labels.rename(2, "TWO")
+    expect Text("1:ONE")
+    expect Text("2:TWO")
+    reject first with Denied
+    expect Text("1:one")
+    expect Text("2:TWO")
+    resolve second with "TWO"
+    expect Text("1:one")
+    expect Text("2:TWO")
+    expect rename.pending == false
+}
+
+test "A late refusal still rolls back after the newer rename is confirmed" {
+    mount Labels()
+    press "First"
+    let first = take labels.rename(1, "ONE")
+    press "Second"
+    let second = take labels.rename(2, "TWO")
+    resolve second with "TWO"
+    expect Text("1:ONE")
+    expect Text("2:TWO")
+    reject first with Denied
+    expect Text("1:one")
+    expect Text("2:TWO")
+}
+
+test "Replies in order keep both renames" {
+    mount Labels()
+    press "First"
+    let first = take labels.rename(1, "ONE")
+    press "Second"
+    let second = take labels.rename(2, "TWO")
+    resolve first with "ONE"
+    reject second with Denied
+    expect Text("1:ONE")
+    expect Text("2:two")
+    expect rename.error == "Label 2 is locked."
+}
+
+test "Both refusals restore the original list" {
+    mount Labels()
+    press "First"
+    let first = take labels.rename(1, "ONE")
+    press "Second"
+    let second = take labels.rename(2, "TWO")
+    reject second with Denied
+    expect Text("1:ONE")
+    expect Text("2:two")
+    reject first with Denied
+    expect Text("1:one")
+    expect Text("2:two")
+}

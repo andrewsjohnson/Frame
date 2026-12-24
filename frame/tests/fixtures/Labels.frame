@@ -1,0 +1,36 @@
+type Refusal = Denied
+
+record Label {
+    id: Int,
+    title: String
+}
+
+fn put(xs: List<Label>, id: Int, to: String) -> List<Label> = xs.filter(l => l.id != id)
+    .append(Label(id, to))
+
+server action labels.rename(id: Int, title: String) -> String throws Refusal
+
+/// Two renames can be open at once. Each one edits the same list.
+client component Labels() {
+    state labels = [Label(1, "one"), Label(2, "two")]
+
+    action rename(id: Int, to: String) {
+        optimistic {
+            labels = put(labels, id, to)
+        }
+        try await labels.rename(id, to) recover {
+            Denied => fail "Label {id} is locked."
+        }
+    }
+
+    view {
+        Button("First", onPress: rename(1, "ONE"))
+        Button("Second", onPress: rename(2, "TWO"))
+        for label in labels key label.id {
+            Text("{label.id}:{label.title}")
+        }
+        if let message = rename.error {
+            ErrorText(message)
+        }
+    }
+}
