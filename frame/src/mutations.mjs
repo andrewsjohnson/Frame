@@ -8,6 +8,7 @@ function readsOwnField(x, field, bound) {
   if (x.k === 'ref' && x.path?.[0] === field) return !bound?.has(field)
   let inner = bound
   if (x.k === 'lambda') inner = new Set([...(bound ?? []), ...x.params.map((p) => p.name)])
+  else if (x.k === 'choose' && x.capture) inner = new Set([...(bound ?? []), x.capture])
   else if (Array.isArray(x.names) && x.names.every((n) => typeof n === 'string'))
     inner = new Set([...(bound ?? []), ...x.names])
   for (const key in x) if (key !== 'type' && readsOwnField(x[key], field, inner)) return true

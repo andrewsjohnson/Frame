@@ -6,6 +6,8 @@ export function listValue(xs) {
 }
 
 export function normalize(program, t, v, prior) {
+  if (t.startsWith('?<'))
+    return v == null ? null : normalize(program, t.slice(2, -1), v, prior ?? undefined)
   // Prior values of this same field have already passed this validation.
   if (prior !== undefined && v === prior) return prior
   const scalar = scalarValue(t, v)
@@ -44,14 +46,16 @@ export function normalize(program, t, v, prior) {
     v &&
     typeof v === 'object' &&
     !Array.isArray(v) &&
-    Object.keys(v).length === def.params.length &&
-    def.params.every((f) => Object.hasOwn(v, f.name))
+    def.params.every((f) => Object.hasOwn(v, f.name) || f.type.startsWith('?<'))
   ) {
-    // Preserve identity only after checking every incoming field. A server
-    // can change a record even when it echoes the same ID and revision.
+    // Keep only declared fields, so a server can add a field before its clients
+    // know about it. Preserve identity only after checking every incoming field.
+    // A server can change a record even when it echoes the same ID and revision.
     let out = prior === undefined ? {} : prior
     for (const { name, type } of def.params) {
-      const next = normalize(program, type, v[name], prior?.[name])
+      // An optional field can be absent. Never read an inherited member, such as
+      // toString, in its place.
+      const next = normalize(program, type, Object.hasOwn(v, name) ? v[name] : undefined, prior?.[name])
       if (out === prior) {
         if (Object.is(next, prior[name])) continue
         out = { ...prior }
@@ -68,6 +72,11 @@ export function normalize(program, t, v, prior) {
     return out === prior ? prior : Object.freeze(out)
   }
   throw TypeError('Expected a ' + t + ' value')
+}
+
+// Action branches hold steps of their own. Visit all of them in source order.
+export function allSteps(steps) {
+  return steps.flatMap((s) => (s.k === 'branch' ? [s, ...allSteps(s.yes), ...allSteps(s.no)] : [s]))
 }
 
 export function selectArm(node, value, env) {

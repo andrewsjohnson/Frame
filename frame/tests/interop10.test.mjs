@@ -95,7 +95,9 @@ test('typed callback props normalize a data payload, track replacement and suppo
   assert.ok(Object.isFrozen(picked.values))
   await assert.rejects(onPick({ ...value, values: [1, 2.5] }), /Int/)
   await assert.rejects(onPick({ ...value, ink: 'blue' }), /Color/)
-  await assert.rejects(onPick({ ...value, unsafe: true }), /Choice/)
+  // A host can send fields that this version of the program does not know.
+  await onPick({ ...value, unsafe: true })
+  assert.deepEqual(picked, { ...value, ink: '#aabbff' })
   await onOpen({ type: 'click' })
   assert.deepEqual(opened, [])
   await snapshot(m).view[1].args.onPress()

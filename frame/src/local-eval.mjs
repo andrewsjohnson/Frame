@@ -31,6 +31,7 @@ export function localEngine(ir, wasm, observer) {
             : -evaluate(e.a, env) | 0
       case 'binary': {
         const a = evaluate(e.a, env)
+        if (e.op === '??') return a ?? evaluate(e.b, env)
         if (e.op === '&&') return a && evaluate(e.b, env)
         if (e.op === '||') return a || evaluate(e.b, env)
         const result = scalarBinary(e.op, a, evaluate(e.b, env), undefined, e.float)

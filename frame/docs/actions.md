@@ -55,10 +55,11 @@ server component Page(initial: String = "Tidal glass") {
 
 The bodyless declaration is a public contract. Call it directly in a client action. Arguments may be named or positional. The optional `invalidates` list names one or more ordinary read sources separated by commas. The host supplies the implementation separately.
 
-1. Capture inputs with any number of leading `let` statements. Frame evaluates the call arguments and proposed changes against the values at invocation.
-2. Optionally make provisional changes in `optimistic`. A write without this block can wait to show a result.
-3. Send one `try await` call. Use `let accepted = try await ...` to name the validated result or omit the binding to discard it.
-4. Optionally apply a final `edit`. Its expressions see the captured environment, the proposed changes and the typed reply. Each block evaluates assignments in order. A proposed field without a final assignment keeps its proposed value on success.
+1. Optionally check a condition first. `if name == "" { return }` skips the write without changing the pending status. A write can also sit inside a final `if` with no `else`.
+2. Capture inputs with any number of leading `let` statements. Frame evaluates the call arguments and proposed changes against the values at invocation.
+3. Optionally make provisional changes in `optimistic`. A write without this block can wait to show a result.
+4. Send one `try await` call. Use `let accepted = try await ...` to name the validated result or omit the binding to discard it.
+5. Optionally apply a final `edit`. Its expressions see the captured environment, the proposed changes and the typed reply. Each block evaluates assignments in order. A proposed field without a final assignment keeps its proposed value on success.
 
 Each block may assign each **whole local state field** once with `=`. Replace a record as a unit. Compound assignments, nested paths, derived names, bindings and multiple writes in one action are outside this first version. The compiler infers `Server`, `Async` and `Fail`, plus `State` for either state block. An ordinary `action` permits overlapping writes. Use `single action` to ignore a second invocation while one is in progress. The older `store.write` adapter still requires `single`.
 

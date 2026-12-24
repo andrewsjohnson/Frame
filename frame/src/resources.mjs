@@ -399,6 +399,8 @@ export function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {})
     const url = new URL(endpoint, globalThis.location?.href)
     if (!['http:', 'https:'].includes(url.protocol)) throw Error('Expected an HTTP or HTTPS endpoint')
     for (const [name, value] of Object.entries(args)) {
+      // A missing optional argument has no spelling in a URL, so leave it out.
+      if (value === null) continue
       if (!['string', 'number', 'boolean'].includes(typeof value))
         throw Error('A GET parameter must be scalar: ' + name)
       url.searchParams.set(name, String(value))

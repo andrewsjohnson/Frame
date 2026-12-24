@@ -246,13 +246,15 @@ function dataChecker(ir, { id, label }) {
       inputs.set(param.name, checked(a.value, param.type))
     }
     for (const p of params)
-      if (!p.init && p.type !== 'View?' && !inputs.has(p.name))
+      if (!p.init && p.type !== 'View?' && !p.type.startsWith('?<') && !inputs.has(p.name))
         fail(call.site ?? call, 'Missing ' + p.name + ' in ' + call.name, 'E1309')
     return Object.fromEntries(
       params.filter((p) => inputs.has(p.name)).map((p) => [p.name, inputs.get(p.name)])
     )
   }
   function read(v, type) {
+    if (type.startsWith('?<'))
+      return v.k === 'ctor' && v.name === 'none' && !v.args ? null : read(v, type.slice(2, -1))
     if (v.k === 'literal' && v.type === type) return v.value
     const base = type.split('<')[0],
       arg = type.slice(base.length + 1, -1)
