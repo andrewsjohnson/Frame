@@ -1,0 +1,264 @@
+name: Frame CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frame-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compiler:
+    name: Compiler and runtime (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    defaults:
+      run:
+        working-directory: frame
+    steps:
+      # The remote can use SHA-256. actions/checkout initializes SHA-1.
+      - name: Checkout exact event commit and verify PR integration
+        working-directory: .
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHECKOUT_TOKEN: ${{ github.token }}
+        run: |
+          case "${#EVENT_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) echo "Unexpected commit hash format"; exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          auth="$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          git fetch --no-tags --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*'
+          if ! git cat-file -e "$EVENT_SHA^{commit}" 2>/dev/null; then
+            if [ -n "$PR_NUMBER" ]; then
+              git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+            fi
+            if ! git cat-file -e "$EVENT_SHA^{commit}" 2>/dev/null; then
+              git fetch --no-tags origin "$EVENT_SHA"
+            fi
+          fi
+          if [ -n "$PR_BASE" ] && ! git cat-file -e "$PR_BASE^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$PR_BASE"
+          fi
+          unset CHECKOUT_TOKEN auth GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          git checkout --detach "$EVENT_SHA"
+          test "$(git rev-parse HEAD)" = "$EVENT_SHA"
+          if [ -n "$PR_BASE" ]; then
+            git -c user.name='Frame CI' -c user.email='frame-ci@users.noreply.github.com' merge --no-commit --no-ff "$PR_BASE"
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - run: npm run test:node
+      - run: node tools/verify-rc.mjs
+      - run: node tools/release-check.mjs
+      - run: node tools/rebuild-seed.mjs --check
+
+  editor:
+    name: VS Code integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      # The remote can use SHA-256. actions/checkout initializes SHA-1.
+      - name: Checkout exact event commit and verify PR integration
+        working-directory: .
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHECKOUT_TOKEN: ${{ github.token }}
+        run: |
+          case "${#EVENT_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) echo "Unexpected commit hash format"; exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          auth="$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          git fetch --no-tags --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*'
+          if ! git cat-file -e "$EVENT_SHA^{commit}" 2>/dev/null; then
+            if [ -n "$PR_NUMBER" ]; then
+              git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+            fi
+            if ! git cat-file -e "$EVENT_SHA^{commit}" 2>/dev/null; then
+              git fetch --no-tags origin "$EVENT_SHA"
+            fi
+          fi
+          if [ -n "$PR_BASE" ] && ! git cat-file -e "$PR_BASE^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$PR_BASE"
+          fi
+          unset CHECKOUT_TOKEN auth GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          git checkout --detach "$EVENT_SHA"
+          test "$(git rev-parse HEAD)" = "$EVENT_SHA"
+          if [ -n "$PR_BASE" ]; then
+            git -c user.name='Frame CI' -c user.email='frame-ci@users.noreply.github.com' merge --no-commit --no-ff "$PR_BASE"
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  relay:
+    name: Relay React integration and browser smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: Relay
+    steps:
+      # The remote can use SHA-256. actions/checkout initializes SHA-1.
+      - name: Checkout exact event commit and verify PR integration
+        working-directory: .
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHECKOUT_TOKEN: ${{ github.token }}
+        run: |
+          case "${#EVENT_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) echo "Unexpected commit hash format"; exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          auth="$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          git fetch --no-tags --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*'
+          if ! git cat-file -e "$EVENT_SHA^{commit}" 2>/dev/null; then
+            if [ -n "$PR_NUMBER" ]; then
+              git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+            fi
+            if ! git cat-file -e "$EVENT_SHA^{commit}" 2>/dev/null; then
+              git fetch --no-tags origin "$EVENT_SHA"
+            fi
+          fi
+          if [ -n "$PR_BASE" ] && ! git cat-file -e "$PR_BASE^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$PR_BASE"
+          fi
+          unset CHECKOUT_TOKEN auth GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          git checkout --detach "$EVENT_SHA"
+          test "$(git rev-parse HEAD)" = "$EVENT_SHA"
+          if [ -n "$PR_BASE" ]; then
+            git -c user.name='Frame CI' -c user.email='frame-ci@users.noreply.github.com' merge --no-commit --no-ff "$PR_BASE"
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Relay/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run demo
+      - name: Locate Chrome
+        run: |
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          test -x "$chrome"
+          echo "RELAY_CHROME=$chrome" >> "$GITHUB_ENV"
+      - run: npm run test:browser
+      - run: npm run test:reflow
+
+  handbook:
+    name: Handbook and playground smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frame/docs
+    steps:
+      # The remote can use SHA-256. actions/checkout initializes SHA-1.
+      - name: Checkout exact event commit and verify PR integration
+        working-directory: .
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHECKOUT_TOKEN: ${{ github.token }}
+        run: |
+          case "${#EVENT_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) echo "Unexpected commit hash format"; exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          auth="$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          git fetch --no-tags --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*'
+          if ! git cat-file -e "$EVENT_SHA^{commit}" 2>/dev/null; then
+            if [ -n "$PR_NUMBER" ]; then
+              git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+            fi
+            if ! git cat-file -e "$EVENT_SHA^{commit}" 2>/dev/null; then
+              git fetch --no-tags origin "$EVENT_SHA"
+            fi
+          fi
+          if [ -n "$PR_BASE" ] && ! git cat-file -e "$PR_BASE^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$PR_BASE"
+          fi
+          unset CHECKOUT_TOKEN auth GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          git checkout --detach "$EVENT_SHA"
+          test "$(git rev-parse HEAD)" = "$EVENT_SHA"
+          if [ -n "$PR_BASE" ]; then
+            git -c user.name='Frame CI' -c user.email='frame-ci@users.noreply.github.com' merge --no-commit --no-ff "$PR_BASE"
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            frame/docs/package-lock.json
+            frame/playground/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Install playground dependencies
+        working-directory: frame/playground
+        run: npm ci
+      - name: Build and pack playground from the tested source
+        working-directory: frame/playground
+        run: |
+          npm run build
+          node pack.mjs
+      - name: Locate Chrome
+        run: |
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          test -x "$chrome"
+          echo "FRAME_CHROME=$chrome" >> "$GITHUB_ENV"
+      - run: npm test
