@@ -293,3 +293,20 @@ A branch is a pointer to its latest frame. Prior frames are shared across branch
 ## Where to extend it
 
 Stable identifiers for declaration sites would allow more ambitious layout changes to preserve state. Modules with explicit exports and typed interfaces could let the compiler invalidate a changed view without restarting an unchanged resource. Native graphical rendering could consume the same view instructions. The current native terminal target is intentionally smaller.
+
+## Language sort tables
+
+`src/collation-data.mjs` is generated. `node tools/build-collation.mjs` derives it from the Unicode rules in the Node that runs it and records that Unicode and CLDR version in the file. It stops if that Node has no rules for a language. Regenerate only to adopt a newer Unicode release, because the result can reorder existing lists. Record that change in the release notes.
+
+The runtime in `src/collation.mjs` turns text into a key that ordinary string comparison puts in order, so incremental and full sorts share one path. It must not call `normalize`, `toLowerCase`, `localeCompare` or `Intl`, because those follow the Unicode version of the host. The table carries what it needs instead: the combining marks it knows, in order, and the letters that Unicode defines as a base letter with marks. A test replaces those host functions with wrong answers and expects the same keys.
+
+`node tools/build-collation.mjs --verify` compares the tables with the Node that made them and exits with an error on any difference. It refuses to run on another Unicode version. It checks random words with mixed case, separate marks, full-width forms and invisible characters, and lists of words that have gone wrong before. `tests/collation.test.mjs` runs a shorter pass when the versions match.
+
+Known differences from Unicode's own order:
+
+- The table covers common punctuation and the Latin, Greek, Cyrillic, Hebrew, Arabic, Japanese, Korean and Chinese scripts. Kana is in the Japanese table only. Other characters follow by code point.
+- A letter outside the table that Unicode defines as a base letter with marks sorts with that base letter.
+- Two marks of one kind on one letter are read in a fixed order, not as typed.
+- A mark on Turkish dotless ı loses its case.
+- In Korean, a Latin letter directly after a syllable compares with the whole syllable.
+- Tabs and line breaks are ignored.

@@ -1383,6 +1383,24 @@ component Picker() {
 }</code></pre></div><p>Functions accept multiple type parameters. A sum type can take one. Arguments can be nested, as in <code>List&lt;Focus&lt;Int&gt;&gt;</code>. A generic function must type-check for every permitted substitution. Data constructors share a global namespace. Use ordinary positional arguments to supply payloads. A case with no payload can be used as a bare name. Context helps determine its type. For an empty list, write e.g. <code>state ids: List&lt;Int&gt; = []</code>. Inference proceeds from expected types and then left to right through the arguments.</p>
 <p>Use <code>match</code> for data or views. Each case must appear exactly once, and bindings must match the constructor's arity. All expression cases must produce the same type. A view case may use a single control or a braced block of controls. Payload patterns are flat. A new branch can change which fields a derived calculation depends on.</p>
 <p><code>reverse(xs)</code> and <code>rotate(xs)</code> return a reversed list and a list with its first item moved to the end, respectively. <code>append(xs, x)</code> adds one item. <code>remove(xs, x)</code> removes every equal item. <code>count(xs)</code> gives the length. These operations leave the original list unchanged. Lists are limited to 2,048 elements. Duplicate keys in one list cause R0602 and prevent the edit from committing.</p>
+<h3 id="language--sort-in-a-language">Sort in a language</h3>
+<p>Plain <code>sortBy</code> compares UTF-16 code units. That is fast and predictable, but it puts <code>Zoë</code> before <code>apple</code> and <code>Éclair</code> after <code>zebra</code>. Name a language to sort text the way its readers expect.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Person { id: Int, name: String }
+
+component Directory(people: List&lt;Person&gt;) {
+    let ordered = people.sortBy(p =&gt; p.name, locale: &quot;sv&quot;)
+    view {
+        for person in ordered key person.id { Text(person.name) }
+    }
+}</code></pre></div><p>Letters decide first, then accents, then case. Items that are still equal keep their current order. Swedish puts Å, Ä and Ö after Z, Spanish puts Ñ after N, and Czech treats CH as one letter.</p>
+<p>The compiler includes the rules in your program, so the server and every browser give the same order. It never uses the browser's own sorting or its Unicode data, which change between versions. The first language adds about 11 KB to a compressed build, and each further one about 0.3 KB. Chinese and Japanese add about 58 KB each, because they order thousands of characters. An app that never names a language grows by about 0.1 KB.</p>
+<ul>
+<li>Write the language as quoted text. To let a person choose, use a branch for each language you support.</li>
+<li>Use a language code without a region, such as <code>&quot;en&quot;</code>. Traditional Chinese is <code>&quot;zh-Hant&quot;</code>. The compiler lists the 54 supported languages if it does not know the one you wrote.</li>
+<li>Text typed with separate accents sorts like the same text typed whole. Hebrew points and Arabic vowel signs count as accents. Full-width letters and half-width kana sort with their usual forms. Invisible characters, such as a soft hyphen, are ignored.</li>
+<li>Digits compare one at a time, so <code>item 10</code> comes before <code>item 2</code>.</li>
+<li>The rules come from Unicode 17 and change only when you upgrade Frame. An upgrade that changes them will say so in its notes.</li>
+</ul>
 <h3 id="language--positions-in-a-list">Positions in a list</h3>
 <p>Name a second value to number the rows.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Track { id: String, title: String, played: Bool }
@@ -1449,6 +1467,10 @@ component Totals() {
 <tr>
 <td><code>sortBy(xs, x =&gt; key)</code></td>
 <td>Stable ascending order by Int or String. Keys are evaluated once per element. Strings compare by UTF-16 code unit.</td>
+</tr>
+<tr>
+<td><code>sortBy(xs, x =&gt; name, locale: &quot;sv&quot;)</code></td>
+<td>Order text by the <a href="#language--sort-in-a-language">rules of a language</a>.</td>
 </tr>
 <tr>
 <td><code>contains(text, part)</code></td>
@@ -3664,7 +3686,7 @@ component Inbox(initial: List&lt;Issue&gt;) {
             }
         }
     }
-}</code></pre></div><p>The priority slider repositions an issue. Turning off <strong>Open</strong> removes the issue from the view and preserves it in <code>items</code>. Equal priorities retain their order in the current source list, including after insertions and reversals.</p>
+}</code></pre></div><p>The priority slider repositions an issue. Turning off <strong>Open</strong> removes the issue from the view and preserves it in <code>items</code>. Equal priorities retain their order in the current source list, including after insertions and reversals. Sorting <a href="#language--sort-in-a-language">in a language</a> updates incrementally too.</p>
 <h2 id="collections--what-changes-on-each-edit">What changes on each edit</h2>
 <p>With 1,000 open issues and an empty search, the example above produces these callback counts. Each row describes a separate change from that starting state.</p>
 <div class="table"><table>
@@ -4970,6 +4992,19 @@ debug.dispose()</code></pre></div><p>Checkpoints hold immutable state and its fi
 <p>A branch is a pointer to its latest frame. Prior frames are shared across branches. IDs remain stable when old frames expire. The global retention limit defaults to 100 and can be set from 2 to 1,000 with <code>options.limit</code>. A history slider position is an index within the selected branch, whereas <code>seek</code> takes a stable ID. The oldest remaining step may no longer be the initial state. Large state values can still use substantial memory.</p>
 <h2 id="implementation--where-to-extend-it">Where to extend it</h2>
 <p>Stable identifiers for declaration sites would allow more ambitious layout changes to preserve state. Modules with explicit exports and typed interfaces could let the compiler invalidate a changed view without restarting an unchanged resource. Native graphical rendering could consume the same view instructions. The current native terminal target is intentionally smaller.</p>
+<h2 id="implementation--language-sort-tables">Language sort tables</h2>
+<p><code>src/collation-data.mjs</code> is generated. <code>node tools/build-collation.mjs</code> derives it from the Unicode rules in the Node that runs it and records that Unicode and CLDR version in the file. It stops if that Node has no rules for a language. Regenerate only to adopt a newer Unicode release, because the result can reorder existing lists. Record that change in the release notes.</p>
+<p>The runtime in <code>src/collation.mjs</code> turns text into a key that ordinary string comparison puts in order, so incremental and full sorts share one path. It must not call <code>normalize</code>, <code>toLowerCase</code>, <code>localeCompare</code> or <code>Intl</code>, because those follow the Unicode version of the host. The table carries what it needs instead: the combining marks it knows, in order, and the letters that Unicode defines as a base letter with marks. A test replaces those host functions with wrong answers and expects the same keys.</p>
+<p><code>node tools/build-collation.mjs --verify</code> compares the tables with the Node that made them and exits with an error on any difference. It refuses to run on another Unicode version. It checks random words with mixed case, separate marks, full-width forms and invisible characters, and lists of words that have gone wrong before. <code>tests/collation.test.mjs</code> runs a shorter pass when the versions match.</p>
+<p>Known differences from Unicode's own order:</p>
+<ul>
+<li>The table covers common punctuation and the Latin, Greek, Cyrillic, Hebrew, Arabic, Japanese, Korean and Chinese scripts. Kana is in the Japanese table only. Other characters follow by code point.</li>
+<li>A letter outside the table that Unicode defines as a base letter with marks sorts with that base letter.</li>
+<li>Two marks of one kind on one letter are read in a fixed order, not as typed.</li>
+<li>A mark on Turkish dotless ı loses its case.</li>
+<li>In Korean, a Latin letter directly after a syllable compares with the whole syllable.</li>
+<li>Tabs and line breaks are ignored.</li>
+</ul>
 </article><article id="source-docs-save-test-frame" hidden><p class="eyebrow">Archive file</p><h1>docs/Save.test.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import &quot;./Save.frame&quot;
 
 test &quot;Rollback restores the title without erasing later input&quot; {
@@ -12648,6 +12683,7 @@ function createUpdateTrace(options, renderer, component) {
 
 
 
+
 const freeze = Object.freeze
 function equal(a, b) {
   if (a === b) return true
@@ -12978,6 +13014,13 @@ function engine(ir, extensions, useWasm, readHost, observer) {
         const args = e.args.map((a) => run(a.value))
         if (e.target === 'variant') return freeze({ tag: e.name, values: freeze(args) })
         if (e.target === 'builtin') {
+          // Everything after this compares keys as plain text, including the
+          // incremental path, so one place decides the order.
+          if (e.locale) {
+            const [items, key] = args
+            const table = ir.collations[e.locale]
+            args.splice(0, 3, items, (item) => collationKey(table, key(item)))
+          }
           if (e.indexed) args.push(true)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           // Collection operations in a callback can execute thousands of

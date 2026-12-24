@@ -16,7 +16,7 @@ function load(path) {
 // program later, so it always has their code.
 const usesControls = (node) =>
   !!node && typeof node === 'object' && (node.settles === true || Object.values(node).some(usesControls))
-function inlineRuntime(side, plan, controls) {
+function inlineRuntime(side, plan, sorts, controls) {
   const local = side === 'local'
   const files = local
     ? [
@@ -34,7 +34,7 @@ function inlineRuntime(side, plan, controls) {
         'local-react'
       ]
     : side === 'functions'
-      ? ['parser', 'scalar', 'values', 'trails', 'design', 'interop', 'machine']
+      ? ['parser', 'scalar', 'values', 'collation', 'trails', 'design', 'interop', 'machine']
       : [
           'parser',
           'trails',
@@ -47,6 +47,7 @@ function inlineRuntime(side, plan, controls) {
           'scalar',
           'values',
           ...(controls ? ['controls'] : []),
+          'collation',
           'collections',
           'update-trace',
           'machine',
@@ -61,7 +62,10 @@ function inlineRuntime(side, plan, controls) {
     if (local && name === 'resources') return body.slice(body.indexOf('export function jsonSource'))
     return body
   }
+  // Only programs that sort in a language need the code that reads its table.
+  // A live preview receives its program later, so it always has the code.
   return files
+    .filter((f) => f !== 'collation' || sorts)
     .map((f) =>
       part(f)
         .replace(/^export \{[^}]*\}\s*$/gm, '')
@@ -165,7 +169,14 @@ function runtime(ir, side = 'standard', shared, plan) {
   return (
     imports.join('\n') +
     (imports.length ? '\n' : '') +
-    (shared ? '' : inlineRuntime(side, plan, !data || usesControls(data))) +
+    (shared
+      ? ''
+      : inlineRuntime(
+          side,
+          plan,
+          !data || [data, data.server, data.client].some((x) => x?.collations),
+          !data || usesControls(data)
+        )) +
     '\nconst program = ' +
     JSON.stringify(data).replace(/</g, '\\u003c') +
     '\n' +

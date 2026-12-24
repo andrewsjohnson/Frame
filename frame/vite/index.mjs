@@ -24,6 +24,7 @@ const runtimeFiles = new Set(
     'update-trace',
     'scalar',
     'values',
+    'collation',
     'collections',
     'controls',
     'machine',

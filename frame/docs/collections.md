@@ -24,7 +24,7 @@ component Inbox(initial: List<Issue>) {
 }
 ```
 
-The priority slider repositions an issue. Turning off **Open** removes the issue from the view and preserves it in `items`. Equal priorities retain their order in the current source list, including after insertions and reversals.
+The priority slider repositions an issue. Turning off **Open** removes the issue from the view and preserves it in `items`. Equal priorities retain their order in the current source list, including after insertions and reversals. Sorting [in a language](language.md#sort-in-a-language) updates incrementally too.
 
 ## What changes on each edit
 
