@@ -1383,6 +1383,23 @@ component Picker() {
 }</code></pre></div><p>Functions accept multiple type parameters. A sum type can take one. Arguments can be nested, as in <code>List&lt;Focus&lt;Int&gt;&gt;</code>. A generic function must type-check for every permitted substitution. Data constructors share a global namespace. Use ordinary positional arguments to supply payloads. A case with no payload can be used as a bare name. Context helps determine its type. For an empty list, write e.g. <code>state ids: List&lt;Int&gt; = []</code>. Inference proceeds from expected types and then left to right through the arguments.</p>
 <p>Use <code>match</code> for data or views. Each case must appear exactly once, and bindings must match the constructor's arity. All expression cases must produce the same type. A view case may use a single control or a braced block of controls. Payload patterns are flat. A new branch can change which fields a derived calculation depends on.</p>
 <p><code>reverse(xs)</code> and <code>rotate(xs)</code> return a reversed list and a list with its first item moved to the end, respectively. <code>append(xs, x)</code> adds one item. <code>remove(xs, x)</code> removes every equal item. <code>count(xs)</code> gives the length. These operations leave the original list unchanged. Lists are limited to 2,048 elements. Duplicate keys in one list cause R0602 and prevent the edit from committing.</p>
+<h3 id="language--positions-in-a-list">Positions in a list</h3>
+<p>Name a second value to number the rows.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Track { id: String, title: String, played: Bool }
+
+component Queue(tracks: List&lt;Track&gt;) {
+    state unplayedOnly = false
+    let visible = tracks.filter(track =&gt; !unplayedOnly || !track.played)
+
+    view {
+        Toggle(&quot;Unplayed only&quot;, bind unplayedOnly)
+        for track, i in visible key track.id {
+            Text(&quot;{i + 1}. {track.title}&quot;)
+        }
+    }
+}</code></pre></div><p><code>i</code> is an Int that starts at 0. It counts the rows being shown, in the order they are shown. Filtering, sorting or inserting renumbers the rows that follow. The name is available inside the loop body only, and it cannot be edited or bound to a control.</p>
+<p>The key still decides which row is which. A row that moves keeps its child state and focus and receives its new position as an ordinary value. A key that reads the position is an error, because identity would then stay with the place on screen and state would move to another record.</p>
+<p>A row that shows its position renders again when that position changes. Rows that do not move are reused. See <a href="#updates">how updates are planned</a>.</p>
 <h2 id="language--functions-closures-and-collection-operations">Functions, closures and collection operations</h2>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>fn offset(n: Int) -&gt; (Int) -&gt; Int = x =&gt; x + n
 fn transform&lt;T, U&gt;(xs: List&lt;T&gt;, f: (T) -&gt; U) -&gt; List&lt;U&gt; =
@@ -1701,6 +1718,10 @@ component Lookup() {
 <tr>
 <td><code>for item in items key item.id { ... }</code></td>
 <td>Render an ordered list of keyed children.</td>
+</tr>
+<tr>
+<td><code>for item, i in items key item.id { ... }</code></td>
+<td>Also give each row its <a href="#language--positions-in-a-list">position</a>, from 0.</td>
 </tr>
 <tr>
 <td><code>match focus { Browsing =&gt; Text(&quot;Choose&quot;) Picked(n) =&gt; Title(n) }</code></td>
@@ -3418,7 +3439,7 @@ node bin/frame.mjs inspect Counter examples/Counter.frame --json</code></pre></d
 </tr>
 <tr>
 <td>Row reuse</td>
-<td>A keyed loop can reuse a row when its immutable item and other inputs are unchanged. The count refers to loops, regardless of how many rows are present.</td>
+<td>A keyed loop can reuse a row when its immutable item and other inputs are unchanged. A row that reads its position must also be in the same place. The count refers to loops, regardless of how many rows are present.</td>
 </tr>
 </tbody>
 </table></div>
@@ -12652,7 +12673,10 @@ function staticInputs(nodes, ir, local) {
 function rowPlan(loop, ir) {
   if (loop.key.k !== 'ref' || loop.key.path[0] !== loop.item || loop.key.path.length > 2) return null
   const inputs = staticInputs(loop.children, ir, loop.item)
-  return inputs && { key: loop.key.path[1], inputs }
+  if (!inputs) return null
+  // A row that shows its position is reusable only where it already was.
+  const positioned = loop.index != null && inputs.includes(loop.index)
+  return { key: loop.key.path[1], inputs: inputs.filter((name) => name !== loop.index), positioned }
 }
 
 // Fixed siblings of dynamic content can update independently. A static site
@@ -12923,9 +12947,14 @@ function mount(ir, options = {}) {
         const rows = new Map()
         const first = list.length
         const before = rendered
-        for (const item of items) {
+        const locals = (item, index) => ({
+          ...env,
+          [v.item]: item,
+          ...(v.index && { [v.index]: index })
+        })
+        for (const [index, item] of items.entries()) {
           let block
-          if (!plan) block = { ...env, [v.item]: item }
+          if (!plan) block = locals(item, index)
           const value = plan ? (plan.key ? item[plan.key] : item) : run(v.key, block)
           if (rows.has(value))
             throw new FrameError(
@@ -12935,7 +12964,7 @@ function mount(ir, options = {}) {
               'Choose a unique, stable key for each item.'
             )
           const prior = reusable && previous.rows.get(value)
-          if (prior && Object.is(prior.item, item)) {
+          if (prior && Object.is(prior.item, item) && (!plan.positioned || prior.index === index)) {
             rendered += prior.size
             if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
             rows.set(value, prior)
@@ -12946,11 +12975,11 @@ function mount(ir, options = {}) {
           const start = rendered
           const nodes = render(
             v.children,
-            block ?? { ...env, [v.item]: item },
+            block ?? locals(item, index),
             id + 'f' + key.length + ':' + key + '/'
           )
           if (plan) for (const node of nodes) stableViews.add(node)
-          rows.set(value, plan ? { item, nodes, size: rendered - start } : true)
+          rows.set(value, plan ? { item, index, nodes, size: rendered - start } : true)
           list.push(...nodes)
         }
         if (plan) {
