@@ -57,3 +57,28 @@ test "Both refusals restore the original list" {
     expect Text("1:one")
     expect Text("2:two")
 }
+
+test "Two renames of one row keep the newest title when it is confirmed first" {
+    mount Labels()
+    press "First"
+    let first = take labels.rename(1, "ONE")
+    press "First again"
+    let second = take labels.rename(1, "UNO")
+    expect Text("1:UNO")
+    resolve second with "UNO"
+    expect Text("1:UNO")
+    resolve first with "ONE"
+    expect Text("1:UNO")
+}
+
+test "Two renames of one row keep the newest title when replies are in order" {
+    mount Labels()
+    press "First"
+    let first = take labels.rename(1, "ONE")
+    press "First again"
+    let second = take labels.rename(1, "UNO")
+    resolve first with "ONE"
+    expect Text("1:UNO")
+    resolve second with "UNO"
+    expect Text("1:UNO")
+}

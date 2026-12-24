@@ -49,11 +49,13 @@ export function normalize(program, t, v, prior) {
     def.params.every((f) => Object.hasOwn(v, f.name) || f.type.startsWith('?<'))
   ) {
     // Keep only declared fields, so a server can add a field before its clients
-    // know about it. Preserve identity only after checking every incoming field. A server
-    // can change a record even when it echoes the same ID and revision.
+    // know about it. Preserve identity only after checking every incoming field.
+    // A server can change a record even when it echoes the same ID and revision.
     let out = prior === undefined ? {} : prior
     for (const { name, type } of def.params) {
-      const next = normalize(program, type, v[name], prior?.[name])
+      // An optional field can be absent. Never read an inherited member, such as
+      // toString, in its place.
+      const next = normalize(program, type, Object.hasOwn(v, name) ? v[name] : undefined, prior?.[name])
       if (out === prior) {
         if (Object.is(next, prior[name])) continue
         out = { ...prior }

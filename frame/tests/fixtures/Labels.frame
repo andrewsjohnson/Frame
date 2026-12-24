@@ -25,6 +25,7 @@ client component Labels() {
 
     view {
         Button("First", onPress: rename(1, "ONE"))
+        Button("First again", onPress: rename(1, "UNO"))
         Button("Second", onPress: rename(2, "TWO"))
         for label in labels key label.id {
             Text("{label.id}:{label.title}")
