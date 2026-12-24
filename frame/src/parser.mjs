@@ -1,7 +1,22 @@
+// An optional type is stored as ?<T>, which no program can spell. Values are
+// either null or a plain T. Show people the T? that they wrote.
+export function showType(text) {
+  let shown = text
+  for (let at; (at = shown.lastIndexOf('?<')) >= 0;) {
+    let depth = 0,
+      i = at + 1
+    for (; i < shown.length; i++) {
+      if (shown[i] === '<') depth++
+      if (shown[i] === '>' && shown[i - 1] !== '-' && !--depth) break
+    }
+    shown = shown.slice(0, at) + shown.slice(at + 2, i) + '?' + shown.slice(i + 1)
+  }
+  return shown
+}
 // All offsets refer to UTF-16 positions in the original source, including within interpolations.
 export class FrameError extends Error {
   constructor(code, message, at = 0, hint = '') {
-    super(message)
+    super(typeof message === 'string' ? showType(message) : message)
     this.name = 'FrameError'
     Object.assign(this, { code, at, hint })
   }
@@ -26,23 +41,171 @@ export function fail(node, message, code = 'E0100', hint = '') {
   throw new FrameError(code, message, node.at, hint)
 }
 const forbidden = new Set(['prototype', 'constructor', '__proto__'])
+// Strings may hold quoted text inside an interpolation, as in
+// "{if open { "Close" } else { "Open" }}" or "{"Hi " + name}". A brace is also
+// ordinary text, so "open {" must still end at its next quote. Only accept
+// inner quotes when the braces balance on this line around a complete
+// expression, and the quoted parts do not read as code between two strings.
+const maxStringNesting = 6,
+  maxInterpolation = 2048,
+  maxInnerQuotes = 64
+// Offsets repeat while nested candidates fail, so remember each answer.
+export function stringEnd(source, at, memo = new Map(), nesting = 0) {
+  const key = 's' + at + ':' + nesting
+  if (!memo.has(key)) memo.set(key, findStringEnd(source, at, memo, nesting))
+  return memo.get(key)
+}
+function findStringEnd(source, at, memo, nesting) {
+  for (let i = at + 1; i < source.length;) {
+    const c = source[i]
+    if (c === '\n') return -1
+    if (c === '"') return i + 1
+    if (c === '\\') i += source[i + 1] === '\n' ? 1 : 2
+    else i = (c === '{' && quotedInterpolation(source, i, memo, nesting)) || i + 1
+  }
+  return -1
+}
+export function quotedInterpolation(source, at, memo = new Map(), nesting = 0) {
+  const key = 'i' + at + ':' + nesting
+  if (!memo.has(key)) memo.set(key, findInterpolation(source, at, memo, nesting))
+  return memo.get(key)
+}
+// In "{" + name + "}" the text between the inner quotes is ` + name + `. It
+// joins two strings, so keep reading those as separate. Parts that are only
+// punctuation, as in {", " + name}, join nothing if a name stands outside them.
+const joins = (text) => /^\s*(?:\+|==|!=|[,.)\]}])/.test(text) && /[+=,([>{]\s*$/.test(text)
+function separateStrings(code, inner) {
+  if (inner.every(joins)) {
+    const outside = inner.reduce((rest, text) => rest.replace('"' + text + '"', ' '), code)
+    if (inner.some((text) => /\w/.test(text)) || !/\w/.test(outside)) return true
+  }
+  // One quoted part alone, as between "{" and "}", needs to look like a word.
+  const alone = inner.length === 1 && code.replace(/^[\s(]+|[\s)]+$/g, '') === '"' + inner[0] + '"'
+  return alone && !/^\w[^(){}]*$/.test(inner[0])
+}
+function findInterpolation(source, at, memo, nesting) {
+  if (nesting >= maxStringNesting) return 0
+  let quote = memo.get('quote') ?? -1
+  if (quote < at) {
+    quote = source.indexOf('"', at)
+    if (quote < 0) quote = Infinity
+    memo.set('quote', quote)
+  }
+  if (quote > at + maxInterpolation) return 0
+  const inner = []
+  let depth = 0
+  const limit = Math.min(source.length, at + maxInterpolation)
+  for (let i = at; i < limit;) {
+    const c = source[i]
+    if (c === '\n') return 0
+    if (c === '"') {
+      const end = stringEnd(source, i, memo, nesting + 1)
+      if (end < 0) return 0
+      inner.push(source.slice(i + 1, end - 1))
+      i = end
+      continue
+    }
+    if (c === '{') depth++
+    if (c === '}') depth--
+    i++
+    if (!depth) {
+      const code = source.slice(at + 1, i - 1)
+      return inner.length && !separateStrings(code, inner) && isExpression(code) ? i : 0
+    }
+  }
+  return 0
+}
+// Nested text is checked at each level. Keep recent answers to stay linear.
+const expressions = new Map()
+function isExpression(text) {
+  if (!expressions.has(text)) {
+    const valid = parsesAsExpression(text)
+    if (expressions.size >= 256) expressions.clear()
+    expressions.set(text, valid)
+  }
+  return expressions.get(text)
+}
+function parsesAsExpression(text) {
+  if (text.split('"').length > maxInnerQuotes) return false
+  try {
+    const parser = new Parser(text)
+    parser.expr()
+    return parser.t.k === 'end'
+  } catch (error) {
+    // A specific complaint, such as a missing else, means this was code.
+    if (error instanceof FrameError) return error.code !== 'E0100'
+    if (error instanceof RangeError) return false
+    throw error
+  }
+}
+// An interpolation without quotes ends at the next brace. A conditional value
+// has braces of its own, so follow those pairs. Other nested braces stay text.
+export function* interpolations(text) {
+  const simple = /\{([^{}]*)\}/y,
+    branches = /\{[^{}]*\b(?:if|match)\b[^{}]*\{/y,
+    memo = new Map()
+  for (let i = 0; i < text.length;) {
+    if (text[i] === '\\') {
+      i += 2
+      continue
+    }
+    if (text[i] !== '{') {
+      i++
+      continue
+    }
+    simple.lastIndex = branches.lastIndex = i
+    let end = quotedInterpolation(text, i, memo)
+    if (!end) end = simple.test(text) ? simple.lastIndex : 0
+    if (!end && branches.test(text)) {
+      let depth = 0,
+        j = i
+      do {
+        if (text[j] === '{') depth++
+        if (text[j] === '}') depth--
+        j++
+      } while (depth && j < Math.min(text.length, i + maxInterpolation))
+      if (!depth) end = j
+    }
+    if (end) yield { index: i, end, source: text.slice(i + 1, end - 1) }
+    i = end || i + 1
+  }
+}
+// JSON has no escape for a brace. "\{" and "\}" spell literal braces.
+export const unescapeString = (s) =>
+  JSON.parse('"' + s.replace(/\\([^])/g, (pair, c) => (c === '{' || c === '}' ? c : pair)) + '"')
 export function scan(source, offset = 0) {
-  const tokens = []
+  const tokens = [],
+    memo = new Map()
   const lex =
-    /(\s+|\/\/[^\n]*)|([A-Za-z_][\w]*)|([0-9]+)|(#[a-fA-F0-9]{6}\b)|("(?:[^"\\\n]|\\.)*")|(=>|->|==|!=|<=|>=|\+=|-=|\*=|&&|\|\||\.\.|[(){}\[\]|:,.!?<>=+*%\/-])/y
+    /(\s+|\/\/[^\n]*)|([A-Za-z_][\w]*)|([0-9]+\.[0-9]+)|([0-9]+)|(#[a-fA-F0-9]{6}\b)|("(?:[^"\\\n]|\\.)*")|(=>|->|==|!=|<=|>=|\+=|-=|\*=|&&|\|\||\?\?|\.\.|[(){}\[\]|:,.!?<>=+*%\/-])/y
   let i = 0
   while (i < source.length) {
     lex.lastIndex = i
     const m = lex.exec(source)
-    if (!m)
-      fail(
-        { at: offset + i },
-        source[i] === '"' ? 'Unclosed string' : `Unexpected character '${source[i]}'`
-      )
+    if (m?.[6] || source[i] === '"') {
+      const end = stringEnd(source, i, memo)
+      if (end < 0) fail({ at: offset + i }, 'Unclosed string')
+      tokens.push({ at: offset + i, v: source.slice(i, end), k: 'string' })
+      i = end
+      continue
+    }
+    if (!m) fail({ at: offset + i }, `Unexpected character '${source[i]}'`)
     const t = {
       at: offset + i,
       v: m[0],
-      k: m[1] ? 'space' : m[2] ? 'id' : m[3] ? 'int' : m[4] ? 'color' : m[5] ? 'string' : 'punc'
+      k: m[1]
+        ? 'space'
+        : m[2]
+          ? 'id'
+          : m[3]
+            ? 'float'
+            : m[4]
+              ? 'int'
+              : m[5]
+                ? 'color'
+                : m[6]
+                  ? 'string'
+                  : 'punc'
     }
     if (t.k === 'id' && forbidden.has(t.v)) fail(t, 'Reserved identifier ' + t.v)
     if (!m[1]) tokens.push(t)
@@ -54,6 +217,7 @@ export function scan(source, offset = 0) {
 const precedence = new Map([
   ['..', 1],
   ['||', 2],
+  ['??', 2],
   ['&&', 3],
   ['==', 4],
   ['!=', 4],
@@ -67,6 +231,56 @@ const precedence = new Map([
   ['/', 7],
   ['%', 7]
 ])
+// The write protocol and interruptible reads expect one straight line of steps.
+// Turn an early return, or a last branch that awaits, into a guard on that line.
+// Branches that remain only capture values and edit state.
+const awaits = (steps) =>
+  steps.some(
+    (s) =>
+      ['await', 'parallel', 'optimistic'].includes(s.k) ||
+      (s.k === 'branch' && (awaits(s.yes) || awaits(s.no)))
+  )
+const returns = (steps) => steps.length === 1 && steps[0].k === 'return'
+function lowerSteps(steps, top = false) {
+  const out = []
+  for (const [i, s] of steps.entries()) {
+    const last = i === steps.length - 1
+    if (s.k === 'return') {
+      if (!last) fail(steps[i + 1], 'This step can never run after return', 'E0415')
+      if (!top) out.push(s)
+      continue
+    }
+    if (s.k !== 'branch') {
+      out.push(s)
+      continue
+    }
+    const guard = (stop) => ({
+      k: 'guard',
+      at: s.at,
+      capture: stop ? null : s.capture,
+      test: s.test,
+      stop
+    })
+    // if x { return } continues with whatever follows. An else block does too.
+    if (top && returns(s.yes) && (!s.no.length || last)) {
+      out.push({ ...guard(true), present: !!s.capture }, ...lowerSteps(s.no, true))
+      continue
+    }
+    if (top && last && awaits(s.yes) && (!s.no.length || returns(s.no))) {
+      out.push(guard(false), ...lowerSteps(s.yes, true))
+      continue
+    }
+    if (awaits(s.yes) || awaits(s.no))
+      fail(
+        s,
+        'An if that awaits must be the last step and cannot have an else block',
+        'E0415',
+        'Return early for the other case, then use try await after the if.'
+      )
+    out.push({ ...s, yes: lowerSteps(s.yes), no: lowerSteps(s.no) })
+  }
+  return out
+}
 export class Parser {
   constructor(source, offset = 0) {
     this.ts = scan(source, offset)
@@ -135,6 +349,10 @@ export class Parser {
     return { k: 'ref', at, path }
   }
   typeName() {
+    const type = this.baseType()
+    return !type.startsWith('?') && type !== 'View?' && this.eat('?') ? '?<' + type + '>' : type
+  }
+  baseType() {
     if (this.eat('(')) {
       const args = this.many(')', () => this.typeName(), true)
       this.need('->')
@@ -172,7 +390,76 @@ export class Parser {
   }
   matching(at, view) {
     const value = this.expr()
+    if (this.t.v === '{' && this.ts[this.i + 1]?.k === 'string') return this.textCases(value, view)
     return { k: 'match', at, value, arms: this.cases(view) }
+  }
+  // Matching text is an ordered chain of equality tests. Lower it here, so the
+  // checker and every backend treat it like the equivalent if and else.
+  textCases(value, view) {
+    this.need('{')
+    const seen = new Set()
+    let fallback = false
+    const arms = this.many('}', () => {
+      const t = this.t
+      if (fallback) fail(t, 'Put else last in a text match', 'E0603')
+      let pattern = null
+      if (this.eat('else')) fallback = true
+      else {
+        if (t.k !== 'string') fail(t, "Expected a quoted case or else, found '" + t.v + "'", 'E0603')
+        this.i++
+        pattern = this.string(t)
+        if (pattern.parts.some((part) => typeof part !== 'string'))
+          fail(t, 'A text case cannot contain an interpolation', 'E0603')
+        const text = pattern.parts.join('')
+        if (seen.has(text)) fail(t, 'Repeated case ' + t.v, 'E0603')
+        seen.add(text)
+      }
+      this.need('=>')
+      const body = view ? (this.t.v === '{' ? this.views() : [this.viewNode()]) : this.expr()
+      return { at: t.at, pattern, body }
+    })
+    if (!fallback)
+      fail(
+        arms.at(-1),
+        'A text match needs an else case',
+        'E0604',
+        'Any other String can arrive here. Add else => with a fallback.'
+      )
+    return arms.reduceRight((no, { at, pattern, body }) => {
+      if (!pattern) return body
+      const test = { k: 'binary', at, op: '==', a: structuredClone(value), b: pattern }
+      return view
+        ? { k: 'if', at, capture: null, test, yes: body, no: Array.isArray(no) ? no : [no] }
+        : { k: 'choose', at, test, yes: body, no }
+    }, null)
+  }
+  // An if in expression position always produces a value, so it needs both
+  // branches. Views use a separate node because their branches hold lists.
+  choosing(at) {
+    let capture = null
+    if (this.eat('let')) {
+      capture = this.name()
+      this.need('=')
+    }
+    const test = this.expr(),
+      yes = this.branch()
+    if (this.t.v !== 'else')
+      fail(
+        this.t,
+        'An if value needs an else branch',
+        'E0605',
+        'Add else { ... } with a value of the same type.'
+      )
+    this.i++
+    const next = this.t.at
+    const no = this.eat('if') ? this.choosing(next) : this.branch()
+    return { k: 'choose', at, ...(capture && { capture }), test, yes, no }
+  }
+  branch() {
+    this.need('{')
+    const value = this.expr()
+    this.need('}')
+    return value
   }
   cases(view, recovery = false) {
     this.need('{')
@@ -289,19 +576,19 @@ export class Parser {
     const add = (s) => {
       if (s) {
         try {
-          parts.push(JSON.parse('"' + s + '"'))
+          parts.push(unescapeString(s))
         } catch {
           fail(token, 'Invalid string escape')
         }
       }
     }
     let i = 0
-    for (const m of text.matchAll(/\{([^{}]*)\}/g)) {
+    for (const m of interpolations(text)) {
       add(text.slice(i, m.index))
-      const nested = new Parser(m[1], token.at + 2 + m.index)
+      const nested = new Parser(m.source, token.at + 2 + m.index)
       parts.push(nested.expr())
       nested.need('<end>')
-      i = m.index + m[0].length
+      i = m.end
     }
     add(text.slice(i))
     return { k: 'format', parts, at: token.at }
@@ -314,6 +601,7 @@ export class Parser {
       return { k: 'style', at, entries: this.styleBody() }
     }
     if (this.eat('match')) return this.matching(at, false)
+    if (this.eat('if')) return this.choosing(at)
     if (this.eat('[')) return { k: 'list', at, items: this.many(']', () => this.expr(), true) }
     if (this.eat('(')) {
       const a = this.expr()
@@ -327,6 +615,12 @@ export class Parser {
       this.i++
       const length = this.t.at === at + t.v.length && this.eat('px')
       return { k: 'literal', at, type: length ? 'Length' : 'Int', value: +t.v }
+    }
+    if (t.k === 'float') {
+      // A decimal literal is a finite 64-bit Float. `1..10` stays a range.
+      if (!Number.isFinite(+t.v)) fail(t, 'Float literal is out of range')
+      this.i++
+      return { k: 'literal', at, type: 'Float', value: +t.v }
     }
     if (t.k === 'string') {
       this.i++
@@ -475,7 +769,7 @@ export class Parser {
       }
       const test = this.expr(),
         yes = this.views(),
-        no = this.eat('else') ? this.views() : []
+        no = this.eat('else') ? (this.t.v === 'if' ? [this.viewNode()] : this.views()) : []
       return { k: 'if', at, capture, test, yes, no }
     }
     const name = this.name()
@@ -500,8 +794,12 @@ export class Parser {
       this.need('{')
       declared = this.many('}', () => this.name(), true)
     }
+    const steps = lowerSteps(this.actionSteps(latest), true)
+    return { at, name, params, single, ...(latest && { latest }), steps, declared }
+  }
+  actionSteps(latest) {
     this.need('{')
-    const steps = this.many('}', () => {
+    return this.many('}', () => {
       const at = this.t.at
       if (this.eat('parallel')) {
         if (!latest) fail({ at }, 'A parallel block requires a latest action', 'E2301')
@@ -522,6 +820,8 @@ export class Parser {
         if (!reads.length) fail({ at }, 'A parallel block needs at least one read', 'E2302')
         return { k: 'parallel', at, reads }
       }
+      if (this.eat('if')) return this.actionBranch(at, latest)
+      if (this.eat('return')) return { k: 'return', at }
       if (this.eat('let')) {
         const name = this.name()
         this.need('=')
@@ -561,12 +861,26 @@ export class Parser {
       }
       fail(
         this.t,
-        'An action expects let, optimistic, edit or try await',
+        'An action expects let, if, return, optimistic, edit or try await',
         'E0401',
         'Place state changes inside edit { ... }.'
       )
     })
-    return { at, name, params, single, ...(latest && { latest }), steps, declared }
+  }
+  actionBranch(at, latest) {
+    let capture = null
+    if (this.eat('let')) {
+      capture = this.name()
+      this.need('=')
+    }
+    const test = this.expr(),
+      yes = this.actionSteps(latest)
+    let no = []
+    if (this.eat('else')) {
+      const next = this.t.at
+      no = this.eat('if') ? [this.actionBranch(next, latest)] : this.actionSteps(latest)
+    }
+    return { k: 'branch', at, capture, test, yes, no }
   }
   resource(at) {
     const name = this.name()
@@ -677,6 +991,10 @@ export class Parser {
   propertyValue(name) {
     const t = this.t,
       at = t.at
+    if (['opacity', 'scale'].includes(name) && t.k === 'float') {
+      this.i++
+      return { k: 'literal', at, type: 'Scalar', value: Number(t.v) }
+    }
     if (
       ['opacity', 'scale'].includes(name) &&
       t.k === 'int' &&

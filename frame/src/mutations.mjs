@@ -1,5 +1,20 @@
 import { normalize, selectArm } from './values.mjs'
 
+// True when an expression reads the named state field itself, such as
+// `rows = put(rows, id)`. A lambda parameter or match binding can shadow it.
+function readsOwnField(x, field, bound) {
+  if (!x || typeof x !== 'object') return false
+  if (Array.isArray(x)) return x.some((child) => readsOwnField(child, field, bound))
+  if (x.k === 'ref' && x.path?.[0] === field) return !bound?.has(field)
+  let inner = bound
+  if (x.k === 'lambda') inner = new Set([...(bound ?? []), ...x.params.map((p) => p.name)])
+  else if (x.k === 'choose' && x.capture) inner = new Set([...(bound ?? []), x.capture])
+  else if (Array.isArray(x.names) && x.names.every((n) => typeof n === 'string'))
+    inner = new Set([...(bound ?? []), ...x.names])
+  for (const key in x) if (key !== 'type' && readsOwnField(x[key], field, inner)) return true
+  return false
+}
+
 // Both production renderers evaluate a write against its invocation-time
 // values. The manager owns ordering, cancellation, validation and rollback.
 export function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
@@ -23,6 +38,22 @@ export function dispatchMutation(ir, a, step, capture, types, mutations, reset, 
     return result
   }
   const optimistic = proposed ? patch(proposed, capture) : undefined
+  // A proposal derived from the field's previous value, such as an edited
+  // list, can be rebuilt when an overlapping write on that field settles.
+  // Other captured values keep their invocation-time meaning.
+  let replay
+  const earlier = {}
+  for (const x of proposed?.changes ?? []) {
+    const field = x.target.path[0]
+    if (readsOwnField(x.value, field)) {
+      const env = { ...capture, ...earlier }
+      ;(replay ??= {})[field] = (current) => {
+        reset()
+        return normalize(ir, types[field], run(x.value, { ...env, [field]: current }))
+      }
+    }
+    earlier[field] = optimistic[field]
+  }
   // Only use this transaction's own validated optimistic value as a hint.
   // Never reuse the latest state for a reply to an older, overlapping write.
   const direct =
@@ -43,6 +74,7 @@ export function dispatchMutation(ir, a, step, capture, types, mutations, reset, 
     decl,
     input,
     optimistic,
+    replay,
     confirmed: accepted?.changes.map((x) => x.target.path[0]) ?? [],
     reject(reason) {
       reset()
@@ -53,7 +85,23 @@ export function dispatchMutation(ir, a, step, capture, types, mutations, reset, 
       reset()
       const env = { ...capture, ...optimistic }
       if (step.name) env[step.name] = reply
-      return patch(accepted, env, reply)
+      const result = patch(accepted, env, reply)
+      // A final edit that adjusts its own proposal, such as a list rebuilt with
+      // the saved title, is a change to the list too. Keep it replayable.
+      const rebased = {},
+        before = {}
+      for (const x of accepted?.changes ?? []) {
+        const field = x.target.path[0]
+        if (replay?.[field] && readsOwnField(x.value, field)) {
+          const values = { ...env, ...before }
+          rebased[field] = (current) => {
+            const proposal = replay[field](current)
+            return normalize(ir, types[field], run(x.value, { ...values, [field]: proposal }))
+          }
+        }
+        before[field] = result[field]
+      }
+      return { patch: result, rebased }
     }
   })
 }
@@ -93,6 +141,32 @@ function writeContext(job) {
 // Keep a confirmed value and the outstanding writes for each touched field.
 // A success retires older writes on that field. A rejection removes only its
 // own contribution. Ordinary local edits always supersede earlier requests.
+// A proposal computed from the field's previous value carries a replay
+// function. Overlapping writes stay in invocation order, including confirmed
+// ones that still have an older write open below them. When one settles, the
+// changes above it are rebuilt. The visible value is always the confirmed base
+// plus every write that has not been refused, in the order they were made.
+function rebuild(base, writes) {
+  let current = base
+  return writes.map((write) => {
+    let next = write
+    if (write.replay && write.input !== current) {
+      let value = write.value
+      try {
+        value = write.replay(current)
+      } catch {
+        // Keep the earlier proposal if it cannot be rebuilt.
+      }
+      next = { ...write, input: current, value }
+    }
+    if (next.value !== undefined) current = next.value
+    return next
+  })
+}
+// Never equal to a field value, so the next rebuild always runs.
+const unbuilt = Symbol()
+const shown = (base, writes) =>
+  writes.reduce((value, x) => (x.value === undefined ? value : x.value), base)
 export function createMutationManager(options, { snapshot, publish, invalidate, check, update }) {
   let serial = 0,
     closed = false,
@@ -130,35 +204,50 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
         if (!start) continue
         const base = before.state[key]
         const value = Object.hasOwn(patch, key) ? patch[key] : undefined
-        next.set(key, { base, id, value })
+        next.set(key, { base, id, value, replay: job.replay?.[key] })
         changes[key] = value === undefined ? base : value
         continue
       }
-      if (!start && !prior.pending) {
+      if (!start && !prior.writes) {
         if (id !== prior.id) continue
         owns = true
         changes[key] = success ? (Object.hasOwn(patch, key) ? patch[key] : prior.value) : prior.base
         next.delete(key)
         continue
       }
-      const pending = prior.pending ? new Map(prior.pending) : new Map([[prior.id, prior.value]])
       let base = prior.base
+      let writes = prior.writes ?? [
+        { id: prior.id, value: prior.value, replay: prior.replay, input: base, open: true }
+      ]
       if (start) {
         // A final-only field reserves its place without hiding older values.
-        pending.set(id, Object.hasOwn(patch, key) ? patch[key] : undefined)
+        const value = Object.hasOwn(patch, key) ? patch[key] : undefined
+        const input = shown(base, writes)
+        writes = [...writes, { id, value, replay: job.replay?.[key], input, open: true }]
       } else {
-        if (!pending.has(id)) continue
+        const at = writes.findIndex((x) => x.id === id && x.open)
+        if (at < 0) continue
         owns = true
-        if (success) {
-          base = Object.hasOwn(patch, key) ? patch[key] : pending.get(id)
-          for (const earlier of pending.keys()) if (earlier <= id) pending.delete(earlier)
-        } else pending.delete(id)
+        const write = writes[at]
+        const rebased = job.rebased?.[key]
+        const explicit = Object.hasOwn(patch, key) && !rebased
+        if (!success) writes = writes.filter((x) => x !== write)
+        else if (explicit || !write.replay) {
+          // A whole new value replaces everything older on this field.
+          base = explicit ? patch[key] : write.value
+          writes = writes.slice(at + 1)
+        } else {
+          const settled = { ...write, open: false }
+          if (rebased) Object.assign(settled, { replay: rebased, input: unbuilt, value: patch[key] })
+          writes = writes.map((x) => (x === write ? settled : x))
+        }
+        writes = rebuild(base, writes)
+        // Nothing older can change these any more.
+        while (writes.length && !writes[0].open) base = writes.shift().value
       }
-      if (pending.size) next.set(key, { base, pending })
+      if (writes.length) next.set(key, { base, writes })
       else next.delete(key)
-      let visible = base
-      for (const value of pending.values()) if (value !== undefined) visible = value
-      changes[key] = visible
+      changes[key] = shown(base, writes)
     }
     const newest = start || latest.get(action) === id
     const pending =
@@ -217,7 +306,18 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
       )
     notify(event)
   }
-  async function dispatch({ action, decl, input, at, optimistic, confirmed, resolve, reject, prior }) {
+  async function dispatch({
+    action,
+    decl,
+    input,
+    at,
+    optimistic,
+    replay,
+    confirmed,
+    resolve,
+    reject,
+    prior
+  }) {
     if (closed) return false
     const id = options.nextMutationId?.() ?? ++serial
     const job = {
@@ -229,6 +329,7 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
       aborted: false,
       cancel: null,
       optimistic: !!optimistic,
+      replay,
       fields: new Set([...Object.keys(optimistic ?? {}), ...confirmed])
     }
     const args = actionArguments(decl, input, check)
@@ -253,8 +354,11 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
           options.actions[decl.name](args, writeContext(job))
         ])
         if (closed) return false
-        if (reply?.ok === true) patch = resolve(check(decl.result, reply.value, prior))
-        else if (reply?.ok === false && decl.failureType && Object.hasOwn(reply, 'failure')) {
+        if (reply?.ok === true) {
+          const result = resolve(check(decl.result, reply.value, prior))
+          job.rebased = result.rebased
+          patch = result.patch
+        } else if (reply?.ok === false && decl.failureType && Object.hasOwn(reply, 'failure')) {
           // A typed refusal can only supply an error. Never reconcile,
           // invalidate or repeat a write after a server rejection.
           const message = reject(check(decl.failureType, reply.failure))
@@ -293,7 +397,12 @@ export function createMutationManager(options, { snapshot, publish, invalidate, 
       if (!layers.size) return state
       return Object.freeze({
         ...state,
-        ...Object.fromEntries([...layers].map(([name, v]) => [name, v.base]))
+        ...Object.fromEntries(
+          [...layers].map(([name, { base, writes = [] }]) => {
+            const settled = writes.filter((x) => !x.open)
+            return [name, shown(base, rebuild(base, settled))]
+          })
+        )
       })
     },
     dispose() {

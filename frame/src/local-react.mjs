@@ -66,7 +66,10 @@ export function localStore(ir, c, plan, inputs, options, createWrites, createRow
         for (const change of edits) {
           const key = change.target.path[0]
           const right = run(change.value, next)
-          const value = change.op === '=' ? right : scalarBinary(change.op[0], next[key], right)
+          const value =
+            change.op === '='
+              ? right
+              : scalarBinary(change.op[0], next[key], right, undefined, change.float)
           next[key] = value
           if (value !== env[key]) dirty |= bits.get(key)
           else dirty &= ~bits.get(key)

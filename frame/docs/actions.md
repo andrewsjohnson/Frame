@@ -55,16 +55,19 @@ server component Page(initial: String = "Tidal glass") {
 
 The bodyless declaration is a public contract. Call it directly in a client action. Arguments may be named or positional. The optional `invalidates` list names one or more ordinary read sources separated by commas. The host supplies the implementation separately.
 
-1. Capture inputs with any number of leading `let` statements. Frame evaluates the call arguments and proposed changes against the values at invocation.
-2. Optionally make provisional changes in `optimistic`. A write without this block can wait to show a result.
-3. Send one `try await` call. Use `let accepted = try await ...` to name the validated result or omit the binding to discard it.
-4. Optionally apply a final `edit`. Its expressions see the captured environment, the proposed changes and the typed reply. Each block evaluates assignments in order. A proposed field without a final assignment keeps its proposed value on success.
+1. Optionally check a condition first. `if name == "" { return }` skips the write without changing the pending status. A write can also sit inside a final `if` with no `else`.
+2. Capture inputs with any number of leading `let` statements. Frame evaluates the call arguments and proposed changes against the values at invocation.
+3. Optionally make provisional changes in `optimistic`. A write without this block can wait to show a result.
+4. Send one `try await` call. Use `let accepted = try await ...` to name the validated result or omit the binding to discard it.
+5. Optionally apply a final `edit`. Its expressions see the captured environment, the proposed changes and the typed reply. Each block evaluates assignments in order. A proposed field without a final assignment keeps its proposed value on success.
 
 Each block may assign each **whole local state field** once with `=`. Replace a record as a unit. Compound assignments, nested paths, derived names, bindings and multiple writes in one action are outside this first version. The compiler infers `Server`, `Async` and `Fail`, plus `State` for either state block. An ordinary `action` permits overlapping writes. Use `single action` to ignore a second invocation while one is in progress. The older `store.write` adapter still requires `single`.
 
 ## How replies are ordered
 
 For each field, Frame keeps a confirmed value and the outstanding writes in invocation order. It displays the newest outstanding proposal above that value. Confirmation advances the base and retires earlier writes for that field. Failure removes only its own proposal. A direct local edit that changes a value supersedes the pending writes for that field. An edit touching two fields can therefore still settle one of them after the user changes the other.
+
+A proposal that reads its own field, such as `labels = put(labels, id, title)`, is rebuilt when an overlapping write on that field settles. If an older rename is refused, Frame removes only that rename and applies the newer proposal to the confirmed list again. If the newer rename is confirmed first, it stays in place above the older one until the older reply arrives, so two renames of the same row always end with the newest title. A final `edit` that adjusts its own proposal, such as `labels = put(labels, id, saved)`, follows the same rule. A proposal that assigns a whole new value, or one computed in a leading `let`, keeps the ordering above. See [Labels.frame](../tests/fixtures/Labels.frame) and [its tests](../tests/Labels.test.frame).
 
 `save.pending` stays true while any invocation of `save` is outstanding. `save.error` holds a public failure message for the newest invocation, cleared on the next start. A fully superseded failure goes to History without a stale error on the form. `dispatch` resolves to a boolean reporting whether the write succeeded. A successful older reply may have no remaining visible changes.
 

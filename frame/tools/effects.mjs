@@ -1,3 +1,4 @@
+import { allSteps } from '../src/values.mjs'
 import { visitDependencies } from '../src/graph.mjs'
 
 // Show the shortest resolved path from each public entry or component to a
@@ -37,7 +38,9 @@ export function auditEffects(ir, entry) {
     for (const a of d.actions) {
       const action = label + '.' + a.name
       trace(a, action)
-      for (const s of a.steps.flatMap((step) => (step.k === 'parallel' ? step.reads : [step]))) {
+      for (const s of allSteps(a.steps).flatMap((step) =>
+        step.k === 'parallel' ? step.reads : [step]
+      )) {
         const read = s.value?.target === 'read'
         const reads = read
           ? [{ name: s.value.name, effect: 'Read' }]

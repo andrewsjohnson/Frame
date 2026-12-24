@@ -17,6 +17,14 @@ Patch releases keep valid source and documented host contracts compatible. Minor
 
 Keep the compiler, generated modules, TypeScript declarations, server manifest and client runtime on the same version. Rebuild all of them for each deployment. Generated JavaScript, CSS hashes, IR numbering, internal symbol names, serialized caches and diagnostic wording are implementation details. Do not exchange saved IR or debugger checkpoints between releases. Source and application-owned data are the durable inputs.
 
+## Quotes inside interpolation
+
+A string can now contain quoted text inside an interpolation, as in `"{if open { "Close" } else { "Open" }}"`. Strings joined around a brace, such as `"{" + name + "}"` or `"{x == " + name + "}"`, keep their meaning. One rare form changes. If a string opens a brace and stops partway through an expression, and only punctuation separates it from the string that closes the brace, the two now read as one. `["{x ==", "}"]` is an example. Write the literal brace as `\{` to keep them separate.
+
+## Unknown record fields
+
+Records from a host can now contain fields that the program does not declare. Frame drops them and checks the declared fields as before. Earlier versions rejected the whole record. The top-level input of a server action still has to match its declaration exactly.
+
 ## Upgrading to 1.3.0
 
 Frame 1.3 includes incremental collections, fixed-row updates and an optional profiling observer. Existing applications can keep their Frame source. The default renderer, language and public host contracts match 1.3 RC3. [Direct React builds](direct.md) remain experimental and require explicit opt-in. Use the default build for source maps and expression profiling.

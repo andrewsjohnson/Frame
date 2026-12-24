@@ -9,16 +9,13 @@ export function indexLocals(text, ir) {
   function site(binding, at, short) {
     const end = at + binding.name.length
     if (text.slice(at, end) !== binding.name || /\w/.test(text[end] ?? '')) return
+    // A text match repeats its subject for each case. Rename it once.
+    if (occurrences.get(at)?.binding === binding) return
     const ref = { at, end, binding, short }
     binding.refs.push(ref)
     occurrences.set(at, ref)
   }
-  function declare(
-    scope,
-    node,
-    kind,
-    { skip = 0, name = node.name, type = node.type, component } = {}
-  ) {
+  function declare(scope, node, kind, { skip = 0, name = node.name, type = node.type, component } = {}) {
     const at = tokens[tokenByOffset.get(node.at) + skip]?.at
     // Ignore synthesized declarations such as expanded model fields.
     if (!name || name.includes('$') || at == null || text.slice(at, at + name.length) !== name) return
@@ -40,10 +37,10 @@ export function indexLocals(text, ir) {
       visit(node.key, block)
       return visit(node.children, block)
     }
-    if (node.k === 'if') {
+    if (node.k === 'if' || (node.k === 'choose' && node.capture)) {
       visit(node.test, scope)
       const block = new Map(scope)
-      if (node.capture) declare(block, node, 'capture', { name: node.capture, skip: 2, type: 'String' })
+      if (node.capture) declare(block, node, 'capture', { name: node.capture, skip: 2 })
       visit(node.yes, block)
       return visit(node.no, scope)
     }
@@ -90,11 +87,24 @@ export function indexLocals(text, ir) {
       if (a.name.includes('$')) continue
       const block = new Map(scope)
       for (const p of a.params) declare(block, p, 'parameter')
-      for (const step of a.steps) {
-        visit(step, block)
-        for (const item of step.reads ?? [step])
-          if (item.name) declare(block, item, 'local', { skip: 1 })
+      const visitSteps = (steps, block) => {
+        for (const step of steps) {
+          if (step.k === 'branch') {
+            visit(step.test, block)
+            const inner = new Map(block)
+            if (step.capture) declare(inner, step, 'capture', { name: step.capture, skip: 2 })
+            visitSteps(step.yes, inner)
+            visitSteps(step.no, new Map(block))
+            continue
+          }
+          visit(step, block)
+          if (step.k === 'guard' && step.capture)
+            declare(block, step, 'capture', { name: step.capture, skip: 2 })
+          for (const item of step.reads ?? [step])
+            if (item.name) declare(block, item, 'local', { skip: 1 })
+        }
       }
+      visitSteps(a.steps, block)
     }
     visit(c.views, scope)
   }

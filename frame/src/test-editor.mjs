@@ -51,12 +51,14 @@ function labelsIn(component, components) {
 
 const scalar = new Map([
   ['Int', '0'],
+  ['Float', '0.0'],
   ['Length', '1px'],
   ['String', '""'],
   ['Color', '#000000'],
   ['Bool', 'true']
 ])
 function sample(type) {
+  if (type?.startsWith('?<')) return 'none'
   return scalar.get(type) ?? (type?.startsWith('List<') ? '[]' : '')
 }
 function callText(name, params) {

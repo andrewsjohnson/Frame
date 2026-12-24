@@ -62,8 +62,16 @@ export const builtins = {
   trace: { args: ['count:Int', 'seed:Int?'], result: 'Paths' },
   min: { args: ['a:Int', 'b:Int'], result: 'Int' },
   max: { args: ['a:Int', 'b:Int'], result: 'Int' },
-  clamp: { args: ['value:Int', 'low:Int', 'high:Int'], result: 'Int' }
+  clamp: { args: ['value:Int', 'low:Int', 'high:Int'], result: 'Int' },
+  float: { args: ['value:Int'], result: 'Float' },
+  round: { args: ['value:Float'], result: 'Int' },
+  floor: { args: ['value:Float'], result: 'Int' },
+  ceil: { args: ['value:Float'], result: 'Int' },
+  fixed: { args: ['value:Float', 'digits:Int'], result: 'String' }
 }
+// Built-ins added after 1.0 yield to a project's own declaration of the same
+// name, so an existing `fn round` keeps compiling and keeps its meaning.
+export const yielding = new Set(['float', 'round', 'floor', 'ceil', 'fixed'])
 // Resource states are observed via match. They have no public constructors.
 export const resourceType = {
   name: 'Resource',
@@ -74,14 +82,28 @@ export const resourceType = {
     { name: 'Ready', types: ['T'] }
   ]
 }
-const basic = ['Int', 'String', 'Bool', 'Color', 'Length']
+const basic = ['Int', 'Float', 'String', 'Bool', 'Color', 'Length']
 const dataTypes = new Set([...basic, 'Paths'])
 function unique(map, decl, data = decl) {
   if (map.has(decl.name)) fail(decl, 'Duplicate declaration of ' + decl.name, 'E0201')
   map.set(decl.name, data)
 }
+const isOptional = (t) => !!t?.startsWith('?<')
+const optional = (t) => (isOptional(t) ? t : '?<' + t + '>')
+const present = (t) => (isOptional(t) ? t.slice(2, -1) : t)
+const missingHint =
+  'This value can be missing. Use if let value = ... to unwrap it, or ?? to supply a fallback.'
+// A present value is accepted wherever an optional one is expected.
+const accepts = (expected, actual) => expected === actual || expected === optional(actual)
+const join = (a, b) => (accepts(a, b) ? a : accepts(b, a) ? b : null)
 function expect(node, actual, expected) {
-  if (expected !== actual) fail(node, `Expected ${expected}, found ${actual}`, 'E0301')
+  if (!accepts(expected, actual))
+    fail(
+      node,
+      `Expected ${expected}, found ${actual}`,
+      'E0301',
+      actual === optional(expected) ? missingHint : ''
+    )
 }
 // Function types use one canonical spelling. Split only at the outermost
 // parameter boundary, so nested callbacks and their results work recursively.
@@ -128,17 +150,19 @@ function applyType(t, param, actual) {
   if (!param || !actual) return t
   return t.replace(/[a-zA-Z_]\w*/g, (name) => (name === param ? actual : name))
 }
+// Marks a type variable that has no binding yet.
+const unknown = '*'
 function checkArgs(call, params, infer, { param, result, hint } = {}) {
   const names = new Set(variables(param))
   const bindings = new Map()
   function substitute(t, partial = false) {
     return t?.replace(/[a-zA-Z_]\w*/g, (k) =>
-      names.has(k) ? (bindings.get(k) ?? (partial ? '?' : k)) : k
+      names.has(k) ? (bindings.get(k) ?? (partial ? unknown : k)) : k
     )
   }
   function context(t) {
     const known = substitute(t, true)
-    if (!known.includes('?')) return known
+    if (!known.includes(unknown)) return known
     // map knows its input before its callback determines the output.
     if (callable(known)) return known
     return undefined
@@ -147,7 +171,8 @@ function checkArgs(call, params, infer, { param, result, hint } = {}) {
     if (names.has(formal)) {
       if (!bindings.has(formal)) bindings.set(formal, actual)
       expect(node, actual, bindings.get(formal))
-    } else if (callable(formal) && callable(actual)) {
+    } else if (isOptional(formal) && !isOptional(actual)) unify(present(formal), actual, node)
+    else if (callable(formal) && callable(actual)) {
       const a = signature(formal),
         b = signature(actual)
       if (a.args.length !== b.args.length)
@@ -158,7 +183,8 @@ function checkArgs(call, params, infer, { param, result, hint } = {}) {
       unify(inner(formal), inner(actual), node)
     else expect(node, actual, formal)
   }
-  if (hint && result && !hint.includes('?') && substitute(result, true).includes('?'))
+  if (isOptional(hint) && !names.has(result) && !isOptional(result)) hint = present(hint)
+  if (hint && result && !hint.includes(unknown) && substitute(result, true).includes(unknown))
     unify(result, hint, call)
   const used = new Set()
   let named = false
@@ -202,6 +228,36 @@ function checkArgs(call, params, infer, { param, result, hint } = {}) {
         'Supply a concrete type on the receiving field.'
       )
   return substitute(result)
+}
+// min, max and clamp work on one number type at a time. They are Int unless
+// the context or an argument is a Float. Whole literals adapt to a Float.
+function checkNumeric(call, params, infer, hint) {
+  let type = hint === 'Float' ? 'Float' : 'Int'
+  const seen = []
+  const retype = () => params.forEach((p) => (p.type = type))
+  retype()
+  checkArgs(call, params, (e, expected) => {
+    const actual = infer(e, expected)
+    if (actual === 'Float' && type === 'Int') {
+      type = 'Float'
+      retype()
+      for (const earlier of seen) {
+        if (earlier.k !== 'literal') mixedNumbers(earlier, 'Float', 'Int')
+        earlier.type = 'Float'
+      }
+    } else if (actual === 'Int' && type === 'Float') mixedNumbers(e, 'Float', 'Int')
+    seen.push(e)
+    return actual
+  })
+  return type
+}
+function mixedNumbers(node, expected, found) {
+  fail(
+    node,
+    `Expected ${expected}, found ${found}`,
+    'E0301',
+    'Convert an Int with float(n). Convert a Float with round(x), floor(x) or ceil(x).'
+  )
 }
 function boundScope(def) {
   const scope = new Map()
@@ -369,7 +425,7 @@ function requirePure(f, node) {
 function checkLatest(action, sources) {
   let reads = 0
   for (const s of action.steps) {
-    if (s.k === 'let') continue
+    if (s.k === 'let' || s.k === 'guard') continue
     if (s.k === 'edit' && s === action.steps.at(-1)) continue
     if (s.k !== 'await' && s.k !== 'parallel')
       fail(s, 'A latest action can only edit state once at the end', 'E2202')
@@ -426,7 +482,7 @@ function mutationStep(action, sources, foreign) {
       'Declare a server action and call it directly with try await.'
     )
   let i = 0
-  while (steps[i]?.k === 'let') i++
+  while (steps[i]?.k === 'let' || steps[i]?.k === 'guard') i++
   if (steps[i]?.k === 'optimistic') i++
   if (steps[i] === write) {
     i++
@@ -464,7 +520,7 @@ function validate(ir, probeAt, verifyJS, editor) {
     [
       ...dataTypes,
       ...Object.keys(widgets),
-      ...Object.keys(builtins),
+      ...Object.keys(builtins).filter((name) => !yielding.has(name)),
       'List',
       'Binding',
       'Resource',
@@ -508,7 +564,8 @@ function validate(ir, probeAt, verifyJS, editor) {
   // typeExists recursively enforces the data-only invariant inside lists,
   // records and sum types. A top-level component parameter normally has
   // additional choices such as Paths, Action and Binding.
-  const wireData = (t) => basic.includes(t) || outer(t) === 'List' || types.has(outer(t))
+  const wireData = (t) => (isOptional(t) ? wireData(present(t)) : dataShape(t))
+  const dataShape = (t) => basic.includes(t) || outer(t) === 'List' || types.has(outer(t))
   function typeExists(type, node, param = null, container = null) {
     if (callable(type)) {
       if (container) fail(node, 'Functions cannot be stored as data', 'E0311')
@@ -523,6 +580,11 @@ function validate(ir, probeAt, verifyJS, editor) {
         fail(node, 'Expected a style for a built-in control, outside stored data', 'E0802')
       return
     }
+    if (name === '?') {
+      if (callable(arg) || ['?', 'Style', 'Paths'].includes(outer(arg)))
+        fail(node, 'Only data can be optional, found ' + arg, 'E0305')
+      return typeExists(arg, node, param, container || { links: [] })
+    }
     const generic = name === 'List' || sums.get(name)?.param
     if (!dataTypes.has(name) && !types.has(name) && !variables(param).includes(name) && !generic)
       fail(node, 'Unknown type ' + name, 'E0203')
@@ -531,6 +593,11 @@ function validate(ir, probeAt, verifyJS, editor) {
     if (container && types.has(name)) container.links.push(name)
     if (arg) typeExists(arg, node, param, container || { links: [] })
   }
+  // An optional component input can be left out, like an optional React prop.
+  for (const c of [...ir.components, ...ir.models])
+    if (!c.react)
+      for (const p of c.params)
+        if (isOptional(p.type) && !p.init) p.init = { k: 'literal', at: p.at, type: p.type, value: null }
   for (const def of [...ir.unions, ...ir.records, ...ir.functions, ...ir.components, ...ir.models]) {
     const seen = new Set()
     for (const p of variables(def.param)) {
@@ -637,7 +704,10 @@ function validate(ir, probeAt, verifyJS, editor) {
     if (!sum) fail(e, 'match needs a variant type, found ' + type, 'E0603')
     const remaining = new Map(sum.variants.map((v) => [v.name, v]))
     let result = hint
-    for (const a of e.arms) {
+    // A bare none takes its type from the other cases, so look at it last.
+    const arms =
+      view || hint ? e.arms : [...e.arms].sort((a, b) => isNone(a.body, scope) - isNone(b.body, scope))
+    for (const a of arms) {
       const v = remaining.get(a.name)
       if (!v) fail(a, 'Unknown or repeated case ' + a.name + ' in ' + type, 'E0603')
       remaining.delete(a.name)
@@ -655,7 +725,7 @@ function validate(ir, probeAt, verifyJS, editor) {
       else if (a.fail) expect(a.body, infer(a.body, block, phase, 'String'), 'String')
       else {
         const actual = infer(a.body, block, phase, result)
-        result ??= actual
+        result = (!hint && result && join(result, actual)) || (result ?? actual)
         expect(a.body, actual, result)
         if (isAction(actual) || actual.startsWith('Binding<'))
           fail(e, 'Match on data or views, not callbacks or bindings', 'E0603')
@@ -686,9 +756,45 @@ function validate(ir, probeAt, verifyJS, editor) {
       const paths = e.arms.map((a) => rowSource(a.body, scope))
       if (paths[0] && paths.every((x) => x?.join('.') === paths[0].join('.'))) return paths[0]
     }
+    if (e.k === 'choose') {
+      const yes = rowSource(e.yes, scope),
+        no = rowSource(e.no, scope)
+      if (yes && no?.join('.') === yes.join('.')) return yes
+    }
     return null
   }
+  // if let tests an optional value and names it inside the first branch.
+  function condition(node, scope, phase) {
+    const type = infer(node.test, scope, phase)
+    const block = new Map(scope)
+    if (!node.capture) expect(node.test, type, 'Bool')
+    else {
+      if (!isOptional(type))
+        fail(node.test, 'if let needs a value that can be missing, found ' + type, 'E0301')
+      unique(block, { ...node, name: node.capture }, { type: present(type), kind: 'local' })
+    }
+    return block
+  }
+  const isNone = (e, scope) =>
+    e.k === 'ref' && e.path.length === 1 && e.path[0] === 'none' && !scope.has('none')
   function infer(e, scope, phase = 'render', hint) {
+    if (isNone(e, scope) && !constructors.has('none') && !fns.has('none')) {
+      if (!hint || hint.includes(unknown) || isAction(hint) || hint.startsWith('Binding<'))
+        fail(
+          e,
+          'Cannot infer the type of none',
+          'E0305',
+          'Add an annotation, such as state choice: Int? = none.'
+        )
+      delete e.path
+      return Object.assign(e, { k: 'literal', value: null, type: optional(hint) }).type
+    }
+    if (
+      isOptional(hint) &&
+      !['choose', 'match', 'call'].includes(e.k) &&
+      !(e.k === 'binary' && e.op === '??')
+    )
+      hint = present(hint)
     const sub = (x, t) => infer(x, scope, phase, t)
     switch (e.k) {
       case 'styleToken':
@@ -726,7 +832,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           block = new Map(scope)
         for (const [i, p] of e.params.entries()) {
           const t = expected?.args[i]
-          const known = t && !t.includes('?')
+          const known = t && !t.includes(unknown)
           if (!p.type && !known)
             fail(
               p,
@@ -743,13 +849,14 @@ function validate(ir, probeAt, verifyJS, editor) {
         const closure = { scope, captures: new Map() }
         closures.push(closure)
         const target = expected?.result
-        const output = infer(e.body, block, phase, target?.includes('?') ? undefined : target)
+        const output = infer(e.body, block, phase, target?.includes(unknown) ? undefined : target)
         closures.pop()
-        if (target && !target.includes('?')) expect(e.body, output, target)
+        const exact = target && !target.includes(unknown)
+        if (exact) expect(e.body, output, target)
         e.captures = [...closure.captures.values()]
         e.type = fnType(
           e.params.map((p) => p.type),
-          output
+          exact ? target : output
         )
         typeExists(e.type, e, owner?.param)
         break
@@ -757,7 +864,8 @@ function validate(ir, probeAt, verifyJS, editor) {
       case 'project': {
         const type = sub(e.base)
         const field = records.get(type)?.params.find((p) => p.name === e.field)
-        if (!field) fail(e, `${type} has no field '${e.field}'`, 'E0204')
+        if (!field)
+          fail(e, `${type} has no field '${e.field}'`, 'E0204', isOptional(type) ? missingHint : '')
         e.type = field.type
         extended = true
         break
@@ -777,6 +885,30 @@ function validate(ir, probeAt, verifyJS, editor) {
       case 'match':
         e.type = checkMatch(e, scope, phase, false, hint)
         break
+      case 'choose': {
+        const block = condition(e, scope, phase)
+        let yes, no
+        const first = (h) => infer(e.yes, block, phase, h)
+        if (isNone(e.yes, block) && !hint) {
+          no = sub(e.no)
+          yes = first(no)
+        } else {
+          yes = first(hint)
+          no = sub(e.no, hint ?? yes)
+        }
+        // Match arithmetic, where a whole literal adapts to a Float.
+        if (yes === 'Int' && no === 'Float' && e.yes.k === 'literal') yes = e.yes.type = 'Float'
+        e.type = join(yes, no)
+        if (!e.type)
+          fail(
+            e.no,
+            'Both branches of an if value need one type. Expected ' + yes + ', found ' + no,
+            'E0301'
+          )
+        if (isAction(yes) || yes.startsWith('Binding<'))
+          fail(e, 'Choose between data or views, not callbacks or bindings', 'E0605')
+        break
+      }
       case 'list': {
         if (hint && outer(hint) === 'Style') {
           for (const item of e.items) expect(item, sub(item, hint), hint)
@@ -785,10 +917,11 @@ function validate(ir, probeAt, verifyJS, editor) {
           break
         }
         let type = hint && outer(hint) === 'List' ? inner(hint) : null
+        const given = !!type
         if (e.items.length > 2048) fail(e, 'Lists support at most 2048 items', 'E0601')
         for (const x of e.items) {
           const actual = sub(x, type)
-          type ??= actual
+          type = (type && !given && join(type, actual)) || (type ?? actual)
           expect(x, actual, type)
         }
         if (!type) fail(e, 'Cannot infer an empty list', 'E0305', 'Add an annotation such as List<Int>.')
@@ -797,11 +930,19 @@ function validate(ir, probeAt, verifyJS, editor) {
         break
       }
       case 'literal':
+        if (e.value === null) break
+        // A whole-number literal can stand where a Float is expected.
+        if (hint === 'Float' && e.type === 'Int') e.type = 'Float'
         break
       case 'format':
         for (const part of e.parts)
           if (typeof part !== 'string' && !basic.includes(sub(part)))
-            fail(part, 'Only scalar values can be interpolated', 'E0304')
+            fail(
+              part,
+              'Only scalar values can be interpolated',
+              'E0304',
+              isOptional(part.type) ? missingHint : ''
+            )
         e.type = 'String'
         break
       case 'ref': {
@@ -829,7 +970,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           )
           if (f.param) {
             const expected = signature(hint)
-            if (!expected || expected.args.some((t) => t.includes('?')))
+            if (!expected || expected.args.some((t) => t.includes(unknown)))
               fail(
                 e,
                 'Cannot infer the input types for ' + root,
@@ -894,7 +1035,7 @@ function validate(ir, probeAt, verifyJS, editor) {
               fail(e, 'Refresh status belongs to a client resource', 'E0704')
             usesRecovery = true
             b.resource.observeStatus = true
-            e.type = fields[0] === 'refreshing' ? 'Bool' : 'String?'
+            e.type = fields[0] === 'refreshing' ? 'Bool' : optional('String')
             for (const closure of closures)
               if (closure.scope.get(root) === b) closure.captures.set(e.path.join('.'), e.path)
             break
@@ -935,10 +1076,10 @@ function validate(ir, probeAt, verifyJS, editor) {
               ? field === 'pending'
                 ? 'Bool'
                 : field === 'error'
-                  ? 'String?'
+                  ? optional('String')
                   : null
               : records.get(t)?.params.find((p) => p.name === field)?.type
-          if (!next) fail(e, `${t} has no field '${field}'`, 'E0204')
+          if (!next) fail(e, `${t} has no field '${field}'`, 'E0204', isOptional(t) ? missingHint : '')
           t = next
         }
         e.type = t
@@ -976,24 +1117,51 @@ function validate(ir, probeAt, verifyJS, editor) {
         break
       }
       case 'unary': {
-        e.type = e.op === '!' ? 'Bool' : 'Int'
-        expect(e.a, sub(e.a), e.type)
+        const operand = sub(e.a, hint === 'Float' ? hint : undefined)
+        e.type = e.op === '!' ? 'Bool' : operand === 'Float' ? 'Float' : 'Int'
+        if (e.type === 'Float') e.float = true
+        expect(e.a, operand, e.type)
         break
       }
       case 'binary': {
-        const a = sub(e.a),
-          b = sub(e.b, a),
-          op = e.op
+        const op = e.op,
+          arithmetic = ['+', '-', '*', '/'].includes(op)
+        if (op === '??') {
+          const a = sub(e.a, hint && optional(hint))
+          if (!isOptional(a))
+            fail(
+              e.a,
+              '?? needs a value that can be missing, found ' + a,
+              'E0301',
+              'Remove the fallback.'
+            )
+          const b = sub(e.b, isOptional(hint) ? hint : present(a))
+          expect(e.b, b, a)
+          e.type = b
+          break
+        }
+        const equality = op === '==' || op === '!='
+        let a, b
+        if (isNone(e.a, scope)) {
+          b = sub(e.b)
+          a = sub(e.a, b)
+        } else {
+          a = sub(e.a, arithmetic && hint === 'Float' ? hint : undefined)
+          b = sub(e.b, a)
+        }
+        if (equality && a !== b && join(a, b)) a = b = join(a, b)
+        if (!equality && isOptional(a))
+          fail(e.a, 'Expected a present value, found ' + a, 'E0301', missingHint)
+        if (a === 'Int' && b === 'Float' && e.a.k === 'literal') a = e.a.type = 'Float'
+        if ((a === 'Int' && b === 'Float') || (a === 'Float' && b === 'Int')) mixedNumbers(e.b, a, b)
         expect(e.b, b, a)
         if (['==', '!='].includes(op)) {
-          if (
-            !(
-              basic.includes(a) ||
-              types.has(outer(a)) ||
-              outer(a) === 'List' ||
-              variables(owner?.param).includes(a)
-            )
-          )
+          if (!(
+            basic.includes(present(a)) ||
+            types.has(outer(present(a))) ||
+            outer(present(a)) === 'List' ||
+            variables(owner?.param).includes(present(a))
+          ))
             fail(e, 'Cannot compare ' + a)
           e.type = 'Bool'
         } else if (op === '||' || op === '&&') {
@@ -1001,7 +1169,17 @@ function validate(ir, probeAt, verifyJS, editor) {
           e.type = 'Bool'
         } else if (op === '+' && a === 'String') e.type = 'String'
         else if (a === 'Length' && ['+', '-'].includes(op)) e.type = 'Length'
-        else {
+        else if (a === 'Float') {
+          if (op === '%' || op === '..')
+            fail(
+              e,
+              (op === '%' ? 'Remainder' : 'A range') + ' needs Int values',
+              'E0301',
+              'Use round(x) first.'
+            )
+          e.type = arithmetic ? 'Float' : 'Bool'
+          if (arithmetic) e.float = true
+        } else {
           expect(e.a, a, 'Int')
           e.type = op === '..' ? 'Range' : ['<', '>', '<=', '>='].includes(op) ? 'Bool' : 'Int'
         }
@@ -1106,7 +1284,10 @@ function validate(ir, probeAt, verifyJS, editor) {
             params: v.types.map((type, i) => ({ type, name: 'value' + i }))
           }
           e.target = 'variant'
-        } else if (Object.hasOwn(builtins, e.name)) {
+        } else if (
+          Object.hasOwn(builtins, e.name) &&
+          !(yielding.has(e.name) && (fns.has(e.name) || records.has(e.name)))
+        ) {
           const sig = builtins[e.name]
           def = {
             ...sig,
@@ -1124,11 +1305,14 @@ function validate(ir, probeAt, verifyJS, editor) {
           if (f && owner?.result) owner.links.push(f.name)
           e.target = f ? 'fn' : 'record'
         }
-        e.type = checkArgs(e, def.params, sub, {
-          param: def.param,
-          result: def.result || def.name,
-          hint
-        })
+        const numeric = e.target === 'builtin' && ['min', 'max', 'clamp'].includes(e.name)
+        if (numeric) e.type = checkNumeric(e, def.params, sub, hint)
+        else
+          e.type = checkArgs(e, def.params, sub, {
+            param: def.param,
+            result: def.result || def.name,
+            hint
+          })
         if (
           receiver &&
           records.get(receiver.type)?.params.some((p) => p.name === (chainSpelling ?? e.name))
@@ -1147,9 +1331,9 @@ function validate(ir, probeAt, verifyJS, editor) {
         if (
           e.target === 'builtin' &&
           e.name === 'sortBy' &&
-          !['String', 'Int'].includes(signature(e.args[1].value.type).result)
+          !['String', 'Int', 'Float'].includes(signature(e.args[1].value.type).result)
         )
-          fail(e.args[1], 'sortBy requires a String or Int key', 'E0312')
+          fail(e.args[1], 'sortBy requires a String, Int or Float key', 'E0312')
         break
       }
       default:
@@ -1266,9 +1450,7 @@ function validate(ir, probeAt, verifyJS, editor) {
         continue
       }
       if (v.k === 'if') {
-        expect(v.test, infer(v.test, scope), v.capture ? 'String?' : 'Bool')
-        const block = new Map(scope)
-        if (v.capture) unique(block, { ...v, name: v.capture }, { type: 'String', kind: 'local' })
+        const block = condition(v, scope, 'render')
         views(v.yes, block)
         views(v.no, scope)
         continue
@@ -1487,10 +1669,11 @@ function validate(ir, probeAt, verifyJS, editor) {
           ? new Map([...scope].filter(([, b]) => ['binding', 'param'].includes(b.kind)))
           : scope
       if (d.annotation) typeExists(d.annotation, d)
-      const t = infer(d.value, initEnv, 'render', d.annotation)
-      if (d.annotation) expect(d.value, t, d.annotation)
-      if (t !== 'String?') typeExists(t, d)
-      if (d.k === 'state' && (['String?', 'Paths'].includes(t) || callable(t) || outer(t) === 'Style'))
+      const inferred = infer(d.value, initEnv, 'render', d.annotation)
+      if (d.annotation) expect(d.value, inferred, d.annotation)
+      const t = d.annotation ?? inferred
+      typeExists(t, d)
+      if (d.k === 'state' && (present(t) === 'Paths' || callable(t) || outer(t) === 'Style'))
         fail(d, 'State requires data')
       d.type = t
       unique(scope, d, {
@@ -1539,135 +1722,150 @@ function validate(ir, probeAt, verifyJS, editor) {
       const mutation = !action.latest && mutationStep(action, sources, foreign)
       const effects = new Set()
       let phase = 'action'
-      for (const s of action.steps) {
-        if (s.k === 'edit' || s.k === 'optimistic') effects.add('State')
-        if (s.k === 'await' || s.k === 'parallel')
-          for (const name of [
-            ...(foreign.get(s)?.js.effects ?? [
-              action.latest ? 'Read' : mutation ? 'Server' : 'Storage'
-            ]),
-            'Async',
-            'Fail'
-          ])
-            effects.add(name)
-        if (s.k === 'let' && (s.performed || s.value.k === 'perform')) {
-          effectZone = true
-          s.type = infer(s.value, local, phase)
-          effectZone = false
-          if (!wireData(s.type))
-            fail(s, 'A performed call must return data. A callback cannot escape its action.', 'E2103')
-          if (s.performed) {
-            usesCallbacks = true
-            s.hostReads = readsFor(s.value)
-            for (const read of s.hostReads) effects.add(read.effect)
-          } else {
-            usesHost = true
-            effects.add(s.value.effect)
+      const checkSteps = (steps, local) => {
+        for (const s of steps) {
+          if (s.k === 'return') continue
+          if (s.k === 'guard') {
+            const block = condition(s.present ? { ...s, capture: '$value' } : s, local, phase)
+            if (s.capture) local.set(s.capture, block.get(s.capture))
+            continue
           }
-          unique(local, s, { kind: 'local', type: s.type })
-        } else if (s.k === 'let') {
-          const type = infer(s.value, local, phase)
-          if (isAction(type) || type.startsWith('Binding'))
-            fail(s, 'Capture data instead of an action or binding')
-          unique(local, s, { kind: 'local', type })
-          s.type = type
-        } else if (
-          s === mutation ||
-          foreign.has(s) ||
-          (action.latest && (s.k === 'await' || s.k === 'parallel'))
-        ) {
-          // All sibling arguments see the same snapshot and suspension phase.
-          // Reserve names together so forward and backward references agree.
-          const parallel = s.k === 'parallel'
-          const group = parallel ? s.reads : [s]
-          if (parallel) {
-            usesParallel = true
-            for (const read of group) if (read.name) unique(local, read, { kind: 'joining' })
+          if (s.k === 'branch') {
+            checkSteps(s.yes, condition(s, local, phase))
+            checkSteps(s.no, new Map(local))
+            continue
           }
-          for (const read of group) {
-            const call = read.value
-            const src = foreign.get(read) ?? sources.get(call.name)
-            checkArgs(call, src.params, (e, t) => infer(e, local, phase, t))
-            call.target = action.latest ? 'read' : foreign.has(read) ? 'foreign' : 'mutation'
-            call.type = read.type = src.result
-            if (src.failureType && !read.recover)
-              fail(
-                call,
-                'Missing recovery for ' + src.failureType,
-                'E2403',
-                'Add recover { ... } with a case for every failure.'
-              )
-            if (read.recover) {
-              if (!src.failureType)
-                fail(read.recover, 'This source does not declare a failure type', 'E2402')
-              if (src.mutation) {
-                usesRecovery = true
-                for (const arm of read.recover.arms) {
-                  if (arm.retry)
-                    fail(
-                      arm,
-                      'Server actions cannot retry automatically',
-                      'E2501',
-                      'Keep the draft after rollback and let the user submit a new action.'
-                    )
-                  if (!arm.fail)
-                    fail(
-                      arm,
-                      'A rejected write must fail with a message',
-                      'E2502',
-                      'Use fail with a String. Only the server can confirm the edit.'
-                    )
-                }
-              }
-              read.recover.failureType = src.failureType
-              checkMatch(read.recover, local, 'resumed', false, src.result, src.failureType)
+          if (s.k === 'edit' || s.k === 'optimistic') effects.add('State')
+          if (s.k === 'await' || s.k === 'parallel')
+            for (const name of [
+              ...(foreign.get(s)?.js.effects ?? [
+                action.latest ? 'Read' : mutation ? 'Server' : 'Storage'
+              ]),
+              'Async',
+              'Fail'
+            ])
+              effects.add(name)
+          if (s.k === 'let' && (s.performed || s.value.k === 'perform')) {
+            effectZone = true
+            s.type = infer(s.value, local, phase)
+            effectZone = false
+            if (!wireData(s.type))
+              fail(s, 'A performed call must return data. A callback cannot escape its action.', 'E2103')
+            if (s.performed) {
+              usesCallbacks = true
+              s.hostReads = readsFor(s.value)
+              for (const read of s.hostReads) effects.add(read.effect)
+            } else {
+              usesHost = true
+              effects.add(s.value.effect)
             }
-          }
-          for (const read of group) {
-            if (!read.name) continue
-            const info = { kind: 'local', type: read.type }
-            if (parallel) local.set(read.name, info)
-            else unique(local, read, info)
-          }
-          phase = 'resumed'
-        } else if (s.k === 'await') {
-          if (s.recover) fail(s.recover, 'Storage writes do not declare typed failures', 'E2402')
-          const e = s.value
-          if (e.k !== 'call' || e.name !== 'store.write' || e.args.length !== 1 || e.args[0].name)
-            fail(s, 'Expected try await store.write(value)', 'E0412')
-          const t = infer(e.args[0].value, local, phase)
-          typeExists(t, e, null, { links: [] })
-          phase = 'resumed'
-        } else {
-          const assigned = new Set()
-          for (const x of s.changes) {
-            if (mutation) {
-              const [name] = x.target.path
-              if (
-                x.op !== '=' ||
-                x.target.path.length !== 1 ||
-                local.get(name)?.kind !== 'state' ||
-                assigned.has(name)
-              )
+            unique(local, s, { kind: 'local', type: s.type })
+          } else if (s.k === 'let') {
+            const type = infer(s.value, local, phase)
+            if (isAction(type) || type.startsWith('Binding'))
+              fail(s, 'Capture data instead of an action or binding')
+            unique(local, s, { kind: 'local', type })
+            s.type = type
+          } else if (
+            s === mutation ||
+            foreign.has(s) ||
+            (action.latest && (s.k === 'await' || s.k === 'parallel'))
+          ) {
+            // All sibling arguments see the same snapshot and suspension phase.
+            // Reserve names together so forward and backward references agree.
+            const parallel = s.k === 'parallel'
+            const group = parallel ? s.reads : [s]
+            if (parallel) {
+              usesParallel = true
+              for (const read of group) if (read.name) unique(local, read, { kind: 'joining' })
+            }
+            for (const read of group) {
+              const call = read.value
+              const src = foreign.get(read) ?? sources.get(call.name)
+              checkArgs(call, src.params, (e, t) => infer(e, local, phase, t))
+              call.target = action.latest ? 'read' : foreign.has(read) ? 'foreign' : 'mutation'
+              call.type = read.type = src.result
+              if (src.failureType && !read.recover)
                 fail(
-                  x,
-                  'A server write can assign each local state field once per block',
-                  'E1206',
-                  'Use = with a whole state field. Construct a replacement value for a nested edit.'
+                  call,
+                  'Missing recovery for ' + src.failureType,
+                  'E2403',
+                  'Add recover { ... } with a case for every failure.'
                 )
-              assigned.add(name)
+              if (read.recover) {
+                if (!src.failureType)
+                  fail(read.recover, 'This source does not declare a failure type', 'E2402')
+                if (src.mutation) {
+                  usesRecovery = true
+                  for (const arm of read.recover.arms) {
+                    if (arm.retry)
+                      fail(
+                        arm,
+                        'Server actions cannot retry automatically',
+                        'E2501',
+                        'Keep the draft after rollback and let the user submit a new action.'
+                      )
+                    if (!arm.fail)
+                      fail(
+                        arm,
+                        'A rejected write must fail with a message',
+                        'E2502',
+                        'Use fail with a String. Only the server can confirm the edit.'
+                      )
+                  }
+                }
+                read.recover.failureType = src.failureType
+                checkMatch(read.recover, local, 'resumed', false, src.result, src.failureType)
+              }
             }
-            const t = infer(x.target, local, 'edit')
-            if (x.target.origin === 'binding') {
-              if (action.latest) fail(x, 'A latest action can only edit its own state', 'E2202')
-              if (s.changes.length !== 1)
-                fail(x, 'A forwarded binding needs its own edit block', 'E0403')
-            } else if (x.target.origin !== 'state') fail(x, 'Only state can change in edit', 'E0403')
-            if (x.op !== '=') expect(x, t, 'Int')
-            expect(x.value, infer(x.value, local, 'edit', t), t)
+            for (const read of group) {
+              if (!read.name) continue
+              const info = { kind: 'local', type: read.type }
+              if (parallel) local.set(read.name, info)
+              else unique(local, read, info)
+            }
+            phase = 'resumed'
+          } else if (s.k === 'await') {
+            if (s.recover) fail(s.recover, 'Storage writes do not declare typed failures', 'E2402')
+            const e = s.value
+            if (e.k !== 'call' || e.name !== 'store.write' || e.args.length !== 1 || e.args[0].name)
+              fail(s, 'Expected try await store.write(value)', 'E0412')
+            const t = infer(e.args[0].value, local, phase)
+            typeExists(t, e, null, { links: [] })
+            phase = 'resumed'
+          } else {
+            const assigned = new Set()
+            for (const x of s.changes) {
+              if (mutation) {
+                const [name] = x.target.path
+                if (
+                  x.op !== '=' ||
+                  x.target.path.length !== 1 ||
+                  local.get(name)?.kind !== 'state' ||
+                  assigned.has(name)
+                )
+                  fail(
+                    x,
+                    'A server write can assign each local state field once per block',
+                    'E1206',
+                    'Use = with a whole state field. Construct a replacement value for a nested edit.'
+                  )
+                assigned.add(name)
+              }
+              const t = infer(x.target, local, 'edit')
+              if (x.target.origin === 'binding') {
+                if (action.latest) fail(x, 'A latest action can only edit its own state', 'E2202')
+                if (s.changes.length !== 1)
+                  fail(x, 'A forwarded binding needs its own edit block', 'E0403')
+              } else if (x.target.origin !== 'state') fail(x, 'Only state can change in edit', 'E0403')
+              if (x.op !== '=' && t === 'Float') x.float = true
+              else if (x.op !== '=' && !(x.op === '+=' && t === 'String')) expect(x, t, 'Int')
+              expect(x.value, infer(x.value, local, 'edit', t), t)
+            }
           }
         }
       }
+      checkSteps(action.steps, local)
       action.effects = [...effects]
       if (action.declared) {
         const seen = new Set()

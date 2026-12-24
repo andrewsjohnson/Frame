@@ -40,6 +40,8 @@ export function emitC(ir) {
         return Object.hasOwn(bin, e.op)
           ? `${bin[e.op]}(${val(e.a)},${val(e.b)})`
           : `(${val(e.a)} ${e.op} ${val(e.b)})`
+      case 'choose':
+        return `(${val(e.test)} ? ${val(e.yes)} : ${val(e.no)})`
       case 'call':
         return (
           (e.target === 'fn' ? 'fn_' + e.name : std[e.name]) +
@@ -65,6 +67,8 @@ export function emitC(ir) {
     const sample = a.steps.find((s) => s.performed || s.value?.k === 'perform')
     if (sample) unsupported(sample, sample.value.name)
     if (a.steps.some((s) => s.k === 'await' || s.k === 'parallel')) unsupported(a, 'Async I/O')
+    const branch = a.steps.find((s) => s.k === 'guard' || s.k === 'branch')
+    if (branch) unsupported(branch, 'A branch in an action')
     push(`static void do_${a.name}(void) {`)
     // Plain reads outside an edit use the event-start snapshot.
     for (const f of c.fields) push(`  int32_t prior_${f.name} = v_${f.name}; (void)prior_${f.name};`)

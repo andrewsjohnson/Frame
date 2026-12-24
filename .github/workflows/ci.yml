@@ -26,7 +26,22 @@ jobs:
       run:
         working-directory: frame
     steps:
+      # Check out the real event commit, not GitHub's transient PR merge ref.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify PR integration with its base
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          git cat-file -e "$PR_BASE^{commit}"
+          git -c user.name='Frame CI' -c user.email='frame-ci@users.noreply.github.com' merge --no-commit --no-ff "$PR_BASE"
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -44,7 +59,22 @@ jobs:
       run:
         working-directory: editors/vscode
     steps:
+      # Check out the real event commit, not GitHub's transient PR merge ref.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify PR integration with its base
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          git cat-file -e "$PR_BASE^{commit}"
+          git -c user.name='Frame CI' -c user.email='frame-ci@users.noreply.github.com' merge --no-commit --no-ff "$PR_BASE"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -61,7 +91,22 @@ jobs:
       run:
         working-directory: Relay
     steps:
+      # Check out the real event commit, not GitHub's transient PR merge ref.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify PR integration with its base
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          git cat-file -e "$PR_BASE^{commit}"
+          git -c user.name='Frame CI' -c user.email='frame-ci@users.noreply.github.com' merge --no-commit --no-ff "$PR_BASE"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -86,7 +131,22 @@ jobs:
       run:
         working-directory: frame/docs
     steps:
+      # Check out the real event commit, not GitHub's transient PR merge ref.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify PR integration with its base
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          git cat-file -e "$PR_BASE^{commit}"
+          git -c user.name='Frame CI' -c user.email='frame-ci@users.noreply.github.com' merge --no-commit --no-ff "$PR_BASE"
       - uses: actions/setup-node@v4
         with:
           node-version: 22

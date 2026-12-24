@@ -1,6 +1,6 @@
 import { scalarBinary, scalarBuiltins, loadScalarModule } from './scalar.mjs'
 import { collectionPass } from './collections.mjs'
-import { normalize, listValue, selectArm } from './values.mjs'
+import { allSteps, normalize, listValue, selectArm } from './values.mjs'
 import { styleAtom, styleScalar, mergeStyles, displayArgument } from './design.mjs'
 import { FrameError } from './parser.mjs'
 import { createMutationManager, dispatchMutation } from './mutations.mjs'
@@ -57,8 +57,8 @@ function pathName(path) {
   for (const k of path) name += k?.[rowKey] ? '[' + JSON.stringify(k.key) + ']' : (name ? '.' : '') + k
   return name
 }
-export function binary(op, a, b) {
-  return scalarBinary(op, a, b, equal)
+export function binary(op, a, b, float) {
+  return scalarBinary(op, a, b, equal, float)
 }
 const lib = {
   filter: (xs, keep) => listValue(xs.filter((x) => keep(x))),
@@ -250,6 +250,16 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
             })
         )
       }
+      case 'choose': {
+        const test = run(e.test)
+        if (!e.capture) return run(test ? e.yes : e.no)
+        if (test === null) return run(e.no)
+        return evaluate(
+          e.yes,
+          { ...env, [e.capture]: test },
+          onRead && ((path, value) => path[0] !== e.capture && onRead(path, value))
+        )
+      }
       case 'literal':
         return e.value
       case 'ref': {
@@ -275,12 +285,13 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
         return { path: freeze(path), value: run(e.ref) }
       }
       case 'unary':
-        return e.op === '!' ? !run(e.a) : -run(e.a) | 0
+        return e.op === '!' ? !run(e.a) : e.float ? -run(e.a) : -run(e.a) | 0
       case 'binary': {
         const a = run(e.a)
+        if (e.op === '??') return a ?? run(e.b)
         if (e.op === '&&') return a && run(e.b)
         if (e.op === '||') return a || run(e.b)
-        const result = binary(e.op, a, run(e.b))
+        const result = binary(e.op, a, run(e.b), e.float)
         if (typeof result === 'string' && result.length > 65536)
           throw Error('Text exceeds 65536 characters')
         return result
@@ -418,7 +429,7 @@ export function mount(ir, options = {}) {
   // Resolve permissions once per instance, without sampling during render.
   const providers = {}
   for (const action of c.actions)
-    for (const step of action.steps) {
+    for (const step of allSteps(action.steps)) {
       const reads = step.hostReads ?? (step.value?.k === 'perform' ? [step.value] : [])
       for (const op of reads) {
         const key = op.effect === 'Time' ? 'time' : 'random'
@@ -1042,9 +1053,47 @@ export function mount(ir, options = {}) {
     const reads = s.hostReads ?? (s.value.k === 'perform' ? [s.value] : [])
     return run(s.value, { ...start, ...locals }, undefined, reads)
   }
+  // A guard names an unwrapped value, or stops the action before later steps.
+  function passes(s, start, locals) {
+    const value = run(s.test, { ...start, ...locals })
+    const held = s.capture || s.present ? value !== null : value
+    if (s.stop) return !held
+    if (held && s.capture) locals[s.capture] = value
+    return held
+  }
+  // Branches that stay in an action are synchronous. False means it returned.
+  function runBranch(a, s, start, locals) {
+    const inner = { ...locals }
+    const held = passes({ ...s, stop: false }, start, inner)
+    for (const step of held ? s.yes : s.no) {
+      if (step.k === 'return' || disposed) return false
+      reset()
+      if (step.k === 'let') inner[step.name] = captureLocal(step, start, inner)
+      else if (step.k === 'edit') applyEdit(a, step, inner)
+      else if (!runBranch(a, step, start, inner)) return false
+    }
+    return true
+  }
+  function applyEdit(a, s, locals, finish) {
+    let next = state
+    for (const x of s.changes) {
+      const path = x.target.path
+      const env = { ...values(props, true), ...status, ...next, ...locals }
+      const right = run(x.value, env)
+      const v = x.op === '=' ? right : binary(x.op[0], read(env, path), right, x.float)
+      if (x.target.origin === 'binding') bind(path, v)
+      else next = setPath(next, path, v)
+    }
+    const event = !equal(next, state) ? { kind: 'action', name: a.name, at: a.at } : undefined
+    if (finish) finish(next, event)
+    else if (event && !disposed) commit(next, status, props, event)
+  }
   function sendMutation(a, step, start, locals) {
     reset()
-    for (const s of a.steps) if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
+    for (const s of a.steps) {
+      if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
+      if (s.k === 'guard' && !passes(s, start, locals)) return false
+    }
     return dispatchMutation(ir, a, step, { ...start, ...locals }, types, mutations, reset, run)
   }
   // One owner per action per instance. Abort is advisory for a host. The
@@ -1187,31 +1236,33 @@ export function mount(ir, options = {}) {
         if (!current()) return false
         reset()
         if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
-        else if (s.k === 'edit') {
-          let next = state
-          for (const x of s.changes) {
-            const path = x.target.path
-            const env = { ...values(props, true), ...status, ...next, ...locals }
-            const right = run(x.value, env)
-            const v = x.op === '=' ? right : binary(x.op[0], read(env, path), right)
-            if (x.target.origin === 'binding') bind(path, v)
-            else next = setPath(next, path, v)
-          }
-          if (!current()) return false
-          const event = !equal(next, state) ? { kind: 'action', name, at: a.at } : undefined
+        else if (s.k === 'guard' || s.k === 'branch') {
+          if (s.k === 'guard' ? passes(s, start, locals) : runBranch(a, s, start, locals)) continue
+          if (asyncAction && current())
+            commit(state, setPath(status, [name], initialStatus), props, undefined, undefined, retire)
+          return false
+        } else if (s.k === 'edit') {
           if (a.latest) {
             // The last edit and completed status are one observable snapshot.
-            commit(
-              event ? next : state,
-              setPath(status, [name], initialStatus),
-              props,
-              event,
-              undefined,
-              retire
-            )
-            return true
+            let done = false
+            applyEdit(a, s, locals, (next, event) => {
+              if (!current()) return
+              done = true
+              commit(
+                event ? next : state,
+                setPath(status, [name], initialStatus),
+                props,
+                event,
+                undefined,
+                retire
+              )
+            })
+            return done
           }
-          if (event) commit(next, status, props, event)
+          applyEdit(a, s, locals, (next, event) => {
+            if (event && current()) commit(next, status, props, event)
+          })
+          if (!current()) return false
         } else if (s.k === 'parallel' || s.value.target === 'read') {
           const group = s.k === 'parallel' ? s.reads : [s]
           const env = { ...start, ...locals }

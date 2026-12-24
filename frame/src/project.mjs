@@ -1,7 +1,7 @@
 // Project linking is independent of storage. A reader receives paths within
 // one root, and the ordinary Frame checker sees resolved declarations.
 import { FrameError, parse, scan, jsContract } from './parser.mjs'
-import { builtins, widgets, compileParsed, resolveSlotBlocks } from './check.mjs'
+import { builtins, yielding, widgets, compileParsed, resolveSlotBlocks } from './check.mjs'
 import { styleProperties } from './style-check.mjs'
 
 const groups = ['themes', 'sources', 'records', 'functions', 'components', 'unions', 'models']
@@ -15,8 +15,9 @@ const std = new Map([
 ])
 const reserved = new Set([
   ...Object.keys(widgets),
-  ...Object.keys(builtins),
+  ...Object.keys(builtins).filter((name) => !yielding.has(name)),
   'Int',
+  'Float',
   'String',
   'Color',
   'Length',
@@ -445,6 +446,7 @@ function link(unit, globalNames) {
             walk(x.key, block)
             return walk(x.children, block)
           }
+          case 'choose':
           case 'if':
             walk(x.test, locals)
             walk(x.yes, x.capture ? new Set([...locals, x.capture]) : locals)
@@ -493,13 +495,23 @@ function link(unit, globalNames) {
             p.type = type(p.type, p, kind === 'models' && decl.pub)
             locals.add(p.name)
           }
-          for (const step of action.steps) {
-            // Reserve sibling names for the checker's dependency diagnostic.
-            if (step.k === 'parallel')
-              for (const read of step.reads) if (read.name) locals.add(read.name)
-            walk(step, locals)
-            if (step.k === 'let' || (step.k === 'await' && step.name)) locals.add(step.name)
+          const walkSteps = (steps, locals) => {
+            for (const step of steps) {
+              if (step.k === 'branch') {
+                walk(step.test, locals)
+                walkSteps(step.yes, new Set([...locals, ...(step.capture ? [step.capture] : [])]))
+                walkSteps(step.no, new Set(locals))
+                continue
+              }
+              // Reserve sibling names for the checker's dependency diagnostic.
+              if (step.k === 'parallel')
+                for (const read of step.reads) if (read.name) locals.add(read.name)
+              walk(step, locals)
+              if (step.k === 'guard' && step.capture) locals.add(step.capture)
+              if (step.k === 'let' || (step.k === 'await' && step.name)) locals.add(step.name)
+            }
           }
+          walkSteps(action.steps, locals)
         }
         walk(d.views, bound)
       }

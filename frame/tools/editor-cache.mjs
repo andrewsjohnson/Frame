@@ -35,6 +35,10 @@ const ordinary = new Set([
   'for',
   'slot',
   'match',
+  'choose',
+  'branch',
+  'guard',
+  'return',
   'function'
 ])
 function reusable(node) {

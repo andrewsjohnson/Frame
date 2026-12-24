@@ -9,6 +9,8 @@ class LayoutParser extends Parser {
   genericStarts = new Set()
   unary = new Set()
   grouped = new Set()
+  inline = new Map()
+  chain = null
   mark(at, lines = 1) {
     this.breaks.set(at, lines)
   }
@@ -40,6 +42,24 @@ class LayoutParser extends Parser {
     if (this.t.v === '(') this.grouped.add(this.t.at)
     else if (this.ts[this.i + 1]?.v === '<') this.genericStarts.add(this.ts[this.i + 1].at)
     return super.typeName()
+  }
+  // Value branches stay on one line when the whole chain fits.
+  choosing(at) {
+    const outer = this.chain
+    this.chain = outer?.next === at ? outer : {}
+    const node = super.choosing(at)
+    this.chain = outer
+    return node
+  }
+  branch() {
+    const chain = this.chain
+    this.inline.set(this.t.at, chain)
+    this.chain = null
+    const value = super.branch()
+    this.chain = chain
+    // The keyword after else continues this chain at the same indentation.
+    if (this.t.v === 'else' && this.ts[this.i + 1]?.v === 'if') chain.next = this.ts[this.i + 1].at
+    return value
   }
   atom() {
     if (this.t.v === '-' || this.t.v === '!') this.unary.add(this.t.at)
@@ -82,6 +102,7 @@ function structure(source, test) {
     genericStarts: parser.genericStarts,
     unary: parser.unary,
     grouped: parser.grouped,
+    inline: parser.inline,
     exports,
     body
   }
@@ -132,6 +153,7 @@ function tokensWithComments(source, layout, test) {
       }
       if (token.v === '{' && prev?.v === '!') token.effect = true
       if (token.v === '!' || token.v === '-') token.unary = test || layout.unary?.has(token.at)
+      if (token.v === '{') token.inline = layout.inline?.get(token.at)
       if (token.v === '(') token.grouped = layout.grouped?.has(token.at)
     }
     end = token.at + token.v.length
@@ -178,7 +200,8 @@ function groups(tokens) {
       t.space = spacing(prev, t)
       group.close = t
       const body = group.children
-      group.block = group.v === '{' && !group.effect && !group.imports && body.length > 0
+      group.block =
+        group.v === '{' && !group.effect && !group.imports && !group.inline && body.length > 0
       group.flat =
         group.block || body.some((child) => child.comment)
           ? Infinity
@@ -231,7 +254,17 @@ function print(nodes, indent, lineWidth, newline) {
         flush()
       put(t, level)
       if (t.children) {
+        // Break every branch of a conditional value, or none of them.
+        if (t.inline && t.inline.broken === undefined) {
+          let last = i
+          for (let j = i + 1; j < children.length; j++) if (children[j].inline === t.inline) last = j
+          let width = line.length - 1
+          for (let j = i; j <= last; j++)
+            width += (j > i ? children[j].space.length : 0) + children[j].flat
+          t.inline.broken = width > lineWidth
+        }
         const broken =
+          t.inline?.broken ||
           t.block ||
           t.flat === Infinity ||
           (line.length - 1 + t.flat > lineWidth && t.children.some((c) => c.v === ','))

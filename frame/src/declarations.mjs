@@ -76,6 +76,7 @@ function schema(ir) {
       case 'String':
         return 'string'
       case 'Int':
+      case 'Float':
       case 'Length':
         return 'number'
       case 'Bool':
@@ -94,6 +95,7 @@ function schema(ir) {
     if (i < 0) return dataName(t)
     const head = t.slice(0, i),
       arg = ts(t.slice(i + 1, -1), param)
+    if (head === '?') return arg + ' | null'
     if (head === 'Action') return '(value: ' + arg + ') => void'
     if (head === 'List') return 'ReadonlyArray<' + arg + '>'
     if (head === 'Binding') return 'Binding<' + arg + '>'

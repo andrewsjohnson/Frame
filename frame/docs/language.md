@@ -38,12 +38,14 @@ A [project](modules.md) can import declarations from other files. A [JavaScript 
 | Type | Example | Behavior |
 | --- | --- | --- |
 | `Int` | `42` | Signed 32-bit arithmetic. Overflow wraps. Integer division truncates toward zero. |
+| `Float` | `9.99` | A finite 64-bit decimal number. Supports `+`, `-`, `*`, `/` and comparisons. A result that is not finite is a runtime error. |
 | `Bool` | `true` | Explicit logical values. |
-| `String` | `"Score {score}"` | Double quoted, with interpolation of scalar expressions. |
+| `String` | `"Score {score}"` | Double quoted, with interpolation of scalar expressions. An interpolation can contain quoted text. Write `\{` and `\}` for literal braces. |
 | `Color` | `#67e8cb` | Six hexadecimal digits. |
 | `Length` | `12px` | Pixel length. Supports addition and subtraction with another length. |
 | Named record | `Point(x: 2, y: 4)` | Immutable fields with structural equality within a declared type. |
 | `List<Int>` | `[1, 2, 3]` | An immutable, ordered collection. |
+| `Int?` | `none` | An optional value, either present or `none`. Any data type can be optional. |
 | `Focus<String>` | `Picked("Tidal")` | A user-defined sum type with typed payloads. |
 | `(Int) -> Bool` | `(n: Int) => n > 0` | A pure function. Can be named, returned, or passed as a parameter. |
 | `Binding<String>` | `bind query` | Writable component input. Its value reads as a String. |
@@ -53,7 +55,85 @@ A [project](modules.md) can import declarations from other files. A [JavaScript 
 | `Resource<T>` | `results` in the search example | Observed with `match`. Only the runtime creates resource states. |
 | `Paths` | `trace(118)` | Opaque geometry in the browser demo library. |
 
-Use ordinary arithmetic, comparisons, `==`, `!=`, `!`, short-circuit `&&` and `||`, and parentheses. String addition concatenates. `1..10` is a closed slider range. A literal like `12px` has a different type from `12`. Functions have explicit input and result types, one expression in a block or after `=`, and no recursion. Pure built-ins include `min`, `max`, `clamp` and `trace`. Positional arguments precede named arguments.
+Use ordinary arithmetic, comparisons, `==`, `!=`, `!`, short-circuit `&&` and `||`, and parentheses. String addition concatenates. `1..10` is a closed slider range. A literal like `12px` has a different type from `12`. Functions have explicit input and result types, one expression in a block or after `=`, and no recursion. Pure built-ins include `min`, `max`, `clamp` and `trace`. The first three accept either `Int` or `Float` values. `Int` and `Float` do not mix. Convert with `float(n)`, or with `round(x)`, `floor(x)` and `ceil(x)`, which fail if the result does not fit an `Int`. A whole literal such as `2` adapts where a `Float` is expected. `fixed(x, 2)` formats a `Float` with a set number of decimal places, for example for prices. Binary floating point is inexact, so `0.1 + 0.2 == 0.3` is false. Keep exact money in `Int` cents. A project function named `float`, `round`, `floor`, `ceil` or `fixed` takes precedence over the built-in. Positional arguments precede named arguments.
+
+An `if` in expression position chooses a value. The condition is a `Bool`, both branches have one type, and `else` is required. Chain conditions with `else if`. Only the chosen branch runs.
+
+```frame
+component Seats(limit: Int = 3) {
+    state count = 1
+    state open = false
+    let label = if open { "Close" } else { "Open" }
+    let price = if count > 10 { 7.5 } else if count > 2 { 9.0 } else { 12.0 }
+
+    action toggle() {
+        edit {
+            open = !open
+        }
+    }
+
+    view {
+        Button(label, onPress: toggle)
+        Text("{count} of {limit} at {fixed(price, 2)}")
+    }
+}
+```
+
+An `if` value also works in edits, lambdas, arguments, style properties and interpolation.
+
+### Values that can be missing
+
+Add `?` to a type when a value can be missing, such as a nullable database column. Use `??` for a fallback or `if let` to work with the value when it is present. The compiler rejects other uses of an optional value until you handle the missing case.
+
+```frame
+record Note {
+    id: Int,
+    title: String?
+}
+
+component Preview(note: Note?) {
+    state picked: Int? = none
+
+    action pick() {
+        if let current = note {
+            edit {
+                picked = current.id
+            }
+        }
+    }
+
+    view {
+        if let current = note {
+            Title(current.title ?? "Untitled")
+        } else {
+            Text("Choose a note")
+        }
+        Text(if let id = picked { "Picked {id}" } else { "Nothing picked" })
+        Button("Pick", onPress: pick, enabled: note != none)
+    }
+}
+```
+
+In JavaScript a missing value is `null`. The host can also leave out an optional component input or record field. Frame ignores record fields that the program does not declare and still checks every declared one.
+
+Use `match` for a variant type or for text. A text match compares quoted cases in order and needs `else`, because any other String can arrive.
+
+```frame
+component Status(phase: String = "open", owner: String = "") {
+    view {
+        Title(
+            match phase {
+                "open" => "In progress"
+                "done" => "Finished"
+                else => "Unknown"
+            }
+        )
+        Text("Owner: {if owner == "" { "nobody" } else { owner }}")
+    }
+}
+```
+
+An interpolation can also start with a quote, as in `"{"Hi " + name}"`. Strings joined around a brace, such as `"{" + name + "}"`, remain separate. Write `\{` when a literal brace could be read either way.
 
 ## Lists and pattern matching
 
@@ -208,6 +288,47 @@ Each `own` gives the component an independent set of state, derived values and a
 
 Use `Action` for parameterless callbacks and `Action<T>` to accept a value from a control. Pass a handler by name, as in `onChange: choose`. For a typed action, `onPress: choose(item.id)` captures the argument when the view is built. Pressing the button runs the action against the current component. A host may also call `dispatch('choose', 3)`.
 
+An action can branch with `if`, `else if` and `else`, and stop early with `return`. `if let` names an optional value inside the first branch.
+
+```frame
+component Seats(limit: Int = 3) {
+    state count = 1
+    state picked: Int? = 2
+
+    action add(extra: Int) {
+        if extra == 0 {
+            return
+        }
+        if count + extra > limit {
+            edit {
+                count = limit
+            }
+        } else {
+            edit {
+                count += extra
+            }
+        }
+    }
+
+    action clear() {
+        if let seat = picked {
+            edit {
+                count -= seat
+                picked = none
+            }
+        }
+    }
+
+    view {
+        Text("{count} of {limit}")
+        Button("Add 1", onPress: add(1))
+        Button("Clear", onPress: clear)
+    }
+}
+```
+
+Conditions use the values from the start of the action, like `let`, so an earlier `edit` in the same action does not change them. A name defined inside a branch is available only there. An early return makes `dispatch` resolve to `false`.
+
 Frame infers a set of effects for each action. An optional annotation gives the allowed effects. `edit` needs `State`. The operation `try await store.write(data)` needs `Storage`, `Async` and `Fail`. An action that also edits state can declare `!{Storage, Async, Fail, State}`. Omitting a required effect gives E0413. This is a fixed set of checked effects. User-defined effects and handlers are future work.
 
 [JavaScript effects](effects.md) are checked at import and use sites. A JavaScript signature alone gives no purity guarantee. Call an unknown import with `try await` in a `single action` with explicit `Foreign`. Imported effects contribute to the action set alongside `Async` and `Fail`. The verified subset and explicit purity assumptions are available in ordinary expressions.
@@ -329,7 +450,7 @@ For this storage adapter, a new draft made while the write is pending remains in
 | `Toggle("Visible", bind visible)` | Bind Bool state. |
 | `Palette("Ink", bind ink)` | Bind Color state. |
 | `Plot(paths, ink: ink, height: 88px)` | Draw 1–512 paths. Height is optional. Supply `paper: #f7f5ed` to draw a single ink on a solid ground. `trace(count, seed)` accepts an optional Int seed. |
-| `if visible { Detail() } else { Text("Hidden") }` | Conditionally mount a subtree. |
+| `if visible { Detail() } else { Text("Hidden") }` | Conditionally mount a subtree. Use `else if` for further conditions. |
 | `for item in items key item.id { ... }` | Render an ordered list of keyed children. |
 | `match focus { Browsing => Text("Choose") Picked(n) => Title(n) }` | Render the selected case. |
 | `Tally("Home", 0) key round` | Use an Int or String as part of a child's identity. |
