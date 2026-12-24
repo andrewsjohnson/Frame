@@ -91,6 +91,8 @@ export const builtins = {
   all: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: 'Bool' },
   lookup: { param: 'T,K', args: ['items:List<T>', 'key:(T) -> K', 'value:K'], result: '?<T>' }
 }
+// map also accepts a callback that takes each item's position.
+const indexedMap = { ...builtins.map, args: ['items:List<T>', 'transform:(T, Int) -> U'] }
 // Built-ins added after 1.0 yield to a project's own declaration of the same
 // name, so an existing `fn round` keeps compiling and keeps its meaning.
 const original =
@@ -526,8 +528,6 @@ function mutationStep(action, sources, foreign) {
     'Capture values with let, optionally update state in optimistic, then use try await and an optional edit.'
   )
 }
-// map also accepts a callback that takes each item's position.
-const indexedMap = { ...builtins.map, args: ['items:List<T>', 'transform:(T, Int) -> U'] }
 function validate(ir, probeAt, verifyJS, editor) {
   const eager = prepareJS(ir, verifyJS)
   let usesRecovery = false,
