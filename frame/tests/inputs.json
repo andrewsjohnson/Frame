@@ -1,4 +1,5 @@
 {
+  "optional.test.mjs":{"inputs":["src","bin/frame.mjs","tools","vendor/typescript"]},
   "direct.test.mjs":{"inputs":["src","bin/frame.mjs"]},
   "collections13.test.mjs":{"inputs":["src","vite/index.mjs"]},
   "profile13.test.mjs":{"inputs":["src","package.json","docs/Save.frame","vite/index.mjs"]},

@@ -9,7 +9,7 @@ import {
   resourceType,
   serverWidgets
 } from './check.mjs'
-import { stringEnd, parse, quotedInterpolation } from './parser.mjs'
+import { parse, quotedInterpolation, showType, stringEnd } from './parser.mjs'
 import { serverFunctionNames } from './project.mjs'
 
 // Preserve UTF-16 offsets even in an incomplete line. Retain expressions in
@@ -392,7 +392,7 @@ function symbolTable(source, code, from, ir) {
     for (const d of body.matchAll(/\baction\s+(\w+)\s*\(([^)]*)\)/g))
       declare(d[1], 'Action', 'action', parameters(d[2]), /\blatest\s+$/.test(body.slice(0, d.index)))
     for (const d of before.matchAll(/\bown\s+(\w+)\s*=\s*(\w+)/g)) declare(d[1], d[2], 'model')
-    for (const d of before.matchAll(/\bstate\s+(\w+)\s*(?::\s*([\w<>]+))?\s*=[ \t]*/g)) {
+    for (const d of before.matchAll(/\bstate\s+(\w+)\s*(?::\s*([\w<>]+\??))?\s*=[ \t]*/g)) {
       const raw = source.slice(start + d.index + d[0].trimEnd().length).trimStart()
       const guess = primitive(raw, scope, funcs)
       declare(d[1], d[2] || scope.get(d[1])?.type || guess, 'state')
@@ -415,8 +415,19 @@ function symbolTable(source, code, from, ir) {
       for (const p of params) actionInputs.add(p.name)
       args(params)
     }
-    const capture = header.match(/\bif\s+let\s+(\w+)\s*=[^{}]+$/)
-    if (capture) declare(capture[1], 'String', 'local')
+    const capture = header.match(/\bif\s+let\s+(\w+)\s*=\s*([^{}]+)$/)
+    if (capture) {
+      const [root, ...fields] = capture[2].trim().split('.')
+      const plain = (t) => t?.replace(/^\?<(.+)>$/, '$1').replace(/\?$/, '')
+      const type = fields.reduce(
+        (t, field) =>
+          t === 'Action' && field === 'error'
+            ? 'String'
+            : plain(index.records.find((r) => r.name === t)?.params.find((p) => p.name === field)?.type),
+        plain(scope.get(root)?.type)
+      )
+      declare(capture[1], type || (fields[0] === 'refreshError' ? 'String' : '?'), 'local')
+    }
     const loop = header.match(/\bfor\s+(\w+)\s+in\s+(\w+)[^{}]*$/)
     if (loop) declare(loop[1], scope.get(loop[2])?.type?.match(/^List<(.+)>$/)?.[1] ?? '?', 'item')
     const subject = header.match(/\bmatch\s+(\w+)\s*$/)
@@ -448,7 +459,7 @@ function symbolTable(source, code, from, ir) {
     if (!inView && !inParallel) {
       const block = directBlock(before.slice(frame.at + 1), action && latest)
       if (action) actionBody = block
-      for (const d of block.matchAll(/\blet\s+(\w+)\s*(?::\s*([\w<>]+))?\s*=[ \t]*/g)) {
+      for (const d of block.matchAll(/\blet\s+(\w+)\s*(?::\s*([\w<>]+\??))?\s*=[ \t]*/g)) {
         const offset = d.index + d[0].trimEnd().length
         const raw = source.slice(start + frame.at + 1 + offset)
         if (action && !block.slice(offset).trim()) continue
@@ -904,7 +915,9 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
   const line = before.split('\n').at(-1)
   const indent = line.match(/^\s*/)[0]
   const call = getCall(info)
-  result.signature = call ? (ir?.displayType?.(call.signature) ?? call.signature) : null
+  result.signature = call
+    ? showType(ir?.displayType?.(call.signature) ?? call.signature ?? '') || null
+    : null
   result.parameter = call?.slot?.name ?? null
   const dot = before.match(/(?<!\.)\.\s*$/)?.index
   const head = dot === undefined ? null : before.slice(0, dot)
@@ -955,7 +968,7 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
     )
       text = name
     const rank = (k === q ? 10 : k.startsWith(q) ? 5 : 0) + priority
-    detail = ir?.displayType?.(detail) ?? detail
+    detail = showType(ir?.displayType?.(detail) ?? detail)
     candidates.set(name, { name, kind, detail, rank, priority, ...snippet(text, indent) })
   }
   const kw = (names) => names.split(' ').forEach((n) => add(n, 'keyword', '', template(n)))
@@ -1447,13 +1460,15 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
           if (values.some((d) => d.kind === 'state')) kw('optimistic')
         } else add('let', 'keyword', 'Capture the server result', 'let ¦accepted¦ = try await ')
         add('try', 'keyword', 'Call a server action', 'try await ¦¦')
-      } else if (!server) kw('edit let try')
+      } else if (!server) kw('edit let try if return')
     } else {
       if (canWrite && /\blet\s+\w+\s*=\s*$/.test(before))
         add('try', 'keyword', 'Capture the server result', 'try await ¦¦', 4)
+      if (target?.startsWith('?<') || /:\s*[\w<>]+\?\s*=\s*$/.test(before))
+        add('none', 'value', 'No value', 'none', 3)
       if (target?.startsWith('Binding<') && !binding) add('bind', 'keyword', target, 'bind ', 4)
       const declaration = [
-        ...line.matchAll(/\b(state|let|own|resource)\s+\w+\s*(?::\s*[\w<>]+)?\s*=/g)
+        ...line.matchAll(/\b(state|let|own|resource)\s+\w+\s*(?::\s*[\w<>]+\??)?\s*=/g)
       ].at(-1)
       const assigned =
         inEdit && statement && (info.optimistic || hasWrite)

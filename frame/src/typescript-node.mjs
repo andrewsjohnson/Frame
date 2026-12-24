@@ -29,6 +29,13 @@ function getSignature(ts, checker, symbol) {
   if (sig.typeParameters?.length || sig.thisParameter) throw Error('generic or this-bound signature')
   function convert(t, input, depth = 0) {
     if (depth > 8) throw Error('list nesting exceeds eight levels')
+    const nonNull = checker.getNonNullableType(t)
+    if (nonNull !== t && t.flags & ts.TypeFlags.Union) {
+      // Frame passes null for a missing value, so an input has to accept it.
+      if (input && !t.types.some((x) => x.flags & ts.TypeFlags.Null))
+        throw Error('an optional input must accept null')
+      return '?<' + convert(nonNull, input, depth + 1) + '>'
+    }
     if (t.flags & ts.TypeFlags.String) return 'String'
     if (t.flags & ts.TypeFlags.Number) return 'Int'
     if (t.flags & ts.TypeFlags.Boolean) return 'Bool'

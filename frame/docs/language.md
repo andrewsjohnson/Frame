@@ -45,6 +45,7 @@ A [project](modules.md) can import declarations from other files. A [JavaScript 
 | `Length` | `12px` | Pixel length. Supports addition and subtraction with another length. |
 | Named record | `Point(x: 2, y: 4)` | Immutable fields with structural equality within a declared type. |
 | `List<Int>` | `[1, 2, 3]` | An immutable, ordered collection. |
+| `Int?` | `none` | An optional value, either present or `none`. Any data type can be optional. |
 | `Focus<String>` | `Picked("Tidal")` | A user-defined sum type with typed payloads. |
 | `(Int) -> Bool` | `(n: Int) => n > 0` | A pure function. Can be named, returned, or passed as a parameter. |
 | `Binding<String>` | `bind query` | Writable component input. Its value reads as a String. |
@@ -78,7 +79,42 @@ component Seats(limit: Int = 3) {
 }
 ```
 
-An `if` value also works in edits, lambdas, arguments, style properties and interpolation. Use `if let` around a view for an optional String.
+An `if` value also works in edits, lambdas, arguments, style properties and interpolation.
+
+### Values that can be missing
+
+Add `?` to a type when a value can be missing, such as a nullable database column. Use `??` for a fallback or `if let` to work with the value when it is present. The compiler rejects other uses of an optional value until you handle the missing case.
+
+```frame
+record Note {
+    id: Int,
+    title: String?
+}
+
+component Preview(note: Note?) {
+    state picked: Int? = none
+
+    action pick() {
+        if let current = note {
+            edit {
+                picked = current.id
+            }
+        }
+    }
+
+    view {
+        if let current = note {
+            Title(current.title ?? "Untitled")
+        } else {
+            Text("Choose a note")
+        }
+        Text(if let id = picked { "Picked {id}" } else { "Nothing picked" })
+        Button("Pick", onPress: pick, enabled: note != none)
+    }
+}
+```
+
+In JavaScript a missing value is `null`. The host can also leave out an optional component input or record field. Frame ignores record fields that the program does not declare and still checks every declared one.
 
 Use `match` for a variant type or for text. A text match compares quoted cases in order and needs `else`, because any other String can arrive.
 
@@ -251,6 +287,47 @@ component Game() {
 Each `own` gives the component an independent set of state, derived values and actions. A model has no view. Its inputs can come from the component's parameters or constant expressions. A model cannot own another model in this release.
 
 Use `Action` for parameterless callbacks and `Action<T>` to accept a value from a control. Pass a handler by name, as in `onChange: choose`. For a typed action, `onPress: choose(item.id)` captures the argument when the view is built. Pressing the button runs the action against the current component. A host may also call `dispatch('choose', 3)`.
+
+An action can branch with `if`, `else if` and `else`, and stop early with `return`. `if let` names an optional value inside the first branch.
+
+```frame
+component Seats(limit: Int = 3) {
+    state count = 1
+    state picked: Int? = 2
+
+    action add(extra: Int) {
+        if extra == 0 {
+            return
+        }
+        if count + extra > limit {
+            edit {
+                count = limit
+            }
+        } else {
+            edit {
+                count += extra
+            }
+        }
+    }
+
+    action clear() {
+        if let seat = picked {
+            edit {
+                count -= seat
+                picked = none
+            }
+        }
+    }
+
+    view {
+        Text("{count} of {limit}")
+        Button("Add 1", onPress: add(1))
+        Button("Clear", onPress: clear)
+    }
+}
+```
+
+Conditions use the values from the start of the action, like `let`, so an earlier `edit` in the same action does not change them. A name defined inside a branch is available only there. An early return makes `dispatch` resolve to `false`.
 
 Frame infers a set of effects for each action. An optional annotation gives the allowed effects. `edit` needs `State`. The operation `try await store.write(data)` needs `Storage`, `Async` and `Fail`. An action that also edits state can declare `!{Storage, Async, Fail, State}`. Omitting a required effect gives E0413. This is a fixed set of checked effects. User-defined effects and handlers are future work.
 

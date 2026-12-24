@@ -58,6 +58,7 @@ const scalar = new Map([
   ['Bool', 'true']
 ])
 function sample(type) {
+  if (type?.startsWith('?<')) return 'none'
   return scalar.get(type) ?? (type?.startsWith('List<') ? '[]' : '')
 }
 function callText(name, params) {

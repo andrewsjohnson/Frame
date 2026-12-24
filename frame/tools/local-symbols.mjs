@@ -37,10 +37,10 @@ export function indexLocals(text, ir) {
       visit(node.key, block)
       return visit(node.children, block)
     }
-    if (node.k === 'if') {
+    if (node.k === 'if' || (node.k === 'choose' && node.capture)) {
       visit(node.test, scope)
       const block = new Map(scope)
-      if (node.capture) declare(block, node, 'capture', { name: node.capture, skip: 2, type: 'String' })
+      if (node.capture) declare(block, node, 'capture', { name: node.capture, skip: 2 })
       visit(node.yes, block)
       return visit(node.no, scope)
     }
@@ -87,11 +87,24 @@ export function indexLocals(text, ir) {
       if (a.name.includes('$')) continue
       const block = new Map(scope)
       for (const p of a.params) declare(block, p, 'parameter')
-      for (const step of a.steps) {
-        visit(step, block)
-        for (const item of step.reads ?? [step])
-          if (item.name) declare(block, item, 'local', { skip: 1 })
+      const visitSteps = (steps, block) => {
+        for (const step of steps) {
+          if (step.k === 'branch') {
+            visit(step.test, block)
+            const inner = new Map(block)
+            if (step.capture) declare(inner, step, 'capture', { name: step.capture, skip: 2 })
+            visitSteps(step.yes, inner)
+            visitSteps(step.no, new Map(block))
+            continue
+          }
+          visit(step, block)
+          if (step.k === 'guard' && step.capture)
+            declare(block, step, 'capture', { name: step.capture, skip: 2 })
+          for (const item of step.reads ?? [step])
+            if (item.name) declare(block, item, 'local', { skip: 1 })
+        }
       }
+      visitSteps(a.steps, block)
     }
     visit(c.views, scope)
   }

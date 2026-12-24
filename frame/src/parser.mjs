@@ -1,7 +1,22 @@
+// An optional type is stored as ?<T>, which no program can spell. Values are
+// either null or a plain T. Show people the T? that they wrote.
+export function showType(text) {
+  let shown = text
+  for (let at; (at = shown.lastIndexOf('?<')) >= 0;) {
+    let depth = 0,
+      i = at + 1
+    for (; i < shown.length; i++) {
+      if (shown[i] === '<') depth++
+      if (shown[i] === '>' && shown[i - 1] !== '-' && !--depth) break
+    }
+    shown = shown.slice(0, at) + shown.slice(at + 2, i) + '?' + shown.slice(i + 1)
+  }
+  return shown
+}
 // All offsets refer to UTF-16 positions in the original source, including within interpolations.
 export class FrameError extends Error {
   constructor(code, message, at = 0, hint = '') {
-    super(message)
+    super(typeof message === 'string' ? showType(message) : message)
     this.name = 'FrameError'
     Object.assign(this, { code, at, hint })
   }
@@ -162,7 +177,7 @@ export function scan(source, offset = 0) {
   const tokens = [],
     memo = new Map()
   const lex =
-    /(\s+|\/\/[^\n]*)|([A-Za-z_][\w]*)|([0-9]+\.[0-9]+)|([0-9]+)|(#[a-fA-F0-9]{6}\b)|("(?:[^"\\\n]|\\.)*")|(=>|->|==|!=|<=|>=|\+=|-=|\*=|&&|\|\||\.\.|[(){}\[\]|:,.!?<>=+*%\/-])/y
+    /(\s+|\/\/[^\n]*)|([A-Za-z_][\w]*)|([0-9]+\.[0-9]+)|([0-9]+)|(#[a-fA-F0-9]{6}\b)|("(?:[^"\\\n]|\\.)*")|(=>|->|==|!=|<=|>=|\+=|-=|\*=|&&|\|\||\?\?|\.\.|[(){}\[\]|:,.!?<>=+*%\/-])/y
   let i = 0
   while (i < source.length) {
     lex.lastIndex = i
@@ -202,6 +217,7 @@ export function scan(source, offset = 0) {
 const precedence = new Map([
   ['..', 1],
   ['||', 2],
+  ['??', 2],
   ['&&', 3],
   ['==', 4],
   ['!=', 4],
@@ -215,6 +231,56 @@ const precedence = new Map([
   ['/', 7],
   ['%', 7]
 ])
+// The write protocol and interruptible reads expect one straight line of steps.
+// Turn an early return, or a last branch that awaits, into a guard on that line.
+// Branches that remain only capture values and edit state.
+const awaits = (steps) =>
+  steps.some(
+    (s) =>
+      ['await', 'parallel', 'optimistic'].includes(s.k) ||
+      (s.k === 'branch' && (awaits(s.yes) || awaits(s.no)))
+  )
+const returns = (steps) => steps.length === 1 && steps[0].k === 'return'
+function lowerSteps(steps, top = false) {
+  const out = []
+  for (const [i, s] of steps.entries()) {
+    const last = i === steps.length - 1
+    if (s.k === 'return') {
+      if (!last) fail(steps[i + 1], 'This step can never run after return', 'E0415')
+      if (!top) out.push(s)
+      continue
+    }
+    if (s.k !== 'branch') {
+      out.push(s)
+      continue
+    }
+    const guard = (stop) => ({
+      k: 'guard',
+      at: s.at,
+      capture: stop ? null : s.capture,
+      test: s.test,
+      stop
+    })
+    // if x { return } continues with whatever follows. An else block does too.
+    if (top && returns(s.yes) && (!s.no.length || last)) {
+      out.push({ ...guard(true), present: !!s.capture }, ...lowerSteps(s.no, true))
+      continue
+    }
+    if (top && last && awaits(s.yes) && (!s.no.length || returns(s.no))) {
+      out.push(guard(false), ...lowerSteps(s.yes, true))
+      continue
+    }
+    if (awaits(s.yes) || awaits(s.no))
+      fail(
+        s,
+        'An if that awaits must be the last step and cannot have an else block',
+        'E0415',
+        'Return early for the other case, then use try await after the if.'
+      )
+    out.push({ ...s, yes: lowerSteps(s.yes), no: lowerSteps(s.no) })
+  }
+  return out
+}
 export class Parser {
   constructor(source, offset = 0) {
     this.ts = scan(source, offset)
@@ -283,6 +349,10 @@ export class Parser {
     return { k: 'ref', at, path }
   }
   typeName() {
+    const type = this.baseType()
+    return !type.startsWith('?') && type !== 'View?' && this.eat('?') ? '?<' + type + '>' : type
+  }
+  baseType() {
     if (this.eat('(')) {
       const args = this.many(')', () => this.typeName(), true)
       this.need('->')
@@ -366,13 +436,11 @@ export class Parser {
   // An if in expression position always produces a value, so it needs both
   // branches. Views use a separate node because their branches hold lists.
   choosing(at) {
-    if (this.t.v === 'let')
-      fail(
-        this.t,
-        'if let selects a view, not a value',
-        'E0605',
-        'Test the Bool condition directly, or use if let around the view.'
-      )
+    let capture = null
+    if (this.eat('let')) {
+      capture = this.name()
+      this.need('=')
+    }
     const test = this.expr(),
       yes = this.branch()
     if (this.t.v !== 'else')
@@ -385,7 +453,7 @@ export class Parser {
     this.i++
     const next = this.t.at
     const no = this.eat('if') ? this.choosing(next) : this.branch()
-    return { k: 'choose', at, test, yes, no }
+    return { k: 'choose', at, ...(capture && { capture }), test, yes, no }
   }
   branch() {
     this.need('{')
@@ -726,8 +794,12 @@ export class Parser {
       this.need('{')
       declared = this.many('}', () => this.name(), true)
     }
+    const steps = lowerSteps(this.actionSteps(latest), true)
+    return { at, name, params, single, ...(latest && { latest }), steps, declared }
+  }
+  actionSteps(latest) {
     this.need('{')
-    const steps = this.many('}', () => {
+    return this.many('}', () => {
       const at = this.t.at
       if (this.eat('parallel')) {
         if (!latest) fail({ at }, 'A parallel block requires a latest action', 'E2301')
@@ -748,6 +820,8 @@ export class Parser {
         if (!reads.length) fail({ at }, 'A parallel block needs at least one read', 'E2302')
         return { k: 'parallel', at, reads }
       }
+      if (this.eat('if')) return this.actionBranch(at, latest)
+      if (this.eat('return')) return { k: 'return', at }
       if (this.eat('let')) {
         const name = this.name()
         this.need('=')
@@ -787,12 +861,26 @@ export class Parser {
       }
       fail(
         this.t,
-        'An action expects let, optimistic, edit or try await',
+        'An action expects let, if, return, optimistic, edit or try await',
         'E0401',
         'Place state changes inside edit { ... }.'
       )
     })
-    return { at, name, params, single, ...(latest && { latest }), steps, declared }
+  }
+  actionBranch(at, latest) {
+    let capture = null
+    if (this.eat('let')) {
+      capture = this.name()
+      this.need('=')
+    }
+    const test = this.expr(),
+      yes = this.actionSteps(latest)
+    let no = []
+    if (this.eat('else')) {
+      const next = this.t.at
+      no = this.eat('if') ? [this.actionBranch(next, latest)] : this.actionSteps(latest)
+    }
+    return { k: 'branch', at, capture, test, yes, no }
   }
   resource(at) {
     const name = this.name()

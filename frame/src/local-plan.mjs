@@ -90,6 +90,7 @@ export function localPlan(ir, explain) {
       case 'binary':
         return mask(e.a, scope) | mask(e.b, scope)
       case 'choose':
+        if (e.capture) break
         return mask(e.test, scope) | mask(e.yes, scope) | mask(e.no, scope)
       case 'format':
         return e.parts.reduce((m, x) => (typeof x === 'string' ? m : m | mask(x, scope)), 0)

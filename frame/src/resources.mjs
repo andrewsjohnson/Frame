@@ -401,7 +401,7 @@ export function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {})
     for (const [name, value] of Object.entries(args)) {
       if (!['string', 'number', 'boolean'].includes(typeof value))
         throw Error('A GET parameter must be scalar: ' + name)
-      url.searchParams.set(name, String(value))
+      if (value !== null) url.searchParams.set(name, String(value))
     }
     const response = await request(url, {
       method: 'GET',
