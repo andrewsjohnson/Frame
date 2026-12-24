@@ -337,11 +337,7 @@ export function createReactHost(React, ir, defaults = {}) {
         style: host.style
       },
       root && config.stylesheet !== false
-        ? h(
-            'style',
-            { 'data-frame-css': s.name },
-            emitCSS({ components: (config.program?.current ?? ir).components, design })
-          )
+        ? h('style', { 'data-frame-css': s.name }, emitCSS({ components: (config.program?.current ?? ir).components, design }))
         : null,
       s.view.map((v) => draw(v, instance, path))
     )
