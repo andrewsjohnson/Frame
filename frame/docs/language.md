@@ -97,7 +97,7 @@ component Status(phase: String = "open", owner: String = "") {
 }
 ```
 
-An interpolation cannot start with a quote, so `"{" + name + "}"` is still three separate parts.
+An interpolation can also start with a quote, as in `"{"Hi " + name}"`. Strings joined around a brace, such as `"{" + name + "}"`, remain separate. Write `\{` when a literal brace could be read either way.
 
 ## Lists and pattern matching
 

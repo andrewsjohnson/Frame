@@ -9,7 +9,7 @@ import {
   resourceType,
   serverWidgets
 } from './check.mjs'
-import { stringEnd, parse } from './parser.mjs'
+import { stringEnd, parse, quotedInterpolation } from './parser.mjs'
 import { serverFunctionNames } from './project.mjs'
 
 // Preserve UTF-16 offsets even in an incomplete line. Retain expressions in
@@ -57,7 +57,11 @@ function mask(source, caret, markText = false) {
     } else if (c === '"') {
       out[i] = ' '
       // A quote straight after the brace closes a string such as "open {".
-      if (mode === 'interpolation' && !source.slice(at + 1, i).trim()) {
+      if (
+        mode === 'interpolation' &&
+        !source.slice(at + 1, i).trim() &&
+        !quotedInterpolation(source, at)
+      ) {
         const parent = outer.pop()
         mode = parent ? 'interpolation' : 'code'
         if (parent) ({ at, depth } = parent)

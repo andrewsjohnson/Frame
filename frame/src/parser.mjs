@@ -27,10 +27,10 @@ export function fail(node, message, code = 'E0100', hint = '') {
 }
 const forbidden = new Set(['prototype', 'constructor', '__proto__'])
 // Strings may hold quoted text inside an interpolation, as in
-// "{if open { "Close" } else { "Open" }}". A brace is also ordinary text, so
-// "open {" must still end at its next quote. Only accept inner quotes when the
-// braces balance on this line around a complete expression. An interpolation
-// that starts with a quote stays text, which keeps "{" + name + "}" unchanged.
+// "{if open { "Close" } else { "Open" }}" or "{"Hi " + name}". A brace is also
+// ordinary text, so "open {" must still end at its next quote. Only accept
+// inner quotes when the braces balance on this line around a complete
+// expression, and the quoted parts do not read as code between two strings.
 const maxStringNesting = 6,
   maxInterpolation = 2048,
   maxInnerQuotes = 64
@@ -50,13 +50,26 @@ function findStringEnd(source, at, memo, nesting) {
   }
   return -1
 }
-function quotedInterpolation(source, at, memo, nesting = 0) {
+export function quotedInterpolation(source, at, memo = new Map(), nesting = 0) {
   const key = 'i' + at + ':' + nesting
   if (!memo.has(key)) memo.set(key, findInterpolation(source, at, memo, nesting))
   return memo.get(key)
 }
+// In "{" + name + "}" the text between the inner quotes is ` + name + `. It
+// joins two strings, so keep reading those as separate. Parts that are only
+// punctuation, as in {", " + name}, join nothing if a name stands outside them.
+const joins = (text) => /^\s*(?:\+|==|!=|[,.)\]}])/.test(text) && /[+=,([>{]\s*$/.test(text)
+function separateStrings(code, inner) {
+  if (inner.every(joins)) {
+    const outside = inner.reduce((rest, text) => rest.replace('"' + text + '"', ' '), code)
+    if (inner.some((text) => /\w/.test(text)) || !/\w/.test(outside)) return true
+  }
+  // One quoted part alone, as between "{" and "}", needs to look like a word.
+  const alone = inner.length === 1 && code.replace(/^[\s(]+|[\s)]+$/g, '') === '"' + inner[0] + '"'
+  return alone && !/^\w[^(){}]*$/.test(inner[0])
+}
 function findInterpolation(source, at, memo, nesting) {
-  if (nesting >= maxStringNesting || /^\{[\s(]*"/.test(source.slice(at, at + 64))) return 0
+  if (nesting >= maxStringNesting) return 0
   let quote = memo.get('quote') ?? -1
   if (quote < at) {
     quote = source.indexOf('"', at)
@@ -64,22 +77,26 @@ function findInterpolation(source, at, memo, nesting) {
     memo.set('quote', quote)
   }
   if (quote > at + maxInterpolation) return 0
-  let depth = 0,
-    quoted = false
+  const inner = []
+  let depth = 0
   const limit = Math.min(source.length, at + maxInterpolation)
   for (let i = at; i < limit;) {
     const c = source[i]
     if (c === '\n') return 0
     if (c === '"') {
-      quoted = true
-      i = stringEnd(source, i, memo, nesting + 1)
-      if (i < 0) return 0
+      const end = stringEnd(source, i, memo, nesting + 1)
+      if (end < 0) return 0
+      inner.push(source.slice(i + 1, end - 1))
+      i = end
       continue
     }
     if (c === '{') depth++
     if (c === '}') depth--
     i++
-    if (!depth) return quoted && isExpression(source.slice(at + 1, i - 1)) ? i : 0
+    if (!depth) {
+      const code = source.slice(at + 1, i - 1)
+      return inner.length && !separateStrings(code, inner) && isExpression(code) ? i : 0
+    }
   }
   return 0
 }

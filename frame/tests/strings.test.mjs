@@ -51,6 +51,27 @@ test('braces that are only text keep their meaning', () => {
   )
 })
 
+test('an interpolation can start with a quote', () => {
+  assert.equal(text('"{"hi " + name}"'), 'hi Ada')
+  assert.equal(text('"{"[" + name + "]"} {"a" == s} {" b ".trim()}"'), '[Ada] true b')
+  assert.equal(text('"{", " + name + ", "}"'), ', Ada, ')
+  assert.equal(text('"{"{name}!" + s}"'), 'Ada!a')
+  assert.equal(text('"{"hi"}"'), 'hi')
+})
+
+test('strings joined around a brace stay separate', () => {
+  assert.equal(text('"{" + name + " + " + s + "}"'), '{Ada + a}')
+  assert.equal(text('"{" + name + " + x}"'), '{Ada + x}')
+  assert.equal(text('"{x == " + name + "}"'), '{x == Ada}')
+  assert.equal(text('"{".trim() + " + " + s + "}"'), '{ + a}')
+  const strings = (code) => scan(code).filter((t) => t.k === 'string').length
+  assert.equal(strings('["{", "}"]'), 2)
+  assert.equal(strings('["{", " + ", "}"]'), 3)
+  assert.equal(strings('f("{", a, " + ", b, "}")'), 3)
+  assert.equal(strings('f(g("{") + g(" + ") + "}")'), 3)
+  assert.equal(strings('{ "{" Text(x) "}" }'), 2)
+})
+
 test('errors inside quoted interpolations point at the code', () => {
   assert.match(error('view { Text("{if on { "a" }}") }'), /^E0605 .*needs an else/)
   const source = wrap('view { Text("{missing + "x"}") }')

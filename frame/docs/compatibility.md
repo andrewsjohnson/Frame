@@ -19,7 +19,7 @@ Keep the compiler, generated modules, TypeScript declarations, server manifest a
 
 ## Quotes inside interpolation
 
-A string can now contain quoted text inside an interpolation, as in `"{if open { "Close" } else { "Open" }}"`. Existing strings with unmatched braces keep their meaning, with one rare exception. If a string opens a brace and stops partway through an expression, such as `"{x =="`, and a later string on the same line closes that brace, the two now read as one string. Write the literal brace as `\{` to keep them separate.
+A string can now contain quoted text inside an interpolation, as in `"{if open { "Close" } else { "Open" }}"`. Strings joined around a brace, such as `"{" + name + "}"` or `"{x == " + name + "}"`, keep their meaning. One rare form changes. If a string opens a brace and stops partway through an expression, and only punctuation separates it from the string that closes the brace, the two now read as one. `["{x ==", "}"]` is an example. Write the literal brace as `\{` to keep them separate.
 
 ## Upgrading to 1.3.0
 
