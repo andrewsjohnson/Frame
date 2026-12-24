@@ -987,7 +987,7 @@ console.log('Rendered Counter with initial=12')</code></pre></div><div class="bl
 </tr>
 <tr>
 <td><code>frame check App.frame</code></td>
-<td>Type checks, imports and effect errors</td>
+<td>Type checks, imports and effect errors, with <a href="#editor--several-problems-at-once">up to twelve problems per run</a></td>
 </tr>
 <tr>
 <td><code>frame dev App.frame --port 4141</code></td>
@@ -1584,7 +1584,7 @@ component Game() {
         Button(&quot;Add 1&quot;, onPress: add(1))
         Button(&quot;Clear&quot;, onPress: clear)
     }
-}</code></pre></div><p>Conditions use the values from the start of the action, like <code>let</code>, so an earlier <code>edit</code> in the same action does not change them. A name defined inside a branch is available only there. An early return makes <code>dispatch</code> resolve to <code>false</code>.</p>
+}</code></pre></div><p>Conditions use the values from the start of the action, like <code>let</code>, so an earlier <code>edit</code> in the same action does not change them. A name defined inside a branch is available only there. A branch can also await a <a href="#actions--choose-a-write-then-continue">server action</a>, a source read in a <code>latest action</code>, or a storage write, and later steps continue afterwards. An early return makes <code>dispatch</code> resolve to <code>false</code>.</p>
 <p>Frame infers a set of effects for each action. An optional annotation gives the allowed effects. <code>edit</code> needs <code>State</code>. The operation <code>try await store.write(data)</code> needs <code>Storage</code>, <code>Async</code> and <code>Fail</code>. An action that also edits state can declare <code>!{Storage, Async, Fail, State}</code>. Omitting a required effect gives E0413. This is a fixed set of checked effects. User-defined effects and handlers are future work.</p>
 <p><a href="#effects">JavaScript effects</a> are checked at import and use sites. A JavaScript signature alone gives no purity guarantee. Call an unknown import with <code>try await</code> in a <code>single action</code> with explicit <code>Foreign</code>. Imported effects contribute to the action set alongside <code>Async</code> and <code>Fail</code>. The verified subset and explicit purity assumptions are available in ordinary expressions.</p>
 <p><a href="#capabilities">Time and randomness</a> are available as synchronous <code>let</code> captures using <code>perform</code>. A clock read needs <code>Time</code> and an integer draw needs <code>Random</code>. These operations are confined to actions.</p>
@@ -2687,12 +2687,63 @@ server component Page(initial: String = &quot;Tidal glass&quot;) {
     view { Rename(initial) }
 }</code></pre></div><p>The bodyless declaration is a public contract. Call it directly in a client action. Arguments may be named or positional. The optional <code>invalidates</code> list names one or more ordinary read sources separated by commas. The host supplies the implementation separately.</p>
 <ol>
-<li>Optionally check a condition first. <code>if name == &quot;&quot; { return }</code> skips the write without changing the pending status. A write can also sit inside a final <code>if</code> with no <code>else</code>.</li>
+<li>Optionally check a condition first. <code>if name == &quot;&quot; { return }</code> skips the write without changing the pending status.</li>
 <li>Capture inputs with any number of leading <code>let</code> statements. Frame evaluates the call arguments and proposed changes against the values at invocation.</li>
 <li>Optionally make provisional changes in <code>optimistic</code>. A write without this block can wait to show a result.</li>
 <li>Send one <code>try await</code> call. Use <code>let accepted = try await ...</code> to name the validated result or omit the binding to discard it.</li>
 <li>Optionally apply a final <code>edit</code>. Its expressions see the captured environment, the proposed changes and the typed reply. Each block evaluates assignments in order. A proposed field without a final assignment keeps its proposed value on success.</li>
 </ol>
+<h3 id="actions--choose-a-write-then-continue">Choose a write, then continue</h3>
+<p>Any branch can send a write, and steps after the branch still run.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>type Refusal = Denied
+
+server action notes.create(title: String) -&gt; Int throws Refusal
+
+server action notes.rename(id: Int, title: String) -&gt; String throws Refusal
+
+client component Editor() {
+    state id: Int? = none
+    state title = &quot;&quot;
+    state message = &quot;&quot;
+
+    single action save() {
+        if title == &quot;&quot; {
+            edit {
+                message = &quot;Add a title&quot;
+            }
+            return
+        }
+        if let current = id {
+            try await notes.rename(current, title) recover {
+                Denied =&gt; fail &quot;This note is locked.&quot;
+            }
+        } else {
+            let created = try await notes.create(title) recover {
+                Denied =&gt; fail &quot;You cannot add notes.&quot;
+            }
+            edit {
+                id = created
+            }
+        }
+        edit {
+            message = &quot;Saved&quot;
+        }
+    }
+
+    view {
+        TextField(&quot;Title&quot;, bind title)
+        Button(&quot;Save&quot;, onPress: save, enabled: !save.pending)
+        Text(save.error ?? message)
+    }
+}</code></pre></div><ul>
+<li>Each path can send one write. The compiler rejects a path that could send two, because Frame could not roll them back together. It also rejects an <code>edit</code> before a write on the same path. Put that change in <code>optimistic</code> or after the write.</li>
+<li>Steps after a write are part of its confirmation. Their edits appear together with the reply, in order, and follow the assignment rules below. If the server refuses the write, none of them run.</li>
+<li>Conditions and <code>let</code> can read the reply. Capture other values before the write.</li>
+<li>On a path without a write, edits apply at once. Reaching the end also clears an earlier error.</li>
+<li><code>return</code> after a write skips the remaining edits. The write still succeeded, so <code>dispatch</code> resolves to <code>true</code>.</li>
+</ul>
+<p>The source is <a href="#source-tests-fixtures-editor-frame">Editor.frame</a>, with <a href="#source-tests-editor-test-frame">its tests</a>.</p>
+<p>A <code>latest action</code> can read inside branches in the same way. Its edits must follow the last read on their path, and they appear in one update. A name from a branch, including a reply, is available only there. These actions use the general renderer, while a write in one straight line can still use local updates.</p>
 <p>Each block may assign each <strong>whole local state field</strong> once with <code>=</code>. Replace a record as a unit. Compound assignments, nested paths, derived names, bindings and multiple writes in one action are outside this first version. The compiler infers <code>Server</code>, <code>Async</code> and <code>Fail</code>, plus <code>State</code> for either state block. An ordinary <code>action</code> permits overlapping writes. Use <code>single action</code> to ignore a second invocation while one is in progress. The older <code>store.write</code> adapter still requires <code>single</code>.</p>
 <h2 id="actions--how-replies-are-ordered">How replies are ordered</h2>
 <p>For each field, Frame keeps a confirmed value and the outstanding writes in invocation order. It displays the newest outstanding proposal above that value. Confirmation advances the base and retires earlier writes for that field. Failure removes only its own proposal. A direct local edit that changes a value supersedes the pending writes for that field. An edit touching two fields can therefore still settle one of them after the user changes the other.</p>
@@ -3391,7 +3442,70 @@ node examples/functions/consumer.mts</code></pre></div><p>The consumer tests cor
 <li>Open <a href="#source-examples-tasks-frame">Tasks.frame</a>. Rename the <code>task</code> binding in the <code>for</code> loop to <code>row</code>. The references inside the loop change together. The separate filter callback still uses <code>task</code>.</li>
 </ol>
 <h2 id="editor--editor-scope">Editor scope</h2>
-<p>The server provides completions, signature help, hover, definitions, references to local bindings and quick fixes for unambiguous spelling errors and missing delimiters. It can report up to twelve independent problems in sibling views or declarations. Parser errors and errors in prerequisites may stop the check earlier. The CLI still stops at the first compiler error.</p>
+<p>The server provides completions, signature help, hover, definitions, references to local bindings and quick fixes for unambiguous spelling errors and missing delimiters. It reports up to twelve independent problems, the same ones as the CLI and playground. See <a href="#editor--several-problems-at-once">Several problems at once</a>.</p>
+<h3 id="editor--several-problems-at-once">Several problems at once</h3>
+<p>A check continues past a problem to the next independent one. This file has four:</p>
+<div class="block"><div class="codebar"><span>text</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>fn total(price: Int) -&gt; Int = price * quantity
+
+component Cart() {
+    state count: Int = &quot;2&quot;
+    let shown = total(cuont)
+    view {
+        Text(&quot;{shown}&quot;)
+        Text(coupon)
+    }
+}</code></pre></div><div class="block"><div class="codebar"><span>text</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>Cart.frame:1:39  E0202  Unknown name quantity
+  fn total(price: Int) -&gt; Int = price * quantity
+                                        ^
+
+Cart.frame:4:24  E0301  Expected Int, found String
+      state count: Int = &quot;2&quot;
+                         ^
+
+Cart.frame:5:23  E0202  Unknown name cuont
+      let shown = total(cuont)
+                        ^
+
+Cart.frame:8:14  E0202  Unknown name coupon
+          Text(coupon)
+               ^
+
+4 errors</code></pre></div><p><code>Text(&quot;{shown}&quot;)</code> is not listed. Its value depends on a <code>let</code> that already failed, so it is likely to be correct once that line is fixed. A field with a type annotation keeps its type after a bad value, and later uses of it are still checked.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>What is reported</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Syntax</td>
+<td>One problem per top-level declaration. Checking resumes at the next declaration that starts a line</td>
+</tr>
+<tr>
+<td>Text the scanner cannot read, such as an unclosed string</td>
+<td>The first problem in the file</td>
+</tr>
+<tr>
+<td>Imports and exports</td>
+<td>Each import that fails, and problems in every file that can be read</td>
+</tr>
+<tr>
+<td>Functions, parameters and fields</td>
+<td>One problem per function, declaration signature, field and <code>let</code></td>
+</tr>
+<tr>
+<td>Actions</td>
+<td>One problem per action</td>
+</tr>
+<tr>
+<td>Views</td>
+<td>One problem per control, including controls inside <code>if</code>, <code>for</code> and layouts</td>
+</tr>
+</tbody>
+</table></div>
+<p>Types are checked after every file parses and links. Fixing a syntax error can therefore reveal type errors. Checks that need a valid program, including dependency cycles and server placement, run last.</p>
 <p>Local rename covers lambda parameters, loop variables, action captures, and bindings in <code>if let</code> and match cases. It checks a temporary copy to catch invalid names and accidental capture. State, actions, parameters and top-level declarations can affect callers or test files. Use the VS Code project command for supported prop renames. The server leaves all edits to the client.</p>
 <p>Each open file is an entry rooted at its own directory. The server retains parsed modules and can reuse checked bodies of ordinary functions and components after an edit. A signature change invalidates the body cache. Styles, resources, model expansion and effectful operations can require fresh checking. Global checks still run, including dependency cycles and client/server placement.</p>
 <p>The server tracks saved TypeScript declarations, package metadata, and import candidates. Clients can send <code>workspace/didChangeWatchedFiles</code> notifications to refresh affected entries immediately. Changes to open Frame dependencies are read from the editor, including unsaved changes.</p>
@@ -4227,6 +4341,8 @@ TIDEPRESS_BROWSER=webkit npm run test:hosts</code></pre></div><p>The browser sui
 </table></div>
 <p>Patch releases keep valid source and documented host contracts compatible. Minor releases may add syntax, optional fields and diagnostics. Announce deprecations in release notes, provide a replacement and keep the old form until a major release. Fixes for incorrectly accepted programs may produce new diagnostics. Document those fixes with a minimal migration example.</p>
 <p>Keep the compiler, generated modules, TypeScript declarations, server manifest and client runtime on the same version. Rebuild all of them for each deployment. Generated JavaScript, CSS hashes, IR numbering, internal symbol names, serialized caches and diagnostic wording are implementation details. Do not exchange saved IR or debugger checkpoints between releases. Source and application-owned data are the durable inputs.</p>
+<h2 id="compatibility--several-problems-in-one-check">Several problems in one check</h2>
+<p>A failed check can now print more than one problem, up to twelve. Each keeps its code and its <code>file:line:column</code> heading, and the exit status is unchanged. A script that expects one heading per run should read them all. A caught compiler error is still the first problem. Its optional <code>additional</code> list holds the others. See <a href="#editor--several-problems-at-once">the editor guide</a>.</p>
 <h2 id="compatibility--quotes-inside-interpolation">Quotes inside interpolation</h2>
 <p>A string can now contain quoted text inside an interpolation, as in <code>&quot;{if open { &quot;Close&quot; } else { &quot;Open&quot; }}&quot;</code>. Strings joined around a brace, such as <code>&quot;{&quot; + name + &quot;}&quot;</code> or <code>&quot;{x == &quot; + name + &quot;}&quot;</code>, keep their meaning. One rare form changes. If a string opens a brace and stops partway through an expression, and only punctuation separates it from the string that closes the brace, the two now read as one. <code>[&quot;{x ==&quot;, &quot;}&quot;]</code> is an example. Write the literal brace as <code>\{</code> to keep them separate.</p>
 <h2 id="compatibility--unknown-record-fields">Unknown record fields</h2>
@@ -4762,7 +4878,7 @@ function update(source) {
 <p>Run <code>node tools/rebuild-seed.mjs --check</code> to verify the checked-in compiler. Use <code>compile(source, { wasm: false })</code> to skip linking and <code>mount(ir, { wasm: false })</code> to force interpreter execution. <code>getSnapshot().wasm</code> lists the functions available to that instance. <code>emitWasm(ir)</code> produces bytes or a diagnostic if there are no suitable functions or the compiler cannot emit a module.</p>
 <h2 id="implementation--editor-services">Editor services</h2>
 <p><code>complete(source, offset, { ir, explicit })</code> returns a replacement interval <code>[from, to)</code>, a prefix, a signature and active parameter when available, and ranked items. Offsets count UTF-16 code units. An item's <code>text</code> replaces the interval. Add <code>from</code> to each element of <code>select</code> to get the subsequent selection. The optional <code>ir</code> is the last valid typed program for this document. The editor recovers context from the current text as well as this tree. The scope scan is a best effort on incomplete code. Generated placeholders can still need names from your application.</p>
-<p><code>diagnostics(source, { ir })</code> returns a list of compiler problems with <code>at</code>, <code>end</code>, one-based line and column, code, message, hint and an optional fix. The checker stops at the first error. When it finds one clear spelling candidate, the editor can recheck a temporary copy and map further issues back to the original offsets. It reports at most five issues per pass and stops when a repair would be ambiguous. Fixes are applied individually in the UI. Use the compiler as the final check.</p>
+<p><code>diagnostics(source, { ir })</code> returns a list of compiler problems with <code>at</code>, <code>end</code>, one-based line and column, code, message, hint and an optional fix. The compiler throws its first error and lists up to eleven further independent ones on <code>error.additional</code>, which is absent when there is only one. Where a problem has one clear spelling candidate, the editor rechecks a temporary copy with it applied and maps further issues back to the original offsets. It stops after five passes, or when nothing unambiguous is left to repair. Fixes are applied individually in the UI. Use the compiler as the final check.</p>
 <h2 id="implementation--debug-sessions">Debug sessions</h2>
 <p><code>createDebugSession(React, ir, options, prior)</code> wraps a live preview. Access the current host through <code>debug.session</code> and use <code>debug.history</code> to read the selected branch, steps, position and busy flag. Pass <code>onHistory</code> to refresh your UI. Call <code>debug.seek(step.id, branch.id)</code> to stage and switch to a checkpoint, then render the replacement host. Use <code>debug.inspect()</code> to display current values. For an individual snapshot, use <code>debug.inspectSnapshot(snapshot)</code> to get display-only state, props, derived values, status and resources. These projections and <code>debug.history</code> mask password fields and values tracked through expressions and async calls, including public errors. Use <code>debug.maskHostValue(value)</code> for a display that cannot link a host value to its Frame field; it masks the value conservatively if the program has password fields. Masking is conservative, name-based, and not a security boundary; arbitrary host adapters, logs, application-rendered text and <code>debug.session</code> can still contain real values. When the build changes or closes, call <code>debug.dispose()</code>.</p>
 <div class="block"><div class="codebar"><span>js</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { readFileSync } from 'node:fs'
@@ -6606,6 +6722,79 @@ client component Rename(initial: String) {
 
 server component Page(initial: String = &quot;Tidal glass&quot;) {
     view { Rename(initial) }
+}</code></pre></div></article><article id="source-tests-fixtures-editor-frame" hidden><p class="eyebrow">Archive file</p><h1>tests/fixtures/Editor.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>type Refusal = Denied
+
+server action notes.create(title: String) -&gt; Int throws Refusal
+
+server action notes.rename(id: Int, title: String) -&gt; String throws Refusal
+
+client component Editor() {
+    state id: Int? = none
+    state title = &quot;&quot;
+    state message = &quot;&quot;
+
+    single action save() {
+        if title == &quot;&quot; {
+            edit {
+                message = &quot;Add a title&quot;
+            }
+            return
+        }
+        if let current = id {
+            try await notes.rename(current, title) recover {
+                Denied =&gt; fail &quot;This note is locked.&quot;
+            }
+        } else {
+            let created = try await notes.create(title) recover {
+                Denied =&gt; fail &quot;You cannot add notes.&quot;
+            }
+            edit {
+                id = created
+            }
+        }
+        edit {
+            message = &quot;Saved&quot;
+        }
+    }
+
+    view {
+        TextField(&quot;Title&quot;, bind title)
+        Button(&quot;Save&quot;, onPress: save, enabled: !save.pending)
+        Text(save.error ?? message)
+    }
+}</code></pre></div></article><article id="source-tests-editor-test-frame" hidden><p class="eyebrow">Archive file</p><h1>tests/Editor.test.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import &quot;./fixtures/Editor.frame&quot;
+
+test &quot;The first save creates a note and the next one renames it&quot; {
+    mount Editor()
+    press &quot;Save&quot;
+    expect Text(&quot;Add a title&quot;)
+    enter &quot;Cedar&quot; into &quot;Title&quot;
+    press &quot;Save&quot;
+    let created = take notes.create(&quot;Cedar&quot;)
+    expect save.pending == true
+    expect Text(&quot;Add a title&quot;)
+    resolve created with 7
+    expect Text(&quot;Saved&quot;)
+    expect state.id == 7
+    enter &quot;Birch&quot; into &quot;Title&quot;
+    press &quot;Save&quot;
+    let renamed = take notes.rename(7, &quot;Birch&quot;)
+    resolve renamed with &quot;Birch&quot;
+    expect Text(&quot;Saved&quot;)
+}
+
+test &quot;A refused create stops the action and a retry can succeed&quot; {
+    mount Editor()
+    enter &quot;Cedar&quot; into &quot;Title&quot;
+    press &quot;Save&quot;
+    let first = take notes.create(&quot;Cedar&quot;)
+    reject first with Denied
+    expect Text(&quot;You cannot add notes.&quot;)
+    expect state.id == none
+    press &quot;Save&quot;
+    let second = take notes.create(&quot;Cedar&quot;)
+    resolve second with 3
+    expect Text(&quot;Saved&quot;)
 }</code></pre></div></article><article id="source-tests-fixtures-labels-frame" hidden><p class="eyebrow">Archive file</p><h1>tests/fixtures/Labels.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>type Refusal = Denied
 
 record Label {
@@ -10388,6 +10577,42 @@ class FrameError extends Error {
       .join('\n')
   }
 }
+// One compile can report several independent problems. The first is thrown and
+// carries the rest, so a caller that shows one error keeps working.
+const maxErrors = 12
+const allErrors = (error) => [error, ...(error?.additional ?? [])]
+function collectErrors() {
+  const found = []
+  let depended = null
+  return {
+    get failed() {
+      return !!(found.length || depended)
+    },
+    get full() {
+      return found.length >= maxErrors
+    },
+    add(error) {
+      // This problem follows from another one that is already listed.
+      if (error.code === 'E_DEPENDS') {
+        depended ??= error
+        return
+      }
+      for (const e of allErrors(error))
+        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
+          found.push(e)
+      delete error.additional
+    },
+    finish() {
+      const [first, ...more] = found
+      if (!first) {
+        if (depended) throw depended
+        return
+      }
+      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      throw first
+    }
+  }
+}
 function fail(node, message, code = 'E0100', hint = '') {
   throw new FrameError(code, message, node.at, hint)
 }
@@ -11364,14 +11589,19 @@ function readsOwnField(x, field, bound) {
 
 // Both production renderers evaluate a write against its invocation-time
 // values. The manager owns ordering, cancellation, validation and rollback.
-function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
+// The rest of an action after its write is one confirmation. finish evaluates
+// that part and reports each edit it reaches. Without branches there is at most
+// one, which is all that a local renderer sends.
+function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, path) {
   const decl = ir.sources.find((s) => s.mutation && s.name === step.value.name)
-  const proposed = a.steps.find((s) => s.k === 'optimistic')
-  const accepted = a.steps.find((s) => s.k === 'edit')
+  const proposed = path ? path.proposed : a.steps.find((s) => s.k === 'optimistic')
+  const later = allSteps(path ? path.later : a.steps)
+  const edits = later.filter((s) => s.k === 'edit')
+  const finish = path?.finish ?? ((env, reply, edit) => edits.forEach((s) => edit(s, {})))
+  const accepted = later.length === 1 || !path ? edits[0] : undefined
   const input = {}
   for (const p of step.value.args) input[p.name] = run(p.value, capture)
-  function patch(block, env, checked) {
-    const result = {}
+  function patch(block, env, checked, result = {}) {
     for (const x of block?.changes ?? []) {
       const field = x.target.path[0]
       const value = run(x.value, { ...env, ...result })
@@ -11422,7 +11652,7 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
     input,
     optimistic,
     replay,
-    confirmed: accepted?.changes.map((x) => x.target.path[0]) ?? [],
+    confirmed: edits.flatMap((s) => s.changes.map((x) => x.target.path[0])),
     reject(reason) {
       reset()
       const { arm, block } = selectArm(step.recover, reason, capture)
@@ -11432,22 +11662,27 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
       reset()
       const env = { ...capture, ...optimistic }
       if (step.name) env[step.name] = reply
-      const result = patch(accepted, env, reply)
-      // A final edit that adjusts its own proposal, such as a list rebuilt with
-      // the saved title, is a change to the list too. Keep it replayable.
-      const rebased = {},
-        before = {}
-      for (const x of accepted?.changes ?? []) {
-        const field = x.target.path[0]
-        if (replay?.[field] && readsOwnField(x.value, field)) {
-          const values = { ...env, ...before }
-          rebased[field] = (current) => {
-            const proposal = replay[field](current)
-            return normalize(ir, types[field], run(x.value, { ...values, [field]: proposal }))
+      const result = {},
+        rebased = {},
+        whole = new Set()
+      finish(env, reply, (block, locals) => {
+        for (const x of block.changes) {
+          const field = x.target.path[0]
+          const values = { ...env, ...result, ...locals }
+          // A final edit that adjusts its own proposal, such as a list rebuilt
+          // with the saved title, is a change to the list too. Keep it
+          // replayable. A later edit builds on what this one leaves.
+          const previous = rebased[field] ?? (whole.has(field) ? undefined : replay?.[field])
+          if (previous && readsOwnField(x.value, field))
+            rebased[field] = (current) =>
+              normalize(ir, types[field], run(x.value, { ...values, [field]: previous(current) }))
+          else {
+            delete rebased[field]
+            whole.add(field)
           }
+          patch({ changes: [x] }, { ...env, ...result, ...locals }, reply, result)
         }
-        before[field] = result[field]
-      }
+      })
       return { patch: result, rebased }
     }
   })
@@ -11558,7 +11793,9 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       if (!start && !prior.writes) {
         if (id !== prior.id) continue
         owns = true
-        changes[key] = success ? (Object.hasOwn(patch, key) ? patch[key] : prior.value) : prior.base
+        // A branch that was not taken leaves its reserved field unchanged.
+        const value = Object.hasOwn(patch, key) ? patch[key] : prior.value
+        changes[key] = success && value !== undefined ? value : prior.base
         next.delete(key)
         continue
       }
@@ -11578,7 +11815,8 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
         const write = writes[at]
         const rebased = job.rebased?.[key]
         const explicit = Object.hasOwn(patch, key) && !rebased
-        if (!success) writes = writes.filter((x) => x !== write)
+        const untouched = !explicit && !rebased && write.value === undefined
+        if (!success || untouched) writes = writes.filter((x) => x !== write)
         else if (explicit || !write.replay) {
           // A whole new value replaces everything older on this field.
           base = explicit ? patch[key] : write.value
@@ -13355,21 +13593,33 @@ function mount(ir, options = {}) {
     if (held && s.capture) locals[s.capture] = value
     return held
   }
-  // Branches that stay in an action are synchronous. False means it returned.
-  function runBranch(a, s, start, locals) {
-    const inner = { ...locals }
-    const held = passes({ ...s, stop: false }, start, inner)
-    for (const step of held ? s.yes : s.no) {
-      if (step.k === 'return' || disposed) return false
+  // Follow an action until it needs to wait, returns or ends. path holds the
+  // open branches. Each has its own names, and an outer one resumes after it.
+  function advance(path, start, edit, alive = () => !disposed) {
+    while (path.length) {
+      if (!alive()) return { stopped: true }
+      const frame = path.at(-1),
+        { locals } = frame
+      const s = frame.steps[frame.next++]
+      if (!s) {
+        path.pop()
+        continue
+      }
       reset()
-      if (step.k === 'let') inner[step.name] = captureLocal(step, start, inner)
-      else if (step.k === 'edit') applyEdit(a, step, inner)
-      else if (!runBranch(a, step, start, inner)) return false
+      if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
+      else if (s.k === 'edit') edit(s, locals)
+      else if (s.k === 'return' || (s.k === 'guard' && !passes(s, start, locals)))
+        return { stopped: true }
+      else if (s.k === 'branch') {
+        const inner = { ...locals }
+        const held = passes({ ...s, stop: false }, start, inner)
+        path.push({ steps: held ? s.yes : s.no, next: 0, locals: inner })
+      } else if (s.k !== 'guard') return { step: s, locals }
     }
-    return true
+    return {}
   }
-  function applyEdit(a, s, locals, finish) {
-    let next = state
+  function applyEdit(a, s, locals, finish, base = state) {
+    let next = base
     for (const x of s.changes) {
       const path = x.target.path
       const env = { ...values(props, true), ...status, ...next, ...locals }
@@ -13382,13 +13632,30 @@ function mount(ir, options = {}) {
     if (finish) finish(next, event)
     else if (event && !disposed) commit(next, status, props, event)
   }
-  function sendMutation(a, step, start, locals) {
+  function sendMutation(a, start, locals) {
     reset()
-    for (const s of a.steps) {
-      if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
-      if (s.k === 'guard' && !passes(s, start, locals)) return false
+    const path = [{ steps: a.steps, next: 0, locals }]
+    const { stopped, step, locals: names } = advance(path, start, (s, inner) => applyEdit(a, s, inner))
+    if (stopped) return false
+    if (!step) {
+      // This path changed only local state. Clear an older failure, but leave
+      // any write that is still outstanding.
+      const { pending, error } = status[a.name]
+      if (error !== null) commit(state, setPath(status, [a.name], freeze({ pending, error: null })))
+      return !disposed
     }
-    return dispatchMutation(ir, a, step, { ...start, ...locals }, types, mutations, reset, run)
+    const proposed = step.k === 'optimistic' ? step : undefined
+    const frame = path.at(-1)
+    const write = proposed ? frame.steps[frame.next++] : step
+    return dispatchMutation(ir, a, write, { ...start, ...names }, types, mutations, reset, run, {
+      proposed,
+      later: path.flatMap((x) => x.steps.slice(x.next)),
+      // Everything after the write settles with it, as one confirmation.
+      finish(env, reply, edit) {
+        if (write.name) names[write.name] = reply
+        advance(path, env, edit)
+      }
+    })
   }
   // One owner per action per instance. Abort is advisory for a host. The
   // race also releases dispatch when a host ignores its signal forever.
@@ -13509,12 +13776,12 @@ function mount(ir, options = {}) {
     const start = { ...values(props), ...state, ...snapshot.derived, ...status },
       locals = {}
     for (const [i, p] of (a.params || []).entries()) locals[p.name] = normalize(ir, p.type, args[i])
-    const step = a.steps.find((s) => s.k === 'await' && s.value.target === 'mutation')
-    if (step) {
+    const steps = allSteps(a.steps)
+    if (steps.some((s) => s.k === 'await' && s.value.target === 'mutation')) {
       if (a.single && status[name].pending) return false
-      return sendMutation(a, step, start, locals)
+      return sendMutation(a, start, locals)
     }
-    const asyncAction = a.steps.some((s) => s.k === 'await' || s.k === 'parallel')
+    const asyncAction = steps.some((s) => s.k === 'await' || s.k === 'parallel')
     const task = asyncAction ? startTask(a) : null
     const current = () => !disposed && (!task || tasks.get(name) === task)
     const retire = () => {
@@ -13526,40 +13793,44 @@ function mount(ir, options = {}) {
         if (!current()) return false
         commit(state, setPath(status, [name], freeze({ pending: true, error: null })))
       }
-      for (const s of a.steps) {
-        if (!current()) return false
-        reset()
-        if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
-        else if (s.k === 'guard' || s.k === 'branch') {
-          if (s.k === 'guard' ? passes(s, start, locals) : runBranch(a, s, start, locals)) continue
-          if (asyncAction && current())
-            commit(state, setPath(status, [name], initialStatus), props, undefined, undefined, retire)
-          return false
-        } else if (s.k === 'edit') {
-          if (a.latest) {
-            // The last edit and completed status are one observable snapshot.
-            let done = false
-            applyEdit(a, s, locals, (next, event) => {
-              if (!current()) return
-              done = true
-              commit(
-                event ? next : state,
-                setPath(status, [name], initialStatus),
-                props,
-                event,
-                undefined,
-                retire
-              )
+      const path = [{ steps: a.steps, next: 0, locals }]
+      // The edits of a latest action follow its last read. Publish them with
+      // the completed status as one observable snapshot.
+      let staged = state,
+        event
+      const edit = (s, inner) =>
+        a.latest
+          ? applyEdit(
+              a,
+              s,
+              inner,
+              (next, change) => {
+                staged = next
+                event = change
+              },
+              event ? staged : state
+            )
+          : applyEdit(a, s, inner, (next, change) => {
+              if (change && current()) commit(next, status, props, change)
             })
-            return done
-          }
-          applyEdit(a, s, locals, (next, event) => {
-            if (event && current()) commit(next, status, props, event)
-          })
-          if (!current()) return false
-        } else if (s.k === 'parallel' || s.value.target === 'read') {
+      while (true) {
+        const { stopped, step: s, locals: names } = advance(path, start, edit, current)
+        if (!current()) return false
+        if (!s) {
+          if (asyncAction)
+            commit(
+              event ? staged : state,
+              setPath(status, [name], initialStatus),
+              props,
+              event,
+              undefined,
+              retire
+            )
+          return !stopped && !disposed
+        }
+        if (s.k === 'parallel' || s.value.target === 'read') {
           const group = s.k === 'parallel' ? s.reads : [s]
-          const env = { ...start, ...locals }
+          const env = { ...start, ...names }
           // Resolve every adapter and argument before starting any I/O. Each
           // invocation validates its own reply so a bad value fails promptly.
           const launch = group.map((read) => prepareRead(read, env, name, task, current))
@@ -13577,11 +13848,11 @@ function mount(ir, options = {}) {
           } else results = [await launch[0]()]
           if (!current()) return false
           group.forEach((read, i) => {
-            if (read.name) locals[read.name] = results[i]
+            if (read.name) names[read.name] = results[i]
           })
         } else if (s.value.target === 'foreign') {
           const fn = ir.functions.find((f) => f.name === s.value.name)
-          const env = { ...start, ...locals }
+          const env = { ...start, ...names }
           const inputs = fn.params.map((p, i) => normalize(ir, p.type, run(s.value.args[i].value, env)))
           const invoke = fn.implementation ?? (await task.wait(fn.load?.()))?.[fn.js.exportName]
           if (!current()) return false
@@ -13590,17 +13861,13 @@ function mount(ir, options = {}) {
           const output = await task.wait(invoke(...inputs))
           if (!current()) return false
           const result = jsResult(ir, fn, output)
-          if (s.name) locals[s.name] = result
+          if (s.name) names[s.name] = result
         } else {
-          const sent = run(s.value.args[0].value, { ...start, ...locals })
+          const sent = run(s.value.args[0].value, { ...start, ...names })
           if (!options.store?.write) throw Error('Supply a store with a write method')
           await task.wait(options.store.write(sent, { signal: task.signal, action: name }))
         }
       }
-      if (!current()) return false
-      if (asyncAction)
-        commit(state, setPath(status, [name], initialStatus), props, undefined, undefined, retire)
-      return !disposed
     } catch (err) {
       if (!current()) return false
       if (!asyncAction) throw err
@@ -14293,6 +14560,42 @@ class FrameError extends Error {
     ]
       .filter(Boolean)
       .join('\n')
+  }
+}
+// One compile can report several independent problems. The first is thrown and
+// carries the rest, so a caller that shows one error keeps working.
+const maxErrors = 12
+const allErrors = (error) => [error, ...(error?.additional ?? [])]
+function collectErrors() {
+  const found = []
+  let depended = null
+  return {
+    get failed() {
+      return !!(found.length || depended)
+    },
+    get full() {
+      return found.length >= maxErrors
+    },
+    add(error) {
+      // This problem follows from another one that is already listed.
+      if (error.code === 'E_DEPENDS') {
+        depended ??= error
+        return
+      }
+      for (const e of allErrors(error))
+        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
+          found.push(e)
+      delete error.additional
+    },
+    finish() {
+      const [first, ...more] = found
+      if (!first) {
+        if (depended) throw depended
+        return
+      }
+      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      throw first
+    }
   }
 }
 function fail(node, message, code = 'E0100', hint = '') {
@@ -15611,6 +15914,42 @@ class FrameError extends Error {
       .join('\n')
   }
 }
+// One compile can report several independent problems. The first is thrown and
+// carries the rest, so a caller that shows one error keeps working.
+const maxErrors = 12
+const allErrors = (error) => [error, ...(error?.additional ?? [])]
+function collectErrors() {
+  const found = []
+  let depended = null
+  return {
+    get failed() {
+      return !!(found.length || depended)
+    },
+    get full() {
+      return found.length >= maxErrors
+    },
+    add(error) {
+      // This problem follows from another one that is already listed.
+      if (error.code === 'E_DEPENDS') {
+        depended ??= error
+        return
+      }
+      for (const e of allErrors(error))
+        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
+          found.push(e)
+      delete error.additional
+    },
+    finish() {
+      const [first, ...more] = found
+      if (!first) {
+        if (depended) throw depended
+        return
+      }
+      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      throw first
+    }
+  }
+}
 function fail(node, message, code = 'E0100', hint = '') {
   throw new FrameError(code, message, node.at, hint)
 }
@@ -16927,6 +17266,42 @@ class FrameError extends Error {
       .join('\n')
   }
 }
+// One compile can report several independent problems. The first is thrown and
+// carries the rest, so a caller that shows one error keeps working.
+const maxErrors = 12
+const allErrors = (error) => [error, ...(error?.additional ?? [])]
+function collectErrors() {
+  const found = []
+  let depended = null
+  return {
+    get failed() {
+      return !!(found.length || depended)
+    },
+    get full() {
+      return found.length >= maxErrors
+    },
+    add(error) {
+      // This problem follows from another one that is already listed.
+      if (error.code === 'E_DEPENDS') {
+        depended ??= error
+        return
+      }
+      for (const e of allErrors(error))
+        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
+          found.push(e)
+      delete error.additional
+    },
+    finish() {
+      const [first, ...more] = found
+      if (!first) {
+        if (depended) throw depended
+        return
+      }
+      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      throw first
+    }
+  }
+}
 function fail(node, message, code = 'E0100', hint = '') {
   throw new FrameError(code, message, node.at, hint)
 }
@@ -17737,14 +18112,19 @@ function readsOwnField(x, field, bound) {
 
 // Both production renderers evaluate a write against its invocation-time
 // values. The manager owns ordering, cancellation, validation and rollback.
-function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
+// The rest of an action after its write is one confirmation. finish evaluates
+// that part and reports each edit it reaches. Without branches there is at most
+// one, which is all that a local renderer sends.
+function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, path) {
   const decl = ir.sources.find((s) => s.mutation && s.name === step.value.name)
-  const proposed = a.steps.find((s) => s.k === 'optimistic')
-  const accepted = a.steps.find((s) => s.k === 'edit')
+  const proposed = path ? path.proposed : a.steps.find((s) => s.k === 'optimistic')
+  const later = allSteps(path ? path.later : a.steps)
+  const edits = later.filter((s) => s.k === 'edit')
+  const finish = path?.finish ?? ((env, reply, edit) => edits.forEach((s) => edit(s, {})))
+  const accepted = later.length === 1 || !path ? edits[0] : undefined
   const input = {}
   for (const p of step.value.args) input[p.name] = run(p.value, capture)
-  function patch(block, env, checked) {
-    const result = {}
+  function patch(block, env, checked, result = {}) {
     for (const x of block?.changes ?? []) {
       const field = x.target.path[0]
       const value = run(x.value, { ...env, ...result })
@@ -17795,7 +18175,7 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
     input,
     optimistic,
     replay,
-    confirmed: accepted?.changes.map((x) => x.target.path[0]) ?? [],
+    confirmed: edits.flatMap((s) => s.changes.map((x) => x.target.path[0])),
     reject(reason) {
       reset()
       const { arm, block } = selectArm(step.recover, reason, capture)
@@ -17805,22 +18185,27 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run) {
       reset()
       const env = { ...capture, ...optimistic }
       if (step.name) env[step.name] = reply
-      const result = patch(accepted, env, reply)
-      // A final edit that adjusts its own proposal, such as a list rebuilt with
-      // the saved title, is a change to the list too. Keep it replayable.
-      const rebased = {},
-        before = {}
-      for (const x of accepted?.changes ?? []) {
-        const field = x.target.path[0]
-        if (replay?.[field] && readsOwnField(x.value, field)) {
-          const values = { ...env, ...before }
-          rebased[field] = (current) => {
-            const proposal = replay[field](current)
-            return normalize(ir, types[field], run(x.value, { ...values, [field]: proposal }))
+      const result = {},
+        rebased = {},
+        whole = new Set()
+      finish(env, reply, (block, locals) => {
+        for (const x of block.changes) {
+          const field = x.target.path[0]
+          const values = { ...env, ...result, ...locals }
+          // A final edit that adjusts its own proposal, such as a list rebuilt
+          // with the saved title, is a change to the list too. Keep it
+          // replayable. A later edit builds on what this one leaves.
+          const previous = rebased[field] ?? (whole.has(field) ? undefined : replay?.[field])
+          if (previous && readsOwnField(x.value, field))
+            rebased[field] = (current) =>
+              normalize(ir, types[field], run(x.value, { ...values, [field]: previous(current) }))
+          else {
+            delete rebased[field]
+            whole.add(field)
           }
+          patch({ changes: [x] }, { ...env, ...result, ...locals }, reply, result)
         }
-        before[field] = result[field]
-      }
+      })
       return { patch: result, rebased }
     }
   })
@@ -17931,7 +18316,9 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       if (!start && !prior.writes) {
         if (id !== prior.id) continue
         owns = true
-        changes[key] = success ? (Object.hasOwn(patch, key) ? patch[key] : prior.value) : prior.base
+        // A branch that was not taken leaves its reserved field unchanged.
+        const value = Object.hasOwn(patch, key) ? patch[key] : prior.value
+        changes[key] = success && value !== undefined ? value : prior.base
         next.delete(key)
         continue
       }
@@ -17951,7 +18338,8 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
         const write = writes[at]
         const rebased = job.rebased?.[key]
         const explicit = Object.hasOwn(patch, key) && !rebased
-        if (!success) writes = writes.filter((x) => x !== write)
+        const untouched = !explicit && !rebased && write.value === undefined
+        if (!success || untouched) writes = writes.filter((x) => x !== write)
         else if (explicit || !write.replay) {
           // A whole new value replaces everything older on this field.
           base = explicit ? patch[key] : write.value
@@ -18823,7 +19211,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
   }
 }
 
-const program = {"entry":"Editor","components":[{"at":103,"name":"Editor","params":[],"fields":[{"at":135,"name":"title","k":"state","value":{"k":"format","parts":["High tide"],"at":149,"type":"String"},"type":"String"},{"at":165,"name":"draft","k":"state","value":{"k":"format","parts":["Blue hour"],"at":179,"type":"String"},"type":"String"}],"actions":[{"at":196,"name":"save","params":[],"single":true,"steps":[{"k":"let","at":227,"name":"proposed","value":{"k":"call","at":248,"name":"trim","args":[{"at":242,"name":"text","value":{"k":"ref","path":["draft"],"at":242,"type":"String"}}],"target":"builtin","type":"String"},"type":"String"},{"k":"optimistic","at":263,"changes":[{"at":288,"target":{"k":"ref","at":288,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":296,"path":["proposed"],"type":"String"}}]},{"k":"await","at":323,"name":"accepted","value":{"k":"call","at":348,"name":"titles.save","args":[{"at":360,"name":"value","value":{"k":"ref","at":360,"path":["proposed"],"type":"String"}}],"target":"mutation","type":"String"},"recover":{"k":"recover","at":370,"arms":[{"name":"Conflict","names":[],"body":{"k":"format","parts":["The title changed elsewhere. Your draft is still here."],"at":409,"type":"String"},"at":392,"fail":true},{"name":"ReadOnly","names":[],"body":{"k":"format","parts":["The document is read only."],"at":495,"type":"String"},"at":478,"fail":true}],"failureType":"Refusal"},"type":"String"},{"k":"edit","at":542,"changes":[{"at":561,"target":{"k":"ref","at":561,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":569,"path":["accepted"],"type":"String"}}]}]}],"views":[{"k":"widget","at":614,"name":"Title","args":[{"at":620,"name":"text","value":{"k":"ref","at":620,"path":["title"],"type":"String"}}]},{"k":"widget","at":635,"name":"TextField","args":[{"at":645,"name":"label","value":{"k":"format","parts":["Draft"],"at":645,"type":"String"}},{"at":654,"name":"value","value":{"k":"bind","at":654,"ref":{"k":"ref","at":659,"path":["draft"],"type":"String"},"type":"Binding\u003cString>"}}]},{"k":"widget","at":674,"name":"Button","args":[{"at":694,"name":"label","value":{"k":"format","parts":["Save"],"at":694,"type":"String"}},{"at":714,"name":"onPress","value":{"k":"ref","at":723,"path":["save"],"type":"Action"}},{"at":741,"name":"enabled","value":{"k":"binary","at":786,"op":"&&","a":{"k":"binary","at":764,"op":"&&","a":{"k":"unary","at":750,"op":"!","a":{"k":"ref","at":751,"path":["save","pending"],"type":"Bool"},"type":"Bool"},"b":{"k":"binary","at":780,"op":"!=","a":{"k":"call","at":773,"name":"trim","args":[{"at":767,"name":"text","value":{"k":"ref","path":["draft"],"at":767,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"format","parts":[],"at":783,"type":"String"},"type":"Bool"},"type":"Bool"},"b":{"k":"binary","at":802,"op":"!=","a":{"k":"call","at":795,"name":"trim","args":[{"at":789,"name":"text","value":{"k":"ref","path":["draft"],"at":789,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"ref","at":805,"path":["title"],"type":"String"},"type":"Bool"},"type":"Bool"}}]},{"k":"if","at":829,"test":{"k":"ref","at":832,"path":["save","pending"],"type":"Bool"},"yes":[{"k":"widget","at":859,"name":"Text","args":[{"at":864,"name":"text","value":{"k":"format","parts":["Waiting for a reply…"],"at":864,"type":"String"}}]}],"no":[]},{"k":"if","at":906,"capture":"message","test":{"k":"ref","at":923,"path":["save","error"],"type":"?\u003cString>"},"yes":[{"k":"widget","at":948,"name":"ErrorText","args":[{"at":958,"name":"text","value":{"k":"ref","at":958,"path":["message"],"type":"String"}}]}],"no":[]}],"owns":[],"placement":"client"}],"functions":[],"sources":[{"at":36,"name":"titles.save","params":[{"at":62,"name":"value","type":"String","init":null}],"result":"String","mutation":true,"invalidates":[],"failureType":"Refusal"}],"records":[],"unions":[{"name":"Refusal","param":null,"at":0,"variants":[{"at":15,"name":"Conflict","types":[]},{"at":26,"name":"ReadOnly","types":[]}]}]}
+const program = {"entry":"Editor","components":[{"at":103,"name":"Editor","params":[],"fields":[{"at":135,"name":"title","k":"state","value":{"k":"format","parts":["High tide"],"at":149,"type":"String"},"type":"String"},{"at":165,"name":"draft","k":"state","value":{"k":"format","parts":["Blue hour"],"at":179,"type":"String"},"type":"String"}],"actions":[{"at":196,"name":"save","params":[],"single":true,"steps":[{"k":"let","at":227,"name":"proposed","value":{"k":"call","at":248,"name":"trim","args":[{"at":242,"name":"text","value":{"k":"ref","path":["draft"],"at":242,"type":"String"}}],"target":"builtin","type":"String"},"type":"String"},{"k":"optimistic","at":263,"changes":[{"at":288,"target":{"k":"ref","at":288,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":296,"path":["proposed"],"type":"String"}}]},{"k":"await","at":323,"name":"accepted","value":{"k":"call","at":348,"name":"titles.save","args":[{"at":360,"name":"value","value":{"k":"ref","at":360,"path":["proposed"],"type":"String"}}],"target":"mutation","type":"String"},"recover":{"k":"recover","at":370,"arms":[{"name":"Conflict","names":[],"body":{"k":"format","parts":["The title changed elsewhere. Your draft is still here."],"at":409,"type":"String"},"at":392,"fail":true},{"name":"ReadOnly","names":[],"body":{"k":"format","parts":["The document is read only."],"at":495,"type":"String"},"at":478,"fail":true}],"failureType":"Refusal"},"type":"String"},{"k":"edit","at":542,"changes":[{"at":561,"target":{"k":"ref","at":561,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":569,"path":["accepted"],"type":"String"}}],"confirms":true}]}],"views":[{"k":"widget","at":614,"name":"Title","args":[{"at":620,"name":"text","value":{"k":"ref","at":620,"path":["title"],"type":"String"}}]},{"k":"widget","at":635,"name":"TextField","args":[{"at":645,"name":"label","value":{"k":"format","parts":["Draft"],"at":645,"type":"String"}},{"at":654,"name":"value","value":{"k":"bind","at":654,"ref":{"k":"ref","at":659,"path":["draft"],"type":"String"},"type":"Binding\u003cString>"}}]},{"k":"widget","at":674,"name":"Button","args":[{"at":694,"name":"label","value":{"k":"format","parts":["Save"],"at":694,"type":"String"}},{"at":714,"name":"onPress","value":{"k":"ref","at":723,"path":["save"],"type":"Action"}},{"at":741,"name":"enabled","value":{"k":"binary","at":786,"op":"&&","a":{"k":"binary","at":764,"op":"&&","a":{"k":"unary","at":750,"op":"!","a":{"k":"ref","at":751,"path":["save","pending"],"type":"Bool"},"type":"Bool"},"b":{"k":"binary","at":780,"op":"!=","a":{"k":"call","at":773,"name":"trim","args":[{"at":767,"name":"text","value":{"k":"ref","path":["draft"],"at":767,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"format","parts":[],"at":783,"type":"String"},"type":"Bool"},"type":"Bool"},"b":{"k":"binary","at":802,"op":"!=","a":{"k":"call","at":795,"name":"trim","args":[{"at":789,"name":"text","value":{"k":"ref","path":["draft"],"at":789,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"ref","at":805,"path":["title"],"type":"String"},"type":"Bool"},"type":"Bool"}}]},{"k":"if","at":829,"test":{"k":"ref","at":832,"path":["save","pending"],"type":"Bool"},"yes":[{"k":"widget","at":859,"name":"Text","args":[{"at":864,"name":"text","value":{"k":"format","parts":["Waiting for a reply…"],"at":864,"type":"String"}}]}],"no":[]},{"k":"if","at":906,"capture":"message","test":{"k":"ref","at":923,"path":["save","error"],"type":"?\u003cString>"},"yes":[{"k":"widget","at":948,"name":"ErrorText","args":[{"at":958,"name":"text","value":{"k":"ref","at":958,"path":["message"],"type":"String"}}]}],"no":[]}],"owns":[],"placement":"client"}],"functions":[],"sources":[{"at":36,"name":"titles.save","params":[{"at":62,"name":"value","type":"String","init":null}],"result":"String","mutation":true,"invalidates":[],"failureType":"Refusal"}],"records":[],"unions":[{"name":"Refusal","param":null,"at":0,"variants":[{"at":15,"name":"Conflict","types":[]},{"at":26,"name":"ReadOnly","types":[]}]}]}
 
 
 

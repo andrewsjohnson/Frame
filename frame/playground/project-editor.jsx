@@ -1,5 +1,6 @@
 import React from 'react'
 import { compile, createProjectCompiler, diagnostics, projectFileIR, projectLocation } from '../src/index.mjs'
+import { allErrors } from '../src/parser.mjs'
 import Entry from '../examples/library/Search.frame'
 import PresetCard from '../examples/library/PresetCard.frame'
 import Catalog from '../examples/library/Catalog.frame'
@@ -91,6 +92,9 @@ export function checkDraft(draft, ir, error) {
       error = e
     }
   }
+  return allErrors(error).map((item) => projectIssue(draft, ir, item))
+}
+function projectIssue(draft, ir, error) {
   const location = error.file ? error : locate(ir, error.at ?? 0)
   const file = Object.hasOwn(draft, location.file) ? location.file : entry
   const offset = Math.max(0, Math.min(location.at ?? 0, draft[file].length))
@@ -111,7 +115,7 @@ export function checkDraft(draft, ir, error) {
       line: text.slice(0, related.at).split('\n').length
     }
   }
-  return [issue]
+  return issue
 }
 
 export function ProjectTabs({ file, choose, draft, problems, I }) {

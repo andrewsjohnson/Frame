@@ -289,3 +289,17 @@ test('the editor describes, completes and renames a position', (t) => {
   assert.ok((keys.items ?? keys).some((x) => x.label === 'name'))
   assert.ok(!(keys.items ?? keys).some((x) => x.label === 'place'))
 })
+
+test('key expressions can independently bind a name matching the position', () => {
+  const source = (key) => `type Key = Num(Int) | Other
+record T { id: Int?, key: Key }
+component A(ts: List<T>) {
+    view { for t, i in ts key ${key} { Text("{i}") } }
+}`
+  for (const key of ['if let i = t.id { i } else { 0 }', 'match t.key { Num(i) => i Other => 0 }']) {
+    const ir = compile(source(key))
+    assert.deepEqual(texts(mount(ir, { props: { ts: [{ id: 1, key: { tag: 'Num', values: [1] } }] } })), ['0'])
+  }
+  assert.throws(() => compile(source('if let i = t.id { i } else { i }')), /key cannot use the position i/)
+  assert.throws(() => compile(source('match t.key { Num(i) => i Other => i }')), /key cannot use the position i/)
+})

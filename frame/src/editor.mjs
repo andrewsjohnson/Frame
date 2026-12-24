@@ -9,7 +9,7 @@ import {
   resourceType,
   serverWidgets
 } from './check.mjs'
-import { parse, quotedInterpolation, showType, stringEnd } from './parser.mjs'
+import { allErrors, maxErrors, parse, quotedInterpolation, showType, stringEnd } from './parser.mjs'
 import { serverFunctionNames } from './project.mjs'
 
 // Preserve UTF-16 offsets even in an incomplete line. Retain expressions in
@@ -1659,15 +1659,24 @@ export function issueAt(error, source, ir) {
   }
   return issue
 }
-// Recover from a small number of unambiguous typos in a throwaway copy.
-// Return only diagnostics mapped to unmodified input. No repair is applied
-// to the user's buffer until accepted in the editor.
+// Report every independent problem, then look behind unambiguous typos in a
+// throwaway copy. Return only positions in the unmodified input. No repair is
+// applied to the user's buffer until accepted in the editor.
 export function diagnostics(source, { ir, error } = {}) {
-  const result = []
+  const found = []
+  // Repairs so far, in order. Each shifts everything after it.
   let working = source,
-    adjust = 0,
-    last = 0
-  for (let i = 0; i < 5; i++) {
+    repairs = []
+  const original = (at) => {
+    let shift = 0
+    for (const r of repairs) {
+      if (at < r.at) break
+      if (at < r.at + r.length) return null
+      shift += r.length - r.removed
+    }
+    return at - shift
+  }
+  for (let round = 0; round < 5 && found.length < maxErrors; round++) {
     if (!error) {
       try {
         compile(working, { wasm: false })
@@ -1676,20 +1685,28 @@ export function diagnostics(source, { ir, error } = {}) {
         error = e
       }
     }
-    const issue = issueAt(error, working, ir)
-    const { at, end, fix } = issue
-    if (at < last) break
-    issue.at = at - adjust
-    issue.end = end - adjust
-    const lines = source.slice(0, issue.at).split('\n')
-    issue.line = lines.length
-    issue.column = lines.at(-1).length + 1
-    result.push(issue)
-    if (!fix || at === end) break
-    working = working.slice(0, at) + fix.text + working.slice(end)
-    adjust += fix.text.length - (end - at)
-    last = at + fix.text.length
+    const fixes = []
+    for (const e of allErrors(error)) {
+      const issue = issueAt(e, working, ir)
+      const at = original(issue.at)
+      if (at === null || found.some((x) => x.at === at)) continue
+      if (issue.fix && issue.at !== issue.end) fixes.push({ ...issue })
+      issue.end += at - issue.at
+      issue.at = at
+      const lines = source.slice(0, at).split('\n')
+      issue.line = lines.length
+      issue.column = lines.at(-1).length + 1
+      found.push(issue)
+    }
+    if (!fixes.length) break
+    for (const { at, end, fix } of fixes.sort((a, b) => b.at - a.at)) {
+      working = working.slice(0, at) + fix.text + working.slice(end)
+      const shift = fix.text.length - (end - at)
+      repairs = repairs.map((r) => (r.at > at ? { ...r, at: r.at + shift } : r))
+      repairs.push({ at, length: fix.text.length, removed: end - at })
+    }
+    repairs.sort((a, b) => a.at - b.at)
     error = null
   }
-  return result
+  return found.sort((a, b) => a.at - b.at).slice(0, maxErrors)
 }

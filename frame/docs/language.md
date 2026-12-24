@@ -410,7 +410,7 @@ component Seats(limit: Int = 3) {
 }
 ```
 
-Conditions use the values from the start of the action, like `let`, so an earlier `edit` in the same action does not change them. A name defined inside a branch is available only there. An early return makes `dispatch` resolve to `false`.
+Conditions use the values from the start of the action, like `let`, so an earlier `edit` in the same action does not change them. A name defined inside a branch is available only there. A branch can also await a [server action](actions.md#choose-a-write-then-continue), a source read in a `latest action`, or a storage write, and later steps continue afterwards. An early return makes `dispatch` resolve to `false`.
 
 Frame infers a set of effects for each action. An optional annotation gives the allowed effects. `edit` needs `State`. The operation `try await store.write(data)` needs `Storage`, `Async` and `Fail`. An action that also edits state can declare `!{Storage, Async, Fail, State}`. Omitting a required effect gives E0413. This is a fixed set of checked effects. User-defined effects and handlers are future work.
 

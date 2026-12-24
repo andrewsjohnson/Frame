@@ -81,13 +81,13 @@ test('finds independent errors with quick fixes scoped to the current source and
   assert.ok(log.every((m) => !m.error))
 })
 
-test('reports independent functions, limits cascades and retains compiler fail-fast behavior', (t) => {
+test('reports independent functions, limits cascades and throws the first compiler error', (t) => {
   const { open } = setup(t)
   const text = 'fn x() -> Int = true\nfn y() -> String = 1\ncomponent App(){view{Text(y())}}'
   assert.equal(open(text).diagnostics().length, 2)
   assert.throws(
     () => compile(text),
-    (e) => e.code === 'E0301' && !e.additional
+    (e) => e.message === 'Expected Int, found Bool' && e.additional.length === 1
   )
   assert.equal(open('component A(){view{' + 'Text(1) '.repeat(40) + '}}').diagnostics().length, 12)
   const broken = open('component A(){view{Text("x")}')
@@ -151,8 +151,7 @@ test('renames local bindings only, detects capture and expands shorthand without
   assert.deepEqual(shadow.diagnostics(), [])
   assert.equal(shadow.call('rename', shadow.at('n =>'), { newName: 'outer' }).error.code, -32803)
   assert.equal(
-    shadow.call('rename', shadow.at('n =>'), { newName: 'item' }).result.documentChanges[0].edits
-      .length,
+    shadow.call('rename', shadow.at('n =>'), { newName: 'item' }).result.documentChanges[0].edits.length,
     2
   )
 })
@@ -178,10 +177,7 @@ test('reuses unchanged checked bodies, rebases locations and invalidates a chang
   const editor = editorCache(),
     build = createProjectCompiler()
   const files = new Map([
-    [
-      'App.frame',
-      'import { label } from "./Label"\ncomponent App(){state n = 1 view {Text(label(n))}}'
-    ],
+    ['App.frame', 'import { label } from "./Label"\ncomponent App(){state n = 1 view {Text(label(n))}}'],
     ['Label.frame', 'export fn label(n: Int) -> String = "{n}"']
   ])
   function run() {

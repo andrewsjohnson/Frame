@@ -1114,21 +1114,33 @@ export function mount(ir, options = {}) {
     if (held && s.capture) locals[s.capture] = value
     return held
   }
-  // Branches that stay in an action are synchronous. False means it returned.
-  function runBranch(a, s, start, locals) {
-    const inner = { ...locals }
-    const held = passes({ ...s, stop: false }, start, inner)
-    for (const step of held ? s.yes : s.no) {
-      if (step.k === 'return' || disposed) return false
+  // Follow an action until it needs to wait, returns or ends. path holds the
+  // open branches. Each has its own names, and an outer one resumes after it.
+  function advance(path, start, edit, alive = () => !disposed) {
+    while (path.length) {
+      if (!alive()) return { stopped: true }
+      const frame = path.at(-1),
+        { locals } = frame
+      const s = frame.steps[frame.next++]
+      if (!s) {
+        path.pop()
+        continue
+      }
       reset()
-      if (step.k === 'let') inner[step.name] = captureLocal(step, start, inner)
-      else if (step.k === 'edit') applyEdit(a, step, inner)
-      else if (!runBranch(a, step, start, inner)) return false
+      if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
+      else if (s.k === 'edit') edit(s, locals)
+      else if (s.k === 'return' || (s.k === 'guard' && !passes(s, start, locals)))
+        return { stopped: true }
+      else if (s.k === 'branch') {
+        const inner = { ...locals }
+        const held = passes({ ...s, stop: false }, start, inner)
+        path.push({ steps: held ? s.yes : s.no, next: 0, locals: inner })
+      } else if (s.k !== 'guard') return { step: s, locals }
     }
-    return true
+    return {}
   }
-  function applyEdit(a, s, locals, finish) {
-    let next = state
+  function applyEdit(a, s, locals, finish, base = state) {
+    let next = base
     for (const x of s.changes) {
       const path = x.target.path
       const env = { ...values(props, true), ...status, ...next, ...locals }
@@ -1141,13 +1153,30 @@ export function mount(ir, options = {}) {
     if (finish) finish(next, event)
     else if (event && !disposed) commit(next, status, props, event)
   }
-  function sendMutation(a, step, start, locals) {
+  function sendMutation(a, start, locals) {
     reset()
-    for (const s of a.steps) {
-      if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
-      if (s.k === 'guard' && !passes(s, start, locals)) return false
+    const path = [{ steps: a.steps, next: 0, locals }]
+    const { stopped, step, locals: names } = advance(path, start, (s, inner) => applyEdit(a, s, inner))
+    if (stopped) return false
+    if (!step) {
+      // This path changed only local state. Clear an older failure, but leave
+      // any write that is still outstanding.
+      const { pending, error } = status[a.name]
+      if (error !== null) commit(state, setPath(status, [a.name], freeze({ pending, error: null })))
+      return !disposed
     }
-    return dispatchMutation(ir, a, step, { ...start, ...locals }, types, mutations, reset, run)
+    const proposed = step.k === 'optimistic' ? step : undefined
+    const frame = path.at(-1)
+    const write = proposed ? frame.steps[frame.next++] : step
+    return dispatchMutation(ir, a, write, { ...start, ...names }, types, mutations, reset, run, {
+      proposed,
+      later: path.flatMap((x) => x.steps.slice(x.next)),
+      // Everything after the write settles with it, as one confirmation.
+      finish(env, reply, edit) {
+        if (write.name) names[write.name] = reply
+        advance(path, env, edit)
+      }
+    })
   }
   // One owner per action per instance. Abort is advisory for a host. The
   // race also releases dispatch when a host ignores its signal forever.
@@ -1268,12 +1297,12 @@ export function mount(ir, options = {}) {
     const start = { ...values(props), ...state, ...snapshot.derived, ...status },
       locals = {}
     for (const [i, p] of (a.params || []).entries()) locals[p.name] = normalize(ir, p.type, args[i])
-    const step = a.steps.find((s) => s.k === 'await' && s.value.target === 'mutation')
-    if (step) {
+    const steps = allSteps(a.steps)
+    if (steps.some((s) => s.k === 'await' && s.value.target === 'mutation')) {
       if (a.single && status[name].pending) return false
-      return sendMutation(a, step, start, locals)
+      return sendMutation(a, start, locals)
     }
-    const asyncAction = a.steps.some((s) => s.k === 'await' || s.k === 'parallel')
+    const asyncAction = steps.some((s) => s.k === 'await' || s.k === 'parallel')
     const task = asyncAction ? startTask(a) : null
     const current = () => !disposed && (!task || tasks.get(name) === task)
     const retire = () => {
@@ -1285,40 +1314,44 @@ export function mount(ir, options = {}) {
         if (!current()) return false
         commit(state, setPath(status, [name], freeze({ pending: true, error: null })))
       }
-      for (const s of a.steps) {
-        if (!current()) return false
-        reset()
-        if (s.k === 'let') locals[s.name] = captureLocal(s, start, locals)
-        else if (s.k === 'guard' || s.k === 'branch') {
-          if (s.k === 'guard' ? passes(s, start, locals) : runBranch(a, s, start, locals)) continue
-          if (asyncAction && current())
-            commit(state, setPath(status, [name], initialStatus), props, undefined, undefined, retire)
-          return false
-        } else if (s.k === 'edit') {
-          if (a.latest) {
-            // The last edit and completed status are one observable snapshot.
-            let done = false
-            applyEdit(a, s, locals, (next, event) => {
-              if (!current()) return
-              done = true
-              commit(
-                event ? next : state,
-                setPath(status, [name], initialStatus),
-                props,
-                event,
-                undefined,
-                retire
-              )
+      const path = [{ steps: a.steps, next: 0, locals }]
+      // The edits of a latest action follow its last read. Publish them with
+      // the completed status as one observable snapshot.
+      let staged = state,
+        event
+      const edit = (s, inner) =>
+        a.latest
+          ? applyEdit(
+              a,
+              s,
+              inner,
+              (next, change) => {
+                staged = next
+                event = change
+              },
+              event ? staged : state
+            )
+          : applyEdit(a, s, inner, (next, change) => {
+              if (change && current()) commit(next, status, props, change)
             })
-            return done
-          }
-          applyEdit(a, s, locals, (next, event) => {
-            if (event && current()) commit(next, status, props, event)
-          })
-          if (!current()) return false
-        } else if (s.k === 'parallel' || s.value.target === 'read') {
+      while (true) {
+        const { stopped, step: s, locals: names } = advance(path, start, edit, current)
+        if (!current()) return false
+        if (!s) {
+          if (asyncAction)
+            commit(
+              event ? staged : state,
+              setPath(status, [name], initialStatus),
+              props,
+              event,
+              undefined,
+              retire
+            )
+          return !stopped && !disposed
+        }
+        if (s.k === 'parallel' || s.value.target === 'read') {
           const group = s.k === 'parallel' ? s.reads : [s]
-          const env = { ...start, ...locals }
+          const env = { ...start, ...names }
           // Resolve every adapter and argument before starting any I/O. Each
           // invocation validates its own reply so a bad value fails promptly.
           const launch = group.map((read) => prepareRead(read, env, name, task, current))
@@ -1336,11 +1369,11 @@ export function mount(ir, options = {}) {
           } else results = [await launch[0]()]
           if (!current()) return false
           group.forEach((read, i) => {
-            if (read.name) locals[read.name] = results[i]
+            if (read.name) names[read.name] = results[i]
           })
         } else if (s.value.target === 'foreign') {
           const fn = ir.functions.find((f) => f.name === s.value.name)
-          const env = { ...start, ...locals }
+          const env = { ...start, ...names }
           const inputs = fn.params.map((p, i) => normalize(ir, p.type, run(s.value.args[i].value, env)))
           const invoke = fn.implementation ?? (await task.wait(fn.load?.()))?.[fn.js.exportName]
           if (!current()) return false
@@ -1349,17 +1382,13 @@ export function mount(ir, options = {}) {
           const output = await task.wait(invoke(...inputs))
           if (!current()) return false
           const result = jsResult(ir, fn, output)
-          if (s.name) locals[s.name] = result
+          if (s.name) names[s.name] = result
         } else {
-          const sent = run(s.value.args[0].value, { ...start, ...locals })
+          const sent = run(s.value.args[0].value, { ...start, ...names })
           if (!options.store?.write) throw Error('Supply a store with a write method')
           await task.wait(options.store.write(sent, { signal: task.signal, action: name }))
         }
       }
-      if (!current()) return false
-      if (asyncAction)
-        commit(state, setPath(status, [name], initialStatus), props, undefined, undefined, retire)
-      return !disposed
     } catch (err) {
       if (!current()) return false
       if (!asyncAction) throw err
