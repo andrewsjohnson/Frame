@@ -12,7 +12,7 @@ function load(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8')
 }
 // Small offline packer for our own known ES modules. Source programs are serialized as data.
-function inlineRuntime(side, plan) {
+function inlineRuntime(side, plan, sorts) {
   const local = side === 'local'
   const files = local
     ? [
@@ -30,7 +30,7 @@ function inlineRuntime(side, plan) {
         'local-react'
       ]
     : side === 'functions'
-      ? ['parser', 'scalar', 'values', 'trails', 'design', 'interop', 'machine']
+      ? ['parser', 'scalar', 'values', 'collation', 'trails', 'design', 'interop', 'machine']
       : [
           'parser',
           'trails',
@@ -42,6 +42,7 @@ function inlineRuntime(side, plan) {
           'mutations',
           'scalar',
           'values',
+          'collation',
           'collections',
           'update-trace',
           'machine',
@@ -56,7 +57,10 @@ function inlineRuntime(side, plan) {
     if (local && name === 'resources') return body.slice(body.indexOf('export function jsonSource'))
     return body
   }
+  // Only programs that sort in a language need the code that reads its table.
+  // A live preview receives its program later, so it always has the code.
   return files
+    .filter((f) => f !== 'collation' || sorts)
     .map((f) =>
       part(f)
         .replace(/^export \{[^}]*\}\s*$/gm, '')
@@ -160,7 +164,13 @@ function runtime(ir, side = 'standard', shared, plan) {
   return (
     imports.join('\n') +
     (imports.length ? '\n' : '') +
-    (shared ? '' : inlineRuntime(side, plan)) +
+    (shared
+      ? ''
+      : inlineRuntime(
+          side,
+          plan,
+          !data || [data, data.server, data.client].some((x) => x?.collations)
+        )) +
     '\nconst program = ' +
     JSON.stringify(data).replace(/</g, '\\u003c') +
     '\n' +

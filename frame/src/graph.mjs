@@ -1,5 +1,6 @@
 import { fail } from './parser.mjs'
 import { makeSheet } from './style-check.mjs'
+import { withCollations } from './collation-plan.mjs'
 
 // Follow resolved identifiers only. Calls, function values, and source
 // requests already have their canonical names after linking and lowering.
@@ -173,7 +174,7 @@ function subset(ir, used, entry) {
   const program = structuredClone(result)
   for (const c of program.components) c.owns = []
   splitDesign(ir, program)
-  return program
+  return withCollations(program)
 }
 
 export function splitProgram(ir) {
@@ -225,5 +226,5 @@ export function functionLibrary(ir) {
   dataTypes(ir, used)
   const program = {}
   for (const key of ['records', 'unions', 'functions']) program[key] = ir[key].filter((d) => used.has(d))
-  return { program, exports }
+  return { program: withCollations(program), exports }
 }

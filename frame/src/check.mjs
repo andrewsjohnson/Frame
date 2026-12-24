@@ -3,6 +3,7 @@ import { callbackEffects } from './callback-effects.mjs'
 import { designChecker } from './style-check.mjs'
 import { checkPlacement } from './graph.mjs'
 import { linkScalars } from './wasm.mjs'
+import { sortLanguages, withCollations } from './collation-plan.mjs'
 import { collectErrors, parse, fail, FrameError } from './parser.mjs'
 
 // These signatures are shared by the checker, editor and hosts. '?' here means an optional argument.
@@ -55,7 +56,7 @@ export const builtins = {
   filter: { param: 'T', args: ['items:List<T>', 'keep:(T) -> Bool'], result: 'List<T>' },
   map: { param: 'T,U', args: ['items:List<T>', 'transform:(T) -> U'], result: 'List<U>' },
   reduce: { param: 'T,U', args: ['items:List<T>', 'initial:U', 'combine:(U, T) -> U'], result: 'U' },
-  sortBy: { param: 'T,K', args: ['items:List<T>', 'key:(T) -> K'], result: 'List<T>' },
+  sortBy: { param: 'T,K', args: ['items:List<T>', 'key:(T) -> K', 'locale:String?'], result: 'List<T>' },
   contains: { args: ['text:String', 'part:String'], result: 'Bool' },
   lower: { args: ['text:String'], result: 'String' },
   trim: { args: ['text:String'], result: 'String' },
@@ -159,8 +160,7 @@ function readsName(e, name) {
   if (!e || typeof e !== 'object') return null
   if (e.k === 'ref' && e.path[0] === name) return e
   if (e.k === 'lambda' && e.params.some((p) => p.name === name)) return null
-  if (e.k === 'choose' && e.capture === name)
-    return readsName(e.test, name) ?? readsName(e.no, name)
+  if (e.k === 'choose' && e.capture === name) return readsName(e.test, name) ?? readsName(e.no, name)
   if (e.k === 'match') {
     const subject = readsName(e.value, name)
     if (subject) return subject
@@ -1431,7 +1431,12 @@ function validate(ir, probeAt, verifyJS, editor) {
             ...sig,
             params: sig.args.map((s) => {
               const [name, t] = s.split(':')
-              return { name, type: t.replace('?', ''), optional: t.endsWith('?') }
+              return {
+                name,
+                type: t.replace('?', ''),
+                optional: t.endsWith('?'),
+                ...(name === 'locale' && { positional: false })
+              }
             })
           }
           e.target = 'builtin'
@@ -1472,6 +1477,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           !['String', 'Int', 'Float'].includes(signature(e.args[1].value.type).result)
         )
           fail(e.args[1], 'sortBy requires a String, Int or Float key', 'E0312')
+        if (e.target === 'builtin' && e.name === 'sortBy' && e.args[2]) checkLocale(e)
         if (e.target === 'builtin' && e.name === 'lookup') {
           const key = e.args[1].value
           if (!['String', 'Int'].includes(signature(key.type).result))
@@ -1491,6 +1497,29 @@ function validate(ir, probeAt, verifyJS, editor) {
         fail(e, 'Unknown expression')
     }
     return e.type
+  }
+  // The rules for each language are part of the program, so its name has to be
+  // known while compiling. Regions such as en-US share their language's order.
+  function checkLocale(call) {
+    const [, key, { value }] = call.args
+    const name =
+      value.k === 'format' && value.parts.every((p) => typeof p === 'string') && value.parts.join('')
+    if (!name)
+      fail(value, 'locale needs a quoted language', 'E0312', 'Write the language, as in locale: "en".')
+    if (!sortLanguages.includes(name)) {
+      const near = /^zh-(TW|HK|MO)$/i.test(name) ? 'zh-Hant' : name.split('-')[0].toLowerCase()
+      fail(
+        value,
+        'Unsupported sort language ' + name,
+        'E0312',
+        sortLanguages.includes(near)
+          ? 'Use locale: "' + near + '".'
+          : 'Supported languages: ' + sortLanguages.join(', ') + '.'
+      )
+    }
+    if (signature(key.value.type).result !== 'String')
+      fail(call.args[2], 'A locale applies to a String key', 'E0312')
+    call.locale = name
   }
   // Group content at the call site. Only a direct named block supplies a
   // slot. Bare placeholders still render in the caller's lexical scope.
@@ -1942,8 +1971,7 @@ function validate(ir, probeAt, verifyJS, editor) {
             })
             phase = ends.includes('resumed') ? 'resumed' : before
             if (ends.every((end) => end === null)) {
-              if (steps[i + 1])
-                fail(steps[i + 1], 'This step can never run after return', 'E0415')
+              if (steps[i + 1]) fail(steps[i + 1], 'This step can never run after return', 'E0415')
               return false
             }
             continue
@@ -2181,7 +2209,7 @@ function validate(ir, probeAt, verifyJS, editor) {
   else if (composition) ir.version = 7
   else if (extended) ir.version = 6
   checkPlacement(ir)
-  return ir
+  return withCollations(ir)
 }
 export function compile(source, options = {}) {
   try {

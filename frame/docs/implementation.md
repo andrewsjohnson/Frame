@@ -293,3 +293,9 @@ A branch is a pointer to its latest frame. Prior frames are shared across branch
 ## Where to extend it
 
 Stable identifiers for declaration sites would allow more ambitious layout changes to preserve state. Modules with explicit exports and typed interfaces could let the compiler invalidate a changed view without restarting an unchanged resource. Native graphical rendering could consume the same view instructions. The current native terminal target is intentionally smaller.
+
+## Language sort tables
+
+`src/collation-data.mjs` is generated. `node tools/build-collation.mjs` derives it from the Unicode rules in the Node that runs it, and `--verify` compares random text against that Node. The runtime in `src/collation.mjs` turns text into a key that ordinary string comparison puts in order, so incremental and full sorts share one path. Regenerate only to adopt a newer Unicode release, because the result can reorder existing lists. Record that change in the release notes.
+
+Known differences: the root order covers common punctuation and the Latin, Greek, Cyrillic, Hebrew, Arabic, Japanese, Korean and Chinese scripts. A rarer accented letter sorts with its base letter. Other characters follow by code point. In Korean, a Latin letter directly after a syllable compares with the whole syllable.
