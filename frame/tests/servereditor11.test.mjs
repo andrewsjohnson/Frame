@@ -54,7 +54,18 @@ test('placement declaration snippets compile and preserve existing declarations'
 test('server parameter and body completions omit slots, actions, state and bindings', () => {
   for (const code of ['server component Page(tag:^', 'server source api.get(tag:^']) {
     const c = at('record Item{id:Int}\n' + code)
-    assert.deepEqual(c.names, ['Bool', 'Color', 'Float', 'Int', 'Item', 'Length', 'List', 'String'])
+    assert.deepEqual(c.names, [
+      'Bool',
+      'Color',
+      'Date',
+      'Float',
+      'Instant',
+      'Int',
+      'Item',
+      'Length',
+      'List',
+      'String'
+    ])
   }
   const body = at('server source db.get(q:String)->String\nserver component Page(q:String){^ view{}}')
   assert.deepEqual(body.names, ['let', 'resource', 'view'])

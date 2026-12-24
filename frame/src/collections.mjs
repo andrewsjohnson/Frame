@@ -7,7 +7,9 @@ function collectionPlan(ir, e) {
   const callback = e.args[1].value
   if (callback.k !== 'function' && (callback.k !== 'lambda' || !callback.captures)) return null
   const scalar = (type) =>
-    ['Int', 'Float', 'String', 'Color', 'Bool', 'Length'].includes(type?.replace(/^\?<(\w+)>$/, '$1'))
+    ['Int', 'Float', 'String', 'Color', 'Bool', 'Length', 'Date', 'Instant'].includes(
+      type?.replace(/^\?<(\w+)>$/, '$1')
+    )
   const t = e.type?.slice(5, -1)
   const fields = ir.records?.find((r) => r.name === t)?.params
   if (!scalar(t) && !fields?.every((f) => scalar(f.type))) return null

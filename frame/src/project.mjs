@@ -30,6 +30,12 @@ const std = new Map([
     )
   ]
 ])
+std.set(
+  'std/time',
+  'addDays addHours addMinutes addMonths addSeconds addYears date dateText day daysBetween instantText month secondsBetween toDate toInstant weekday year'.split(
+    ' '
+  )
+)
 const reserved = new Set([
   ...Object.keys(widgets),
   ...Object.keys(builtins).filter((name) => !yielding.has(name)),

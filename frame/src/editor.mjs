@@ -137,6 +137,8 @@ const simple = [
   'Float',
   'Bool',
   'Color',
+  'Date',
+  'Instant',
   'Length',
   'String',
   'Paths',

@@ -72,6 +72,8 @@ function schema(ir) {
   }
   function ts(t, param) {
     if (t === param) return 'T'
+    // ISO text, unless the program declares its own type with this name.
+    if ((t === 'Date' || t === 'Instant') && !types.has(t)) return 'string'
     switch (t) {
       case 'String':
         return 'string'

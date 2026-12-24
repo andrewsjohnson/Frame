@@ -12,7 +12,10 @@ function load(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8')
 }
 // Small offline packer for our own known ES modules. Source programs are serialized as data.
-function inlineRuntime(side, plan) {
+// A type or clock name in the checked program means the time module is needed.
+// A false match from text in the program only costs its size.
+const usesTime = (data) => /\b(Date|Instant)\b|clock\.instant/.test(JSON.stringify(data))
+function inlineRuntime(side, plan, time) {
   const local = side === 'local'
   const files = local
     ? [
@@ -56,14 +59,20 @@ function inlineRuntime(side, plan) {
     if (local && name === 'resources') return body.slice(body.indexOf('export function jsonSource'))
     return body
   }
-  return files
-    .map((f) =>
-      part(f)
-        .replace(/^export \{[^}]*\}\s*$/gm, '')
-        .replace(/^import\s+(?:\{[^}]*\}|\w+)\s+from\s+['"][^'"]+['"];?/gm, '')
-        .replace(/^export /gm, '')
-    )
-    .join('\n')
+  // The scalar rules import the time module, or a stand-in for it.
+  const stub = 'const timeBuiltins = {}, timeValue = () => {}\n'
+  if (time) files.splice(files.indexOf('scalar'), 0, 'time')
+  return (
+    (time ? '' : stub) +
+    files
+      .map((f) =>
+        part(f)
+          .replace(/^export \{[^}]*\}\s*$/gm, '')
+          .replace(/^import\s+(?:\{[^}]*\}|\w+)\s+from\s+['"][^'"]+['"];?/gm, '')
+          .replace(/^export /gm, '')
+      )
+      .join('\n')
+  )
 }
 
 // The Vite plugin resolves these imports from the same SDK as the compiler.
@@ -160,7 +169,7 @@ function runtime(ir, side = 'standard', shared, plan) {
   return (
     imports.join('\n') +
     (imports.length ? '\n' : '') +
-    (shared ? '' : inlineRuntime(side, plan)) +
+    (shared ? '' : inlineRuntime(side, plan, !data || usesTime(data))) +
     '\nconst program = ' +
     JSON.stringify(data).replace(/</g, '\\u003c') +
     '\n' +

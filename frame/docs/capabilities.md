@@ -18,6 +18,7 @@ action roll() !{Random, Time, State} {
 | Operation | Result | Effect | Default |
 |---|---|---|---|
 | `clock.now()` | `String` | `Time` | UTC timestamp such as `1970-01-01T00:00:02.050Z` |
+| `clock.instant()` | `Instant` | `Time` | The same moment as a typed [exact moment](language.md#dates-and-moments) |
 | `random.int(min, max)` | `Int` | `Random` | Random integer from min through max, both inclusive |
 
 ## Why perform is a separate step
