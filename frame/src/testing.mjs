@@ -57,8 +57,12 @@ function show(value) {
 }
 function describe(node) {
   const { kind, args } = node
-  const label = args.text ?? args.label ?? (kind === 'Spinner' ? 'Loading…' : undefined)
-  return { kind, label, ...(kind === 'Button' ? { enabled: args.enabled !== false } : {}) }
+  const label = args.text ?? args.label ?? args.alt ?? (kind === 'Spinner' ? 'Loading…' : undefined)
+  return {
+    kind,
+    label,
+    ...(['Button', 'Select'].includes(kind) ? { enabled: args.enabled !== false } : {})
+  }
 }
 function display({ kind, label, enabled }) {
   return (
@@ -117,7 +121,7 @@ function tree(ir, options) {
           widgets.push(item)
           const start = widgets.length
           visit(v.children, owner, base)
-          if (v.kind === 'Button' && v.children.length)
+          if (['Button', 'Link'].includes(v.kind) && v.children.length)
             item.label = widgets
               .slice(start)
               .map((w) => w.label)
@@ -293,7 +297,7 @@ async function runCase(ir, item, trace, signal) {
       issue('Expected ' + label + ' to be ' + show(s.value) + ', found ' + show(actual), 'R1301')
   }
   async function act(s) {
-    const kind = s.k === 'press' ? 'Button' : 'TextField'
+    const kind = { press: 'Button', enter: 'TextField', choose: 'Select' }[s.k]
     const choices = app.widgets.filter((w) => w.kind === kind)
     const matches = choices.filter((w) => w.label === s.label)
     if (matches.length !== 1)
@@ -310,7 +314,26 @@ async function runCase(ir, item, trace, signal) {
       )
     const { node, owner, enabled } = matches[0]
     const args = node.args
-    if (kind === 'TextField') {
+    if (kind === 'Select') {
+      if (!enabled) issue('Cannot choose from disabled Select(' + show(s.label) + ')', 'R1302')
+      // Offer what a person sees, including the entry that clears the field.
+      const offered = [
+        ...(args.clearable ? [{ value: null, text: args.placeholder ?? 'None' }] : []),
+        ...args.choices
+      ]
+      const found = offered.filter((choice) => choice.text === s.value)
+      if (found.length !== 1)
+        issue(
+          'Expected one option ' + show(s.value) + ' in ' + show(s.label) + ', found ' + found.length,
+          'R1302',
+          'Options include ' +
+            offered
+              .slice(0, 6)
+              .map((choice) => show(choice.text))
+              .join(', ')
+        )
+      owner.bind(args.value.path, found[0].value)
+    } else if (kind === 'TextField') {
       if (args.lines == null && /[\r\n]/.test(s.value))
         issue('This TextField accepts a single line', 'R1302', 'Set lines on the field to accept more.')
       // "enter" replaces the field and commits it, including blur-only edits.
@@ -381,6 +404,7 @@ async function runCase(ir, item, trace, signal) {
           break
         case 'press':
         case 'enter':
+        case 'choose':
           await act(s)
           break
         case 'take':
@@ -403,7 +427,7 @@ async function runCase(ir, item, trace, signal) {
           k: s.k,
           elapsed: time.now(),
           mutations: mutations.slice(mark),
-          ...(['mount', 'press', 'enter', 'resolve', 'reject', 'advance'].includes(s.k)
+          ...(['mount', 'press', 'enter', 'choose', 'resolve', 'reject', 'advance'].includes(s.k)
             ? { view: app.capture() }
             : {}),
           widgets: app.widgets.slice(0, 60).map((w) => describe(w.node))

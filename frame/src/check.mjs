@@ -1,8 +1,10 @@
 import { allSteps } from './values.mjs'
+import { webAddress } from './controls.mjs'
 import { callbackEffects } from './callback-effects.mjs'
 import { designChecker } from './style-check.mjs'
 import { checkPlacement } from './graph.mjs'
 import { linkScalars } from './wasm.mjs'
+import { sortLanguages, withCollations } from './collation-plan.mjs'
 import { collectErrors, parse, fail, FrameError } from './parser.mjs'
 
 // These signatures are shared by the checker, editor and hosts. '?' here means an optional argument.
@@ -31,8 +33,23 @@ const controls = {
   Slider: ['label:String', 'value:Binding<Int>', 'range:Range'],
   Palette: ['label:String', 'value:Binding<Color>'],
   Plot: ['paths:Paths', 'ink:Color', 'height:Length?', 'paper:Color?'],
-  Toggle: ['label:String', 'value:Binding<Bool>']
+  Toggle: ['label:String', 'value:Binding<Bool>'],
+  // T is an option and V the bound value. key turns one into the other.
+  Select: [
+    'label:String',
+    'value:Binding<V>',
+    'options:List<T>',
+    'key:(T) -> V?',
+    'text:(T) -> String?',
+    'placeholder:String?',
+    'enabled:Bool?',
+    'showLabel:Bool?'
+  ],
+  Link: ['text:String', 'to:String', 'newTab:Bool?', 'current:Bool?'],
+  Image: ['src:String', 'alt:String', 'contain:Bool?', 'eager:Bool?']
 }
+// Controls added after 1.0. A program's own declaration of the name wins.
+export const newerWidgets = new Set(['Select', 'Link', 'Image'])
 export const serverWidgets = Object.freeze([
   'Row',
   'Column',
@@ -40,7 +57,9 @@ export const serverWidgets = Object.freeze([
   'Text',
   'Title',
   'ErrorText',
-  'Spinner'
+  'Spinner',
+  'Link',
+  'Image'
 ])
 export const widgets = Object.fromEntries(
   Object.entries(controls).map(([name, params]) => [
@@ -55,7 +74,7 @@ export const builtins = {
   filter: { param: 'T', args: ['items:List<T>', 'keep:(T) -> Bool'], result: 'List<T>' },
   map: { param: 'T,U', args: ['items:List<T>', 'transform:(T) -> U'], result: 'List<U>' },
   reduce: { param: 'T,U', args: ['items:List<T>', 'initial:U', 'combine:(U, T) -> U'], result: 'U' },
-  sortBy: { param: 'T,K', args: ['items:List<T>', 'key:(T) -> K'], result: 'List<T>' },
+  sortBy: { param: 'T,K', args: ['items:List<T>', 'key:(T) -> K', 'locale:String?'], result: 'List<T>' },
   contains: { args: ['text:String', 'part:String'], result: 'Bool' },
   lower: { args: ['text:String'], result: 'String' },
   trim: { args: ['text:String'], result: 'String' },
@@ -662,7 +681,7 @@ function validate(ir, probeAt, verifyJS, editor) {
   const globalNames = new Map(
     [
       ...[...dataTypes].filter((name) => !timeTypes.includes(name)),
-      ...Object.keys(widgets),
+      ...Object.keys(widgets).filter((name) => !newerWidgets.has(name)),
       ...Object.keys(builtins).filter((name) => !yielding.has(name)),
       'List',
       'Binding',
@@ -1480,7 +1499,12 @@ function validate(ir, probeAt, verifyJS, editor) {
             ...sig,
             params: sig.args.map((s) => {
               const [name, t] = s.split(':')
-              return { name, type: t.replace('?', ''), optional: t.endsWith('?') }
+              return {
+                name,
+                type: t.replace('?', ''),
+                optional: t.endsWith('?'),
+                ...(name === 'locale' && { positional: false })
+              }
             })
           }
           e.target = 'builtin'
@@ -1524,6 +1548,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           )
         )
           fail(e.args[1], 'sortBy requires a String, Int, Float, Date or Instant key', 'E0312')
+        if (e.target === 'builtin' && e.name === 'sortBy' && e.args[2]) checkLocale(e)
         if (e.target === 'builtin' && e.name === 'lookup') {
           const key = e.args[1].value
           if (!['String', 'Int'].includes(signature(key.type).result))
@@ -1543,6 +1568,29 @@ function validate(ir, probeAt, verifyJS, editor) {
         fail(e, 'Unknown expression')
     }
     return e.type
+  }
+  // The rules for each language are part of the program, so its name has to be
+  // known while compiling. Regions such as en-US share their language's order.
+  function checkLocale(call) {
+    const [, key, { value }] = call.args
+    const name =
+      value.k === 'format' && value.parts.every((p) => typeof p === 'string') && value.parts.join('')
+    if (!name)
+      fail(value, 'locale needs a quoted language', 'E0312', 'Write the language, as in locale: "en".')
+    if (!sortLanguages.includes(name)) {
+      const near = /^zh-(TW|HK|MO)$/i.test(name) ? 'zh-Hant' : name.split('-')[0].toLowerCase()
+      fail(
+        value,
+        'Unsupported sort language ' + name,
+        'E0312',
+        sortLanguages.includes(near)
+          ? 'Use locale: "' + near + '".'
+          : 'Supported languages: ' + sortLanguages.join(', ') + '.'
+      )
+    }
+    if (signature(key.value.type).result !== 'String')
+      fail(call.args[2], 'A locale applies to a String key', 'E0312')
+    call.locale = name
   }
   // Supply contextual types for lambdas and generic function references. For
   // computed callbacks, declared return types and branches supply the same
@@ -1617,19 +1665,61 @@ function validate(ir, probeAt, verifyJS, editor) {
     if (lines && lines.value.k === 'literal' && (lines.value.value < 1 || lines.value.value > 50))
       fail(lines, 'lines must be from 1 to 50', 'E0416')
   }
-  function checkButtonBody(nodes) {
+  // A fixed address is checked now. Any other one is checked as it renders.
+  function checkAddress(v, name, image) {
+    const arg = v.args.find((a) => a.name === name)
+    if (arg?.value.k !== 'format') return
+    const [start] = arg.value.parts
+    if (typeof start === 'string' && webAddress(start, image) === null)
+      fail(
+        arg,
+        v.name + ' cannot use this address',
+        'E0417',
+        image
+          ? 'Use a path, an http or https address, or image data.'
+          : 'Use a path, or an http, https, mailto, tel or sms address.'
+      )
+  }
+  function checkSelect(v, infer) {
+    const given = (name) => v.args.find((a) => a.name === name)
+    // Without a key, the options are the values themselves.
+    const inputs = widgets.Select
+    checkArgs(v, inputs, infer, { param: 'T,V' })
+    const bound = inner(given('value').value.type),
+      option = inner(given('options').value.type),
+      key = given('key')
+    const chosen = key ? signature(key.value.type).result : option
+    if (!accepts(bound, chosen))
+      fail(
+        key ?? given('options'),
+        'Select binds ' + bound + ', but its options are ' + chosen,
+        'E0418',
+        key ? 'Return the bound value from key.' : 'Add key: to turn an option into the bound value.'
+      )
+    if (!wireData(chosen)) fail(key ?? given('options'), 'Select options must be data', 'E0418')
+    if (!given('text') && !['String', 'Int'].includes(option))
+      fail(
+        v,
+        'Select needs text for ' + option + ' options',
+        'E0418',
+        'Add text: x => ... to label each one.'
+      )
+    // An optional field can be cleared again.
+    v.clearable = isOptional(bound)
+  }
+  function checkInlineBody(nodes, name) {
     for (const n of nodes) {
       if (n.k === 'if') {
-        checkButtonBody(n.yes)
-        checkButtonBody(n.no)
-      } else if (n.k === 'match') for (const arm of n.arms) checkButtonBody(arm.body)
+        checkInlineBody(n.yes, name)
+        checkInlineBody(n.no, name)
+      } else if (n.k === 'match') for (const arm of n.arms) checkInlineBody(arm.body, name)
+      else if (n.k === 'widget' && comps.has(n.name)) continue
       else if (
         n.k === 'for' ||
-        ['Column', 'Row', 'Grid', 'Text', 'ErrorText', 'Spinner'].includes(n.name)
+        ['Column', 'Row', 'Grid', 'Text', 'ErrorText', 'Spinner', 'Image'].includes(n.name)
       )
-        checkButtonBody(n.children ?? [])
-      else if (n.k !== 'widget' || !comps.has(n.name))
-        fail(n, 'Use inline content inside Button', 'E1004')
+        checkInlineBody(n.children ?? [], name)
+      else fail(n, 'Use inline content inside ' + name, 'E1004')
     }
   }
   function slots(v, params, scope) {
@@ -1848,16 +1938,16 @@ function validate(ir, probeAt, verifyJS, editor) {
       } else {
         design.widget(v, (x, t) => infer(x, scope, 'view', t))
         let inputs = widgets[v.name]
-        if (v.children && ['Button', 'Title', 'Text', 'ErrorText'].includes(v.name)) {
+        if (v.children && ['Button', 'Link', 'Title', 'Text', 'ErrorText'].includes(v.name)) {
           const prop = inputs[0].name
           if (v.args.some((a) => !a.name || a.name === prop))
             fail(v, 'Repeated content in ' + v.name, 'E1002', 'Use either an argument or a block.')
           if (v.children.length === 1 && v.children[0].bare) {
             v.args.unshift({ ...v.children[0].args[0], name: prop })
             v.children = null
-          } else if (v.name === 'Button' && v.children.length) {
+          } else if (['Button', 'Link'].includes(v.name) && v.children.length) {
             inputs = inputs.slice(1)
-            checkButtonBody(v.children)
+            checkInlineBody(v.children, v.name)
           } else fail(v, v.name + ' expects one quoted string', 'E1004')
         } else if (
           v.children &&
@@ -1876,8 +1966,13 @@ function validate(ir, probeAt, verifyJS, editor) {
           v.children = [{ k: 'widget', name: 'Text', at: a.at, args: [a], children: null }]
         } else if (v.children && !['Column', 'Row', 'Grid'].includes(v.name))
           fail(v, v.name + ' does not accept children')
-        checkArgs(v, inputs, (x, t) => infer(x, scope, 'view', t))
+        const read = (x, t) => infer(x, scope, 'view', t)
+        if (v.name === 'Select') checkSelect(v, read)
+        else checkArgs(v, inputs, read)
         if (v.name === 'TextField') checkTextField(v)
+        if (newerWidgets.has(v.name)) v.settles = true
+        if (v.name === 'Link') checkAddress(v, 'to')
+        if (v.name === 'Image') checkAddress(v, 'src', true)
         if (v.children) views(v.children, scope)
       }
     }
@@ -2367,7 +2462,7 @@ function validate(ir, probeAt, verifyJS, editor) {
   else if (composition) ir.version = 7
   else if (extended) ir.version = 6
   checkPlacement(ir)
-  return ir
+  return withCollations(ir)
 }
 export function compile(source, options = {}) {
   try {

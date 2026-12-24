@@ -49,6 +49,7 @@ import Trails from '../examples/Trails.frame'
 import Content from '../docs/Content.frame'
 import Counter from '../examples/Counter.frame'
 import Checkout from '../examples/Checkout.frame'
+import ParkGuide from '../examples/Guide.frame'
 import Exposure from '../examples/Exposure.frame'
 import Components from '../examples/Components.frame'
 import Scratch from '../examples/Scratch.frame'
@@ -67,6 +68,7 @@ const examples = {
   Gallery,
   Counter,
   Checkout,
+  Guide: ParkGuide,
   Content,
   Trails,
   Models,
@@ -940,8 +942,8 @@ function Guide({ dialog }) {
             '    view {\\n        Button("Add", onPress: increment)\\n    }\\n}'.replaceAll('\\n', '\n')}
         </pre>
         <p>
-          <b>Views</b> · Column, Row, Title, Text, Button, TextField, Spinner, Toggle, Slider, Palette,
-          Plot and ErrorText. A control can write only to a bound state field. <code>trace(n)</code>{' '}
+          <b>Views</b> · Column, Row, Title, Text, Button, TextField, Spinner, Toggle, Slider,
+          Select, Link, Image, Palette, Plot and ErrorText. A control can write only to a bound state field. <code>trace(n)</code>{' '}
           accepts 1–512 paths.
         </p>
         <p>

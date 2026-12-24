@@ -37,6 +37,7 @@ Choose a unique quoted title and start each case with one `mount`. Supply litera
 | `mount Counter(initial: 7)` | Start a Frame client component with known inputs. |
 | `press "Add 1"` | Invoke one enabled button with this exact label. |
 | `enter "sea" into "Search presets"` | Replace and commit one text field, including a field configured to commit on blur. |
+| `choose "Utah" from "State"` | Choose one option of a `Select` by its visible text. Use the placeholder text to clear an optional field. |
 | `advance 300ms` | Move the clock forward. Use a whole duration from 0ms to 24h in ms, s, min or h. |
 | `let req = take api.search("sea")` | Claim the first pending call with this name and these arguments. |
 | `expect req.aborted == true` | Check the captured request’s abort signal before resolving or rejecting it. See [Lookup.test.frame](../tests/Lookup.test.frame) for a late reply after cancellation. |

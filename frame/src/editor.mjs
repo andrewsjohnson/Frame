@@ -862,7 +862,7 @@ function getCall(info) {
   const awaiting = info.inAction && !info.inEdit && /\btry\s+await\s+[\w.]+$/.test(head)
   let def = awaiting
     ? (info.latest ? index.sources : info.mutations).find((d) => d.name === name)
-    : Object.hasOwn(widgets, name)
+    : Object.hasOwn(widgets, name) && !index.components.some((c) => c.name === name)
       ? { name, params: widgets[name] }
       : [...index.components, ...index.records, ...index.models, ...index.sources, ...funcs].find(
           (d) => d.name === name
@@ -1428,6 +1428,9 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
         TextField: 'TextField("¦Label¦", bind ' + (fields('String') || 'text') + ')',
         Slider: 'Slider("¦Level¦", bind ' + (fields('Int') || 'level') + ', 0..100)',
         Toggle: 'Toggle("¦Enabled¦", bind ' + (fields('Bool') || 'enabled') + ')',
+        Select: 'Select("¦Choice¦", bind ' + (fields('String') || 'choice') + ', ["One", "Two"])',
+        Link: 'Link("¦Read more¦", to: "/")',
+        Image: 'Image("¦/photo.jpg¦", alt: "")',
         Palette: 'Palette("¦Ink¦", bind ' + (fields('Color') || 'ink') + ')',
         Plot: 'Plot(¦paths¦, ink: ' + (fields('Color') || '#67e8cb') + ')'
       }

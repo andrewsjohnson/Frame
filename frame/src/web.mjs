@@ -15,7 +15,11 @@ function load(path) {
 // A type or clock name in the checked program means the time module is needed.
 // A false match from text in the program only costs its size.
 const usesTime = (data) => /\b(Date|Instant)\b|clock\.instant/.test(JSON.stringify(data))
-function inlineRuntime(side, plan, time) {
+// Select, Link and Image are marked by the checker. A live preview receives its
+// program later, so it always has their code.
+const usesControls = (node) =>
+  !!node && typeof node === 'object' && (node.settles === true || Object.values(node).some(usesControls))
+function inlineRuntime(side, plan, sorts, controls, time) {
   const local = side === 'local'
   const files = local
     ? [
@@ -33,7 +37,7 @@ function inlineRuntime(side, plan, time) {
         'local-react'
       ]
     : side === 'functions'
-      ? ['parser', 'scalar', 'values', 'trails', 'design', 'interop', 'machine']
+      ? ['parser', 'scalar', 'values', 'collation', 'trails', 'design', 'interop', 'machine']
       : [
           'parser',
           'trails',
@@ -45,6 +49,8 @@ function inlineRuntime(side, plan, time) {
           'mutations',
           'scalar',
           'values',
+          ...(controls ? ['controls'] : []),
+          'collation',
           'collections',
           'update-trace',
           'machine',
@@ -62,9 +68,12 @@ function inlineRuntime(side, plan, time) {
   // The scalar rules import the time module, or a stand-in for it.
   const stub = 'const timeBuiltins = {}, timeValue = () => {}\n'
   if (time) files.splice(files.indexOf('scalar'), 0, 'time')
+  // Only programs that sort in a language need the code that reads its table.
+  // A live preview receives its program later, so it always has the code.
   return (
     (time ? '' : stub) +
     files
+      .filter((f) => f !== 'collation' || sorts)
       .map((f) =>
         part(f)
           .replace(/^export \{[^}]*\}\s*$/gm, '')
@@ -169,7 +178,15 @@ function runtime(ir, side = 'standard', shared, plan) {
   return (
     imports.join('\n') +
     (imports.length ? '\n' : '') +
-    (shared ? '' : inlineRuntime(side, plan, !data || usesTime(data))) +
+    (shared
+      ? ''
+      : inlineRuntime(
+          side,
+          plan,
+          !data || [data, data.server, data.client].some((x) => x?.collations),
+          !data || usesControls(data),
+          !data || usesTime(data)
+        )) +
     '\nconst program = ' +
     JSON.stringify(data).replace(/</g, '\\u003c') +
     '\n' +
@@ -302,6 +319,8 @@ body:has(.frame-textfield) main{max-width:100%}
 .frame-textfield{flex:none;min-width:0;max-width:100%;border:1px solid #414550;border-radius:8px;background:#1c1e26;color:inherit;font:inherit;padding:10px 12px}
 .frame-row>.frame-textfield[data-commit=blur]{flex:1 1 0;field-sizing:content;max-height:12rem;resize:none}
 .frame-row>.frame-toggle{white-space:nowrap;flex:none;flex-direction:row-reverse}
+.frame-select{border:1px solid #414550;border-radius:8px;background:#1c1e26;color:inherit;font:inherit;padding:10px 12px}
+.frame-link{color:#90eed2;text-underline-offset:3px}
 .frame-textfield:focus{outline:2px solid #90eed2;outline-offset:1px}
 .frame-toggle:has(input:checked){color:#90eed2}
 .frame-toggle{cursor:pointer;gap:8px}.frame-toggle input{margin:0;width:17px;height:17px}

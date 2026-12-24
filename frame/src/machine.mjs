@@ -1,6 +1,8 @@
+import { collationKey } from './collation.mjs'
 import { scalarBinary, scalarBuiltins, loadScalarModule } from './scalar.mjs'
 import { collectionPass } from './collections.mjs'
 import { allSteps, normalize, listValue, selectArm } from './values.mjs'
+import { settleControl } from './controls.mjs'
 import { styleAtom, styleScalar, mergeStyles, displayArgument } from './design.mjs'
 import { FrameError } from './parser.mjs'
 import { createMutationManager, dispatchMutation } from './mutations.mjs'
@@ -342,6 +344,13 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
         const args = e.args.map((a) => run(a.value))
         if (e.target === 'variant') return freeze({ tag: e.name, values: freeze(args) })
         if (e.target === 'builtin') {
+          // Everything after this compares keys as plain text, including the
+          // incremental path, so one place decides the order.
+          if (e.locale) {
+            const [items, key] = args
+            const table = ir.collations[e.locale]
+            args.splice(0, 3, items, (item) => collationKey(table, key(item)))
+          }
           if (e.indexed) args.push(true)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           // Collection operations in a callback can execute thousands of
@@ -823,6 +832,11 @@ export function mount(ir, options = {}) {
           return [name, data]
         })
       )
+      if (v.settles) {
+        settleControl(v, args, equal)
+        rendered += args.choices?.length ?? 0
+        if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
+      }
       // Evaluate content where it is written. Its bindings and events keep
       // targeting this instance even when several layouts forward the slot.
       for (const slot of v.slots ?? []) {

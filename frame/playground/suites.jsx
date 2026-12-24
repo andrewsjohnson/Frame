@@ -12,12 +12,13 @@ import Editor from './source-editor.jsx'
 import Arrivals from '../tests/Arrivals.test.frame'
 import Rename from '../tests/Rename.test.frame'
 import Counter from '../tests/Counter.test.frame'
+import Guide from '../tests/Guide.test.frame'
 import Tasks from '../tests/Tasks.test.frame'
 import Search from '../tests/Search.test.frame'
 import Library from '../tests/Library.test.frame'
 import Styles from '../tests/Styles.test.frame'
 
-export const suites = { Rename, Arrivals, Counter, Search, Tasks, Library, Styles }
+export const suites = { Rename, Arrivals, Counter, Guide, Search, Tasks, Library, Styles }
 const target = (id) => (id === 'Library' ? 'library/Search.frame' : id + '.frame')
 const label = (text, at) => text.slice(0, at).split('\n').length
 const value = (v) => (typeof v === 'number' ? v + 'px' : v)

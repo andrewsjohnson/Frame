@@ -8,6 +8,7 @@ await build({
   define: { 'process.env.NODE_ENV': '"production"', FRAME_TITLE: JSON.stringify(title) },
   bundle: true,
   minify: true,
+  charset: 'utf8',
   loader: { '.frame': 'text', '.css': 'text', '.woff2': 'dataurl' },
   legalComments: 'inline',
   target: ['es2020']

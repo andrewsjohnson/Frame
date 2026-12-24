@@ -297,6 +297,8 @@ export type Binding<T> = {
 }
 
 export interface Options {
+  /** Renders Link, for example the link of your router. Receives href. */
+  Link?: React.ElementType
   components?: Components
   sources?: Partial<Sources>
   stylesheet?: boolean
@@ -415,6 +417,8 @@ export function emitRSCDeclarations({ server, client, roots }) {
     'export type ReadEvent = ' + (events.join(' | ') || 'never'),
     ...(roots.length ? ['export type { IslandProps }'] : []),
     `export interface Options {${roots.length ? '\n  Island?: React.ComponentType<IslandProps>' : ''}
+  /** Renders Link, for example the link of your router. Receives href. */
+  Link?: React.ElementType
   sources?: Partial<Sources>
   onRead?(event: ReadEvent): void
   onError?(error: unknown, detail: { readonly source: keyof Sources, readonly resource: string }): void

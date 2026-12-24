@@ -76,7 +76,7 @@ The `rsc` target leaves the React import and the boundary between modules intact
 | `server fn` or `server source` | Can only be called from the server side. |
 | `fn` or `source` | Available on either side. A helper that calls a server function is restricted transitively. Register providers on each side that needs them. |
 
-The last component with a body in the entry file is the page. A server view supports `Row`, `Column`, `Grid`, `Title`, `Text`, `ErrorText`, `Spinner`, styles, conditional branches, matches and keyed lists. Put interactive widgets, plots and React controls in client components. A client component cannot import and render a server component. Imports, aliases, function values and chained calls retain the restriction.
+The last component with a body in the entry file is the page. A server view supports `Row`, `Column`, `Grid`, `Title`, `Text`, `ErrorText`, `Spinner`, `Link`, `Image`, styles, conditional branches, matches and keyed lists. Put interactive widgets, plots and React controls in client components. A client component cannot import and render a server component. Imports, aliases, function values and chained calls retain the restriction.
 
 Pass `Int`, `Bool`, `String`, `Color`, `Length`, records, variants or lists across the boundary. The data restriction applies recursively. Build slots, actions, bindings, function values and `Paths` on the receiving side. Omitted defaults run locally. Values passed as props or rendered as text are visible to the user, even when a private provider produced them. Select only the fields you intend to display. Keep credentials and authorization logic in server providers.
 

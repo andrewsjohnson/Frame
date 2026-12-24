@@ -94,9 +94,9 @@ test('only unresolved handles from this test are suggested, with typed reply sni
   assert.deepEqual(at(body + '} test "new" { mount Rename("X") reject ^').names, [])
 })
 
-test('expect restricts enabled checks to buttons and exposes local state and action status', () => {
+test('expect restricts enabled checks to controls that have them and exposes local state and action status', () => {
   for (const name of ['enabled', 'disabled'])
-    assert.deepEqual(at(mounted + 'expect ' + name + ' ^').names, ['Button'])
+    assert.deepEqual(at(mounted + 'expect ' + name + ' ^').names, ['Button', 'Select'])
   assert.ok(at(mounted + 'expect absent ^').item('Spinner'))
   assert.deepEqual(at(mounted + 'expect state.^').names, ['title'])
   assert.deepEqual(at(mounted + 'expect save.^').names, ['error', 'pending'])
