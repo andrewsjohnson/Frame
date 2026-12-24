@@ -154,6 +154,29 @@ export function resolveSlotBlocks(call, params, isComponent) {
 const isAction = (t) => t === 'Action' || t?.startsWith('Action<')
 const callable = (t) => t?.startsWith('(')
 const fnType = (args, result) => '(' + args.join(', ') + ') -> ' + result
+// The first free read of an outer name, respecting expression-local bindings.
+function readsName(e, name) {
+  if (!e || typeof e !== 'object') return null
+  if (e.k === 'ref' && e.path[0] === name) return e
+  if (e.k === 'lambda' && e.params.some((p) => p.name === name)) return null
+  if (e.k === 'choose' && e.capture === name)
+    return readsName(e.test, name) ?? readsName(e.no, name)
+  if (e.k === 'match') {
+    const subject = readsName(e.value, name)
+    if (subject) return subject
+    for (const arm of e.arms) {
+      if (arm.names?.includes(name)) continue
+      const found = readsName(arm.body, name)
+      if (found) return found
+    }
+    return null
+  }
+  for (const child of Object.values(e)) {
+    const found = readsName(child, name)
+    if (found) return found
+  }
+  return null
+}
 function signature(t) {
   if (!callable(t)) return null
   let depth = 0,
@@ -1599,9 +1622,25 @@ function validate(ir, probeAt, verifyJS, editor) {
               : null
         }
         unique(block, { name: v.item, at: v.at }, { type: inner(list), kind: 'local', row })
+        // Validate the position's name first, but keep it out of the key. Identity
+        // that follows position would move child state to another record.
+        const rows = new Map(block)
+        if (v.index) {
+          unique(rows, { name: v.index, at: v.at }, { type: 'Int', kind: 'local' })
+          const moved = readsName(v.key, v.index)
+          if (moved)
+            fail(
+              moved,
+              'A key cannot use the position ' + v.index,
+              'E0602',
+              'Positions change when the list is filtered or reordered. Use a stable value from ' +
+                v.item +
+                '.'
+            )
+        }
         if (!['Int', 'String'].includes(infer(v.key, block)))
           fail(v.key, 'Keys must be Int or String', 'E0602')
-        views(v.children, block)
+        views(v.children, rows)
         continue
       }
       if (v.k === 'if') {

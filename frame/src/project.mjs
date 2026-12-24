@@ -466,6 +466,7 @@ function link(unit, globalNames) {
             walk(x.list, locals)
             const block = new Set([...locals, x.item])
             walk(x.key, block)
+            if (x.index) block.add(x.index)
             return walk(x.children, block)
           }
           case 'choose':

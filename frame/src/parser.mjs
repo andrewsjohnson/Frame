@@ -781,6 +781,9 @@ export class Parser {
     }
     if (this.eat('for')) {
       const item = this.name()
+      const index = this.eat(',') ? this.name() : null
+      if (this.t.v === 'of')
+        fail(this.t, "Expected 'in', found 'of'", 'E0100', 'Frame loops use in, which gives each item.')
       this.need('in')
       const list = this.expr()
       if (!this.eat('key'))
@@ -788,10 +791,10 @@ export class Parser {
           this.t,
           'A list view needs a stable key',
           'E0602',
-          'Use for ' + item + ' in items key ' + item + '.id { ... }'
+          'Use for ' + item + (index ? ', ' + index : '') + ' in items key ' + item + '.id { ... }'
         )
       const key = this.expr()
-      return { k: 'for', at, item, list, key, children: this.views() }
+      return { k: 'for', at, item, ...(index && { index }), list, key, children: this.views() }
     }
     if (this.eat('if')) {
       let capture = null
