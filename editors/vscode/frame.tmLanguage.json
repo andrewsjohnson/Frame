@@ -13,7 +13,7 @@
           "name": "meta.interpolation.frame",
           "begin": "\\{",
           "end": "\\}",
-          "patterns": [{ "include": "$self" }]
+          "patterns": [{ "include": "#branch" }, { "include": "$self" }]
         }
       ]
     },
@@ -29,5 +29,12 @@
     { "name": "constant.numeric.frame", "match": "\\b[0-9]+(?:\\.[0-9]+)?(?:ms|s|min|px)?\\b" },
     { "name": "entity.name.type.frame", "match": "\\b[A-Z]\\w*\\b" },
     { "name": "entity.name.function.frame", "match": "\\b[a-z_]\\w*(?=\\s*\\()" }
-  ]
+  ],
+  "repository": {
+    "branch": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [{ "include": "#branch" }, { "include": "$self" }]
+    }
+  }
 }

@@ -21,13 +21,19 @@ export function localEngine(ir, wasm, observer) {
         const value = env[e.path[0]]
         return e.path.length === 1 ? value : value[e.path[1]]
       }
+      case 'choose':
+        return evaluate(evaluate(e.test, env) ? e.yes : e.no, env)
       case 'unary':
-        return e.op === '!' ? !evaluate(e.a, env) : -evaluate(e.a, env) | 0
+        return e.op === '!'
+          ? !evaluate(e.a, env)
+          : e.float
+            ? -evaluate(e.a, env)
+            : -evaluate(e.a, env) | 0
       case 'binary': {
         const a = evaluate(e.a, env)
         if (e.op === '&&') return a && evaluate(e.b, env)
         if (e.op === '||') return a || evaluate(e.b, env)
-        const result = scalarBinary(e.op, a, evaluate(e.b, env))
+        const result = scalarBinary(e.op, a, evaluate(e.b, env), undefined, e.float)
         return typeof result === 'string' ? text(result) : result
       }
       case 'format': {

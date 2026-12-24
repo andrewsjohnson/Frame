@@ -281,7 +281,7 @@ export function designChecker(ir, widgets) {
     }
   }
   function value(e, prop, ctx, infer, origin) {
-    if (e.k !== 'match') return leaf(e, prop, ctx, infer, origin)
+    if (e.k !== 'match' && e.k !== 'choose') return leaf(e, prop, ctx, infer, origin)
     // Keep the normal exhaustive match checker. Token literals participate
     // with their underlying type. Lower each arm to a separate atom.
     const target = simpleTypes[styleProperties[prop]] ?? styleProperties[prop]
@@ -292,6 +292,10 @@ export function designChecker(ir, widgets) {
         x.type = target
       }
       if (x.k === 'match') for (const arm of x.arms) mark(arm.body)
+      if (x.k === 'choose') {
+        mark(x.yes)
+        mark(x.no)
+      }
     }
     mark(e)
     const actual = infer(e, target)
@@ -299,6 +303,11 @@ export function designChecker(ir, widgets) {
     function lower(x, end, valueAt) {
       if (x.k === 'match') {
         for (const arm of x.arms) arm.body = lower(arm.body, arm.end, arm.valueAt)
+        return x
+      }
+      if (x.k === 'choose') {
+        x.yes = lower(x.yes, end, valueAt)
+        x.no = lower(x.no, end, valueAt)
         return x
       }
       if (x.k === 'styleToken') x.k = 'ref'

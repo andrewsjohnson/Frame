@@ -44,6 +44,16 @@ export function directModule(ir, plan, fallback) {
         need(e.op === '!' || e.op === '-')
         return e.op === '!' ? '(!' + a + ')' : '(-(' + a + ')|0)'
       }
+      if (e.k === 'choose')
+        return (
+          '(' +
+          scalar(e.test, initial) +
+          '?' +
+          scalar(e.yes, initial) +
+          ':' +
+          scalar(e.no, initial) +
+          ')'
+        )
       need(e.k === 'binary')
       const a = scalar(e.a, initial),
         b = scalar(e.b, initial)

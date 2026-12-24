@@ -9,50 +9,112 @@ import {
   resourceType,
   serverWidgets
 } from './check.mjs'
-import { parse } from './parser.mjs'
+import { stringEnd, parse, quotedInterpolation } from './parser.mjs'
 import { serverFunctionNames } from './project.mjs'
 
 // Preserve UTF-16 offsets even in an incomplete line. Retain expressions in
 // interpolations so "Count {cou}" sees the same locals as an ordinary read.
 function mask(source, caret, markText = false) {
   const out = source.split('')
+  // Text inside an interpolation can hold strings and interpolations itself.
+  const outer = []
   let mode = 'code',
-    interpolation = -1,
-    ignored = false
+    at = -1,
+    depth = 0,
+    ignored = false,
+    interpolation = -1
   for (let i = 0; i < out.length; i++) {
-    if (i === caret) ignored = mode === 'comment' || mode === 'string'
+    if (i === caret) {
+      ignored = mode === 'comment' || mode === 'string'
+      interpolation = mode === 'interpolation' ? at : (outer.at(-1)?.at ?? -1)
+    }
     const c = out[i]
-    if (mode === 'comment') {
-      if (c === '\n') mode = 'code'
-      else out[i] = ' '
-    } else if (mode === 'string') {
-      if (c === '\n') {
-        mode = 'code'
-        continue
-      }
+    // Strings never span lines, even while one is incomplete.
+    if (c === '\n') {
+      mode = 'code'
+      outer.length = 0
+    } else if (mode === 'comment') out[i] = ' '
+    else if (mode === 'string') {
       out[i] = ' '
-      if (c === '\\' && i + 1 < out.length) out[++i] = ' '
-      else if (c === '"') {
+      if (c === '\\' && i + 1 < out.length && out[i + 1] !== '\n') {
+        out[++i] = ' '
+        if (i === caret) ignored = true
+      } else if (c === '"') {
         if (markText) out[i] = '0'
-        mode = 'code'
+        const parent = outer.pop()
+        mode = parent ? 'interpolation' : 'code'
+        if (parent) ({ at, depth } = parent)
       } else if (c === '{') {
-        if (i < caret) interpolation = i
+        at = i
+        depth = 0
         mode = 'interpolation'
       }
-    } else if (mode === 'interpolation' && c === '}') {
-      if (i < caret) interpolation = -1
+    } else if (mode === 'interpolation' && c === '{') depth++
+    else if (mode === 'interpolation' && c === '}' && depth) depth--
+    else if (mode === 'interpolation' && c === '}') {
       out[i] = ' '
       mode = 'string'
     } else if (c === '"') {
       out[i] = ' '
-      mode = 'string'
+      // A quote straight after the brace closes a string such as "open {".
+      if (
+        mode === 'interpolation' &&
+        !source.slice(at + 1, i).trim() &&
+        !quotedInterpolation(source, at)
+      ) {
+        const parent = outer.pop()
+        mode = parent ? 'interpolation' : 'code'
+        if (parent) ({ at, depth } = parent)
+      } else {
+        if (mode === 'interpolation') outer.push({ at, depth })
+        mode = 'string'
+      }
     } else if (c === '/' && out[i + 1] === '/') {
       out[i] = ' '
       mode = 'comment'
     }
   }
-  if (caret === out.length) ignored = mode === 'comment' || mode === 'string'
+  if (caret === out.length) {
+    ignored = mode === 'comment' || mode === 'string'
+    interpolation = mode === 'interpolation' ? at : (outer.at(-1)?.at ?? -1)
+  }
   return { code: out.join(''), ignored, interpolation }
+}
+// The branches of an if value hold expressions, not views or statements. Show
+// their braces as list brackets so completion offers values inside them.
+function markValueBranches(code) {
+  if (!/\bif\b/.test(code)) return code
+  const out = code.split('')
+  const stack = []
+  let previous = '',
+    pending = null,
+    closed = null
+  for (const m of code.matchAll(/=>|\w+|[^\s\w]/g)) {
+    const t = m[0],
+      top = stack.at(-1)
+    if (t === 'if') {
+      const value =
+        (previous === 'else' && closed) ||
+        (previous === '=>' ? top?.ch === '(' : /^[=(,:?+\-*/<>&|![]$/.test(previous)) ||
+        (top?.value && previous === '{')
+      pending = { depth: stack.length, value: !!value }
+    } else if (t === 'else') pending = { depth: stack.length, value: !!closed }
+    else if (t === '{' || t === '(' || t === '[') {
+      const value = t === '{' && pending?.depth === stack.length && pending.value
+      if (t === '{' && pending?.depth === stack.length) pending = null
+      if (value) out[m.index] = '['
+      stack.push({ ch: t, value })
+    } else if (t === '}' || t === ')' || t === ']') {
+      const open = stack.pop()
+      if (open?.value) out[m.index] = ']'
+      closed = open?.value
+      previous = t
+      continue
+    }
+    if (t !== 'else') closed = null
+    previous = t
+  }
+  return out.join('')
 }
 function parameters(txt) {
   return [...txt.matchAll(/(\w+)\s*:\s*([A-Za-z_]\w*(?:\s*<[\w<>\s]+>)?\??)(?:\s*(=))?/g)].map((m) => ({
@@ -70,7 +132,18 @@ const library = Object.entries(builtins).map(([name, b]) => ({
     return { name, type: t.replace('?', ''), optional: t.endsWith('?') }
   })
 }))
-const simple = ['Int', 'Bool', 'Color', 'Length', 'String', 'Paths', 'Action', 'List', 'Binding']
+const simple = [
+  'Int',
+  'Float',
+  'Bool',
+  'Color',
+  'Length',
+  'String',
+  'Paths',
+  'Action',
+  'List',
+  'Binding'
+]
 const isSlot = (p) => p.type === 'View' || p.type === 'View?'
 const payloadOf = (type) => type?.match(/^Action<(.+)>$/)?.[1]
 function formatParams(params = []) {
@@ -213,6 +286,7 @@ function primitive(value, scope, defs) {
   if (x.startsWith('"')) return 'String'
   if (x.startsWith('#')) return 'Color'
   if (/^-?\d+px\b/.test(x)) return 'Length'
+  if (/^-?\d+\.\d/.test(x)) return 'Float'
   if (/^-?\d/.test(x)) return 'Int'
   if (/^(true|false)\b/.test(x)) return 'Bool'
   const head = x.match(/^\w+/)?.[0]
@@ -814,7 +888,8 @@ function getCall(info) {
 // text. An earlier checked tree supplies types while syntax is incomplete.
 export function complete(source, offset, { ir, explicit = false, all = false } = {}) {
   const caret = Math.max(0, Math.min(offset, source.length))
-  const { code, ignored, interpolation } = mask(source, caret)
+  const { code: masked, ignored, interpolation } = mask(source, caret)
+  const code = markValueBranches(masked)
   const prefix = code.slice(0, caret).match(/[A-Za-z_]\w*$/)?.[0] ?? ''
   const from = caret - prefix.length,
     to =
@@ -1541,11 +1616,13 @@ export function issueAt(error, source, ir) {
     if (bad) at += bad.index + bad[0].length - member[1].length
   }
   const token =
-    source
+    (source[at] === '"' && source.slice(at, Math.max(at, stringEnd(source, at)))) ||
+    (source
       .slice(at)
       .match(
-        /^(?:"(?:[^"\\\n]|\\.)*"|#[\da-fA-F]{6}|\d+px\b|\w+|=>|->|==|!=|<=|>=|\+=|-=|\*=|&&|\|\||\.\.|.)/
-      )?.[0] ?? ''
+        /^(?:"(?:[^"\\\n]|\\.)*"|#[\da-fA-F]{6}|\d+px\b|\d+\.\d+|\w+|=>|->|==|!=|<=|>=|\+=|-=|\*=|&&|\|\||\.\.|.)/
+      )?.[0] ??
+      '')
   const issue = { code, message, hint, at, end: at + token.length }
   if (
     contract ||

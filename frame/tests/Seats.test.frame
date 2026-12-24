@@ -1,0 +1,19 @@
+import "./fixtures/Seats.frame"
+
+test "Bool conditions choose text, records and views" {
+    mount Seats()
+    expect Text("Cost 1.25")
+    expect Text("Ada")
+    expect Text("Invited")
+    expect Text("One seat")
+    press "Open"
+    expect enabled Button("Close")
+    press "Add"
+    expect Text("Two seats")
+    expect Text("Lin")
+    press "Add"
+    expect Text("Many seats")
+    expect Text("Cost 27.00")
+    press "Add"
+    expect state.count == 3
+}

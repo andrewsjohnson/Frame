@@ -1,0 +1,42 @@
+record Line {
+    name: String,
+    price: Float,
+    quantity: Int
+}
+
+fn subtotal(lines: List<Line>) -> Float = lines.reduce(
+    0.0,
+    (sum, line) => sum + line.price * float(line.quantity)
+)
+
+/// A small order total with a tax rate and an adjustable tip.
+component Cart(rate: Float = 0.08) {
+    state lines = [Line("Tea", 9.99, 2), Line("Cup", 4.5, 1)]
+    state tip: Float = 0
+    let goods = subtotal(lines)
+    let due = goods + goods * rate + tip
+
+    action addTip() {
+        edit {
+            tip += 1.25
+        }
+    }
+
+    action halveTip() {
+        edit {
+            tip = tip / 2
+        }
+    }
+
+    view {
+        Text("Subtotal {fixed(goods, 2)}")
+        Text("Due {fixed(due, 2)}")
+        Text("Tip {tip}")
+        Text("About {round(due)}")
+        if due > 30.0 {
+            Text("Large order")
+        }
+        Button("Add tip", onPress: addTip)
+        Button("Halve tip", onPress: halveTip)
+    }
+}

@@ -1,7 +1,7 @@
 // Project linking is independent of storage. A reader receives paths within
 // one root, and the ordinary Frame checker sees resolved declarations.
 import { FrameError, parse, scan, jsContract } from './parser.mjs'
-import { builtins, widgets, compileParsed, resolveSlotBlocks } from './check.mjs'
+import { builtins, yielding, widgets, compileParsed, resolveSlotBlocks } from './check.mjs'
 import { styleProperties } from './style-check.mjs'
 
 const groups = ['themes', 'sources', 'records', 'functions', 'components', 'unions', 'models']
@@ -15,8 +15,9 @@ const std = new Map([
 ])
 const reserved = new Set([
   ...Object.keys(widgets),
-  ...Object.keys(builtins),
+  ...Object.keys(builtins).filter((name) => !yielding.has(name)),
   'Int',
+  'Float',
   'String',
   'Color',
   'Length',

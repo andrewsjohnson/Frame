@@ -27,6 +27,7 @@ test('dot completion follows the current result, including literals and incomple
   ])
   assert.deepEqual(at(items + 'rows.reverse().count().^ view{}}').names, [
     'clamp',
+    'float',
     'max',
     'min',
     'trace'
@@ -60,7 +61,13 @@ test('incomplete interpolations and callbacks use the edited source ahead of a s
   const ir = compile('component App(){state values=[1] view{Text("{values.count()}")}}')
   const draft = 'component App(){state values=["one"] view{Text("{values.map(v=>v.'
   assert.deepEqual(at(draft + '^', { ir }).names, ['contains', 'lower', 'trim'])
-  assert.deepEqual(at(draft + 'trim()).count().^', { ir }).names, ['clamp', 'max', 'min', 'trace'])
+  assert.deepEqual(at(draft + 'trim()).count().^', { ir }).names, [
+    'clamp',
+    'float',
+    'max',
+    'min',
+    'trace'
+  ])
   const source = draft + 'trim()).count()}")}}'
   for (let i = 0; i <= source.length; i++) complete(source.slice(0, i), i, { ir, explicit: true })
   compile(source)

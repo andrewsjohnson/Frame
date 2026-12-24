@@ -9,16 +9,13 @@ export function indexLocals(text, ir) {
   function site(binding, at, short) {
     const end = at + binding.name.length
     if (text.slice(at, end) !== binding.name || /\w/.test(text[end] ?? '')) return
+    // A text match repeats its subject for each case. Rename it once.
+    if (occurrences.get(at)?.binding === binding) return
     const ref = { at, end, binding, short }
     binding.refs.push(ref)
     occurrences.set(at, ref)
   }
-  function declare(
-    scope,
-    node,
-    kind,
-    { skip = 0, name = node.name, type = node.type, component } = {}
-  ) {
+  function declare(scope, node, kind, { skip = 0, name = node.name, type = node.type, component } = {}) {
     const at = tokens[tokenByOffset.get(node.at) + skip]?.at
     // Ignore synthesized declarations such as expanded model fields.
     if (!name || name.includes('$') || at == null || text.slice(at, at + name.length) !== name) return

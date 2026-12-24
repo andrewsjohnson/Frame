@@ -38,8 +38,9 @@ A [project](modules.md) can import declarations from other files. A [JavaScript 
 | Type | Example | Behavior |
 | --- | --- | --- |
 | `Int` | `42` | Signed 32-bit arithmetic. Overflow wraps. Integer division truncates toward zero. |
+| `Float` | `9.99` | A finite 64-bit decimal number. Supports `+`, `-`, `*`, `/` and comparisons. A result that is not finite is a runtime error. |
 | `Bool` | `true` | Explicit logical values. |
-| `String` | `"Score {score}"` | Double quoted, with interpolation of scalar expressions. |
+| `String` | `"Score {score}"` | Double quoted, with interpolation of scalar expressions. An interpolation can contain quoted text. Write `\{` and `\}` for literal braces. |
 | `Color` | `#67e8cb` | Six hexadecimal digits. |
 | `Length` | `12px` | Pixel length. Supports addition and subtraction with another length. |
 | Named record | `Point(x: 2, y: 4)` | Immutable fields with structural equality within a declared type. |
@@ -53,7 +54,50 @@ A [project](modules.md) can import declarations from other files. A [JavaScript 
 | `Resource<T>` | `results` in the search example | Observed with `match`. Only the runtime creates resource states. |
 | `Paths` | `trace(118)` | Opaque geometry in the browser demo library. |
 
-Use ordinary arithmetic, comparisons, `==`, `!=`, `!`, short-circuit `&&` and `||`, and parentheses. String addition concatenates. `1..10` is a closed slider range. A literal like `12px` has a different type from `12`. Functions have explicit input and result types, one expression in a block or after `=`, and no recursion. Pure built-ins include `min`, `max`, `clamp` and `trace`. Positional arguments precede named arguments.
+Use ordinary arithmetic, comparisons, `==`, `!=`, `!`, short-circuit `&&` and `||`, and parentheses. String addition concatenates. `1..10` is a closed slider range. A literal like `12px` has a different type from `12`. Functions have explicit input and result types, one expression in a block or after `=`, and no recursion. Pure built-ins include `min`, `max`, `clamp` and `trace`. The first three accept either `Int` or `Float` values. `Int` and `Float` do not mix. Convert with `float(n)`, or with `round(x)`, `floor(x)` and `ceil(x)`, which fail if the result does not fit an `Int`. A whole literal such as `2` adapts where a `Float` is expected. `fixed(x, 2)` formats a `Float` with a set number of decimal places, for example for prices. Binary floating point is inexact, so `0.1 + 0.2 == 0.3` is false. Keep exact money in `Int` cents. A project function named `float`, `round`, `floor`, `ceil` or `fixed` takes precedence over the built-in. Positional arguments precede named arguments.
+
+An `if` in expression position chooses a value. The condition is a `Bool`, both branches have one type, and `else` is required. Chain conditions with `else if`. Only the chosen branch runs.
+
+```frame
+component Seats(limit: Int = 3) {
+    state count = 1
+    state open = false
+    let label = if open { "Close" } else { "Open" }
+    let price = if count > 10 { 7.5 } else if count > 2 { 9.0 } else { 12.0 }
+
+    action toggle() {
+        edit {
+            open = !open
+        }
+    }
+
+    view {
+        Button(label, onPress: toggle)
+        Text("{count} of {limit} at {fixed(price, 2)}")
+    }
+}
+```
+
+An `if` value also works in edits, lambdas, arguments, style properties and interpolation. Use `if let` around a view for an optional String.
+
+Use `match` for a variant type or for text. A text match compares quoted cases in order and needs `else`, because any other String can arrive.
+
+```frame
+component Status(phase: String = "open", owner: String = "") {
+    view {
+        Title(
+            match phase {
+                "open" => "In progress"
+                "done" => "Finished"
+                else => "Unknown"
+            }
+        )
+        Text("Owner: {if owner == "" { "nobody" } else { owner }}")
+    }
+}
+```
+
+An interpolation can also start with a quote, as in `"{"Hi " + name}"`. Strings joined around a brace, such as `"{" + name + "}"`, remain separate. Write `\{` when a literal brace could be read either way.
 
 ## Lists and pattern matching
 
@@ -329,7 +373,7 @@ For this storage adapter, a new draft made while the write is pending remains in
 | `Toggle("Visible", bind visible)` | Bind Bool state. |
 | `Palette("Ink", bind ink)` | Bind Color state. |
 | `Plot(paths, ink: ink, height: 88px)` | Draw 1–512 paths. Height is optional. Supply `paper: #f7f5ed` to draw a single ink on a solid ground. `trace(count, seed)` accepts an optional Int seed. |
-| `if visible { Detail() } else { Text("Hidden") }` | Conditionally mount a subtree. |
+| `if visible { Detail() } else { Text("Hidden") }` | Conditionally mount a subtree. Use `else if` for further conditions. |
 | `for item in items key item.id { ... }` | Render an ordered list of keyed children. |
 | `match focus { Browsing => Text("Choose") Picked(n) => Title(n) }` | Render the selected case. |
 | `Tally("Home", 0) key round` | Use an Int or String as part of a child's identity. |

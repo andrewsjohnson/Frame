@@ -128,7 +128,12 @@ function formatFiles(args) {
   }
 }
 async function main() {
-  if (!cmd || ['help', '-h', '--help'].includes(cmd)) {
+  // `frame build --help` should explain itself too, not report an unknown flag.
+  if (
+    !cmd ||
+    ['help', '-h', '--help'].includes(cmd) ||
+    [file, ...flags].some((x) => x === '--help' || x === '-h')
+  ) {
     console.log(help)
     return
   }

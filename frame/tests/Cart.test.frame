@@ -1,0 +1,21 @@
+import "./fixtures/Cart.frame"
+
+test "Decimal prices add up and format with two places" {
+    mount Cart()
+    expect Text("Subtotal 24.48")
+    expect Text("Due 26.44")
+    expect Text("About 26")
+    press "Add tip"
+    press "Add tip"
+    expect Text("Tip 2.5")
+    expect state.tip == 2.5
+    press "Halve tip"
+    expect Text("Tip 1.25")
+    expect Text("Due 27.69")
+}
+
+test "A host can pass a Float input" {
+    mount Cart(rate: 0.5)
+    expect Text("Due 36.72")
+    expect Text("Large order")
+}

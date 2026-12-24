@@ -62,8 +62,16 @@ export const builtins = {
   trace: { args: ['count:Int', 'seed:Int?'], result: 'Paths' },
   min: { args: ['a:Int', 'b:Int'], result: 'Int' },
   max: { args: ['a:Int', 'b:Int'], result: 'Int' },
-  clamp: { args: ['value:Int', 'low:Int', 'high:Int'], result: 'Int' }
+  clamp: { args: ['value:Int', 'low:Int', 'high:Int'], result: 'Int' },
+  float: { args: ['value:Int'], result: 'Float' },
+  round: { args: ['value:Float'], result: 'Int' },
+  floor: { args: ['value:Float'], result: 'Int' },
+  ceil: { args: ['value:Float'], result: 'Int' },
+  fixed: { args: ['value:Float', 'digits:Int'], result: 'String' }
 }
+// Built-ins added after 1.0 yield to a project's own declaration of the same
+// name, so an existing `fn round` keeps compiling and keeps its meaning.
+export const yielding = new Set(['float', 'round', 'floor', 'ceil', 'fixed'])
 // Resource states are observed via match. They have no public constructors.
 export const resourceType = {
   name: 'Resource',
@@ -74,7 +82,7 @@ export const resourceType = {
     { name: 'Ready', types: ['T'] }
   ]
 }
-const basic = ['Int', 'String', 'Bool', 'Color', 'Length']
+const basic = ['Int', 'Float', 'String', 'Bool', 'Color', 'Length']
 const dataTypes = new Set([...basic, 'Paths'])
 function unique(map, decl, data = decl) {
   if (map.has(decl.name)) fail(decl, 'Duplicate declaration of ' + decl.name, 'E0201')
@@ -202,6 +210,36 @@ function checkArgs(call, params, infer, { param, result, hint } = {}) {
         'Supply a concrete type on the receiving field.'
       )
   return substitute(result)
+}
+// min, max and clamp work on one number type at a time. They are Int unless
+// the context or an argument is a Float. Whole literals adapt to a Float.
+function checkNumeric(call, params, infer, hint) {
+  let type = hint === 'Float' ? 'Float' : 'Int'
+  const seen = []
+  const retype = () => params.forEach((p) => (p.type = type))
+  retype()
+  checkArgs(call, params, (e, expected) => {
+    const actual = infer(e, expected)
+    if (actual === 'Float' && type === 'Int') {
+      type = 'Float'
+      retype()
+      for (const earlier of seen) {
+        if (earlier.k !== 'literal') mixedNumbers(earlier, 'Float', 'Int')
+        earlier.type = 'Float'
+      }
+    } else if (actual === 'Int' && type === 'Float') mixedNumbers(e, 'Float', 'Int')
+    seen.push(e)
+    return actual
+  })
+  return type
+}
+function mixedNumbers(node, expected, found) {
+  fail(
+    node,
+    `Expected ${expected}, found ${found}`,
+    'E0301',
+    'Convert an Int with float(n). Convert a Float with round(x), floor(x) or ceil(x).'
+  )
 }
 function boundScope(def) {
   const scope = new Map()
@@ -464,7 +502,7 @@ function validate(ir, probeAt, verifyJS, editor) {
     [
       ...dataTypes,
       ...Object.keys(widgets),
-      ...Object.keys(builtins),
+      ...Object.keys(builtins).filter((name) => !yielding.has(name)),
       'List',
       'Binding',
       'Resource',
@@ -686,6 +724,11 @@ function validate(ir, probeAt, verifyJS, editor) {
       const paths = e.arms.map((a) => rowSource(a.body, scope))
       if (paths[0] && paths.every((x) => x?.join('.') === paths[0].join('.'))) return paths[0]
     }
+    if (e.k === 'choose') {
+      const yes = rowSource(e.yes, scope),
+        no = rowSource(e.no, scope)
+      if (yes && no?.join('.') === yes.join('.')) return yes
+    }
     return null
   }
   function infer(e, scope, phase = 'render', hint) {
@@ -777,6 +820,23 @@ function validate(ir, probeAt, verifyJS, editor) {
       case 'match':
         e.type = checkMatch(e, scope, phase, false, hint)
         break
+      case 'choose': {
+        expect(e.test, sub(e.test), 'Bool')
+        const yes = sub(e.yes, hint)
+        const no = sub(e.no, hint ?? yes)
+        e.type = yes
+        // Match arithmetic, where a whole literal adapts to a Float.
+        if (yes === 'Int' && no === 'Float' && e.yes.k === 'literal') e.type = e.yes.type = 'Float'
+        if (no !== e.type)
+          fail(
+            e.no,
+            'Both branches of an if value need one type. Expected ' + e.type + ', found ' + no,
+            'E0301'
+          )
+        if (isAction(yes) || yes.startsWith('Binding<'))
+          fail(e, 'Choose between data or views, not callbacks or bindings', 'E0605')
+        break
+      }
       case 'list': {
         if (hint && outer(hint) === 'Style') {
           for (const item of e.items) expect(item, sub(item, hint), hint)
@@ -797,6 +857,8 @@ function validate(ir, probeAt, verifyJS, editor) {
         break
       }
       case 'literal':
+        // A whole-number literal can stand where a Float is expected.
+        if (hint === 'Float' && e.type === 'Int') e.type = 'Float'
         break
       case 'format':
         for (const part of e.parts)
@@ -976,14 +1038,20 @@ function validate(ir, probeAt, verifyJS, editor) {
         break
       }
       case 'unary': {
-        e.type = e.op === '!' ? 'Bool' : 'Int'
-        expect(e.a, sub(e.a), e.type)
+        const operand = sub(e.a, hint === 'Float' ? hint : undefined)
+        e.type = e.op === '!' ? 'Bool' : operand === 'Float' ? 'Float' : 'Int'
+        if (e.type === 'Float') e.float = true
+        expect(e.a, operand, e.type)
         break
       }
       case 'binary': {
-        const a = sub(e.a),
-          b = sub(e.b, a),
-          op = e.op
+        const op = e.op,
+          arithmetic = ['+', '-', '*', '/'].includes(op)
+        let a = sub(e.a, arithmetic && hint === 'Float' ? hint : undefined)
+        const b = sub(e.b, a)
+        if (a === 'Int' && b === 'Float' && e.a.k === 'literal') a = e.a.type = 'Float'
+        if ((a === 'Int' && b === 'Float') || (a === 'Float' && b === 'Int'))
+          mixedNumbers(e.b, a, b)
         expect(e.b, b, a)
         if (['==', '!='].includes(op)) {
           if (
@@ -1001,7 +1069,17 @@ function validate(ir, probeAt, verifyJS, editor) {
           e.type = 'Bool'
         } else if (op === '+' && a === 'String') e.type = 'String'
         else if (a === 'Length' && ['+', '-'].includes(op)) e.type = 'Length'
-        else {
+        else if (a === 'Float') {
+          if (op === '%' || op === '..')
+            fail(
+              e,
+              (op === '%' ? 'Remainder' : 'A range') + ' needs Int values',
+              'E0301',
+              'Use round(x) first.'
+            )
+          e.type = arithmetic ? 'Float' : 'Bool'
+          if (arithmetic) e.float = true
+        } else {
           expect(e.a, a, 'Int')
           e.type = op === '..' ? 'Range' : ['<', '>', '<=', '>='].includes(op) ? 'Bool' : 'Int'
         }
@@ -1106,7 +1184,10 @@ function validate(ir, probeAt, verifyJS, editor) {
             params: v.types.map((type, i) => ({ type, name: 'value' + i }))
           }
           e.target = 'variant'
-        } else if (Object.hasOwn(builtins, e.name)) {
+        } else if (
+          Object.hasOwn(builtins, e.name) &&
+          !(yielding.has(e.name) && (fns.has(e.name) || records.has(e.name)))
+        ) {
           const sig = builtins[e.name]
           def = {
             ...sig,
@@ -1124,11 +1205,14 @@ function validate(ir, probeAt, verifyJS, editor) {
           if (f && owner?.result) owner.links.push(f.name)
           e.target = f ? 'fn' : 'record'
         }
-        e.type = checkArgs(e, def.params, sub, {
-          param: def.param,
-          result: def.result || def.name,
-          hint
-        })
+        const numeric = e.target === 'builtin' && ['min', 'max', 'clamp'].includes(e.name)
+        if (numeric) e.type = checkNumeric(e, def.params, sub, hint)
+        else
+          e.type = checkArgs(e, def.params, sub, {
+            param: def.param,
+            result: def.result || def.name,
+            hint
+          })
         if (
           receiver &&
           records.get(receiver.type)?.params.some((p) => p.name === (chainSpelling ?? e.name))
@@ -1147,9 +1231,9 @@ function validate(ir, probeAt, verifyJS, editor) {
         if (
           e.target === 'builtin' &&
           e.name === 'sortBy' &&
-          !['String', 'Int'].includes(signature(e.args[1].value.type).result)
+          !['String', 'Int', 'Float'].includes(signature(e.args[1].value.type).result)
         )
-          fail(e.args[1], 'sortBy requires a String or Int key', 'E0312')
+          fail(e.args[1], 'sortBy requires a String, Int or Float key', 'E0312')
         break
       }
       default:
@@ -1663,7 +1747,8 @@ function validate(ir, probeAt, verifyJS, editor) {
               if (s.changes.length !== 1)
                 fail(x, 'A forwarded binding needs its own edit block', 'E0403')
             } else if (x.target.origin !== 'state') fail(x, 'Only state can change in edit', 'E0403')
-            if (x.op !== '=') expect(x, t, 'Int')
+            if (x.op !== '=' && t === 'Float') x.float = true
+            else if (x.op !== '=' && !(x.op === '+=' && t === 'String')) expect(x, t, 'Int')
             expect(x.value, infer(x.value, local, 'edit', t), t)
           }
         }
