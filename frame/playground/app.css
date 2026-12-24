@@ -538,6 +538,18 @@ main {
   border-color: var(--divider);
   color: var(--ink);
 }
+.frame-select {
+  border: 1px solid var(--divider);
+  border-radius: 3px;
+  padding: 0.45rem 0.6rem;
+  min-height: 2.42rem;
+  background: var(--base);
+  color: var(--ink);
+}
+.frame-link {
+  color: inherit;
+  text-underline-offset: 3px;
+}
 .frame-text {
   color: var(--soft);
   font-size: 0.92rem;

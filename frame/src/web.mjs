@@ -12,7 +12,11 @@ function load(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8')
 }
 // Small offline packer for our own known ES modules. Source programs are serialized as data.
-function inlineRuntime(side, plan, sorts) {
+// Select, Link and Image are marked by the checker. A live preview receives its
+// program later, so it always has their code.
+const usesControls = (node) =>
+  !!node && typeof node === 'object' && (node.settles === true || Object.values(node).some(usesControls))
+function inlineRuntime(side, plan, sorts, controls) {
   const local = side === 'local'
   const files = local
     ? [
@@ -42,6 +46,7 @@ function inlineRuntime(side, plan, sorts) {
           'mutations',
           'scalar',
           'values',
+          ...(controls ? ['controls'] : []),
           'collation',
           'collections',
           'update-trace',
@@ -169,7 +174,8 @@ function runtime(ir, side = 'standard', shared, plan) {
       : inlineRuntime(
           side,
           plan,
-          !data || [data, data.server, data.client].some((x) => x?.collations)
+          !data || [data, data.server, data.client].some((x) => x?.collations),
+          !data || usesControls(data)
         )) +
     '\nconst program = ' +
     JSON.stringify(data).replace(/</g, '\\u003c') +
@@ -303,6 +309,8 @@ body:has(.frame-textfield) main{max-width:100%}
 .frame-textfield{flex:none;min-width:0;max-width:100%;border:1px solid #414550;border-radius:8px;background:#1c1e26;color:inherit;font:inherit;padding:10px 12px}
 .frame-row>.frame-textfield[data-commit=blur]{flex:1 1 0;field-sizing:content;max-height:12rem;resize:none}
 .frame-row>.frame-toggle{white-space:nowrap;flex:none;flex-direction:row-reverse}
+.frame-select{border:1px solid #414550;border-radius:8px;background:#1c1e26;color:inherit;font:inherit;padding:10px 12px}
+.frame-link{color:#90eed2;text-underline-offset:3px}
 .frame-textfield:focus{outline:2px solid #90eed2;outline-offset:1px}
 .frame-toggle:has(input:checked){color:#90eed2}
 .frame-toggle{cursor:pointer;gap:8px}.frame-toggle input{margin:0;width:17px;height:17px}

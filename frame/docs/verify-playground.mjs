@@ -73,6 +73,25 @@ try {
     await page.getByText('2 issues', { exact: true }).waitFor()
   }
   console.log('independent problems and navigation passed')
+  await page.goto('about:blank')
+  await page.goto(playground + '#Guide')
+  const filter = page.getByRole('combobox', { name: 'State', exact: true })
+  await filter.focus()
+  await page.keyboard.type('Ut')
+  await page.getByRole('heading', { name: '2 parks' }).waitFor()
+  await page.getByRole('combobox', { name: 'Plan for Zion' }).selectOption({ label: 'Visited' })
+  await filter.selectOption({ label: 'Every state' })
+  await page.getByRole('heading', { name: '4 parks' }).waitFor()
+  assert.equal(
+    await page
+      .getByRole('combobox', { name: 'Plan for Zion' })
+      .evaluate((x) => x.selectedOptions[0].text),
+    'Visited'
+  )
+  const park = page.getByRole('link', { name: 'Zion, Utah' })
+  assert.equal(await park.getAttribute('href'), 'https://www.nps.gov/zion/')
+  assert.equal(await park.getAttribute('rel'), 'noopener noreferrer')
+  console.log('select, link and image passed')
   assert.deepEqual(errors, [])
   console.log('completion and live update passed')
 } finally {

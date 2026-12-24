@@ -860,7 +860,7 @@ function getCall(info) {
   const awaiting = info.inAction && !info.inEdit && /\btry\s+await\s+[\w.]+$/.test(head)
   let def = awaiting
     ? (info.latest ? index.sources : info.mutations).find((d) => d.name === name)
-    : Object.hasOwn(widgets, name)
+    : Object.hasOwn(widgets, name) && !index.components.some((c) => c.name === name)
       ? { name, params: widgets[name] }
       : [...index.components, ...index.records, ...index.models, ...index.sources, ...funcs].find(
           (d) => d.name === name
@@ -1426,6 +1426,9 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
         TextField: 'TextField("¦Label¦", bind ' + (fields('String') || 'text') + ')',
         Slider: 'Slider("¦Level¦", bind ' + (fields('Int') || 'level') + ', 0..100)',
         Toggle: 'Toggle("¦Enabled¦", bind ' + (fields('Bool') || 'enabled') + ')',
+        Select: 'Select("¦Choice¦", bind ' + (fields('String') || 'choice') + ', ["One", "Two"])',
+        Link: 'Link("¦Read more¦", to: "/")',
+        Image: 'Image("¦/photo.jpg¦", alt: "")',
         Palette: 'Palette("¦Ink¦", bind ' + (fields('Color') || 'ink') + ')',
         Plot: 'Plot(¦paths¦, ink: ' + (fields('Color') || '#67e8cb') + ')'
       }
@@ -1709,8 +1712,15 @@ export function diagnostics(source, { ir, error } = {}) {
     for (const e of allErrors(error)) {
       const issue = issueAt(e, working, ir)
       const at = original(issue.at)
-      if (at === null || found.some((x) => x.at === at)) continue
+      if (at === null) continue
+      const known = found.find((x) => x.at === at)
+      // Repairing one name can reveal what a later misspelling meant.
+      if (known && (known.fix || !issue.fix || known.message !== issue.message)) continue
       if (issue.fix && issue.at !== issue.end) fixes.push({ ...issue })
+      if (known) {
+        known.fix = issue.fix
+        continue
+      }
       issue.end += at - issue.at
       issue.at = at
       const lines = source.slice(0, at).split('\n')

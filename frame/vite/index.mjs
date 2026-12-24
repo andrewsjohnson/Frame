@@ -26,6 +26,7 @@ const runtimeFiles = new Set(
     'values',
     'collation',
     'collections',
+    'controls',
     'machine',
     'mutations',
     'palette',
