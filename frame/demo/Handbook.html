@@ -2083,6 +2083,10 @@ component Lookup() {
 <td>Display text.</td>
 </tr>
 <tr>
+<td><code>Title(&quot;Prescriptions&quot;, level: 1)</code></td>
+<td>A heading at a <a href="#language--heading-levels">level</a> from 1 to 6. Without <code>level</code> it is 2.</td>
+</tr>
+<tr>
 <td><code>Spinner(&quot;Searching…&quot;)</code></td>
 <td>Show an activity indicator with an optional status message.</td>
 </tr>
@@ -2144,6 +2148,8 @@ component Lookup() {
 </tr>
 </tbody>
 </table></div>
+<h4 id="language--heading-levels">Heading levels</h4>
+<p>People who use a screen reader often move through a page by its headings, so the levels are the page's outline. Give a page one <code>Title</code> at level 1 that names it. Use 2 for its main sections and 3 for parts of a section, and do not skip a level on the way down. The level is written as a number in the program, and it does not change how a title looks. Style a <code>Title</code> to change that.</p>
 <p>The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.</p>
 <h3 id="language--select-link-and-image">Select, Link and Image</h3>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Person { id: Int, name: String }
@@ -14914,7 +14920,7 @@ function createReactHost(React, ir, defaults = {}) {
             p.label || 'Loading…'
           )
         case 'Title':
-          return h('h2', { key, ...attrs }, p.text)
+          return h('h' + (p.level ?? 2), { key, ...attrs }, p.text)
         case 'Text':
           return h('span', { key, ...attrs }, p.text)
         case 'ErrorText':
@@ -16402,7 +16408,11 @@ function createLocalComponent(React, ir, plan, options, helpers) {
       if (cell.text) {
         const ref = sharedRef ?? (cell.mask ? cell.attach : undefined)
         if (v.name === 'ErrorText') return h('span', { key, role: 'alert', ...attrs, ref }, cell.initial)
-        return h(v.name === 'Title' ? 'h2' : 'span', { key, ...attrs, ref }, cell.initial)
+        return h(
+          v.name === 'Title' ? 'h' + (v.level ?? 2) : 'span',
+          { key, ...attrs, ref },
+          cell.initial
+        )
       }
       if (cell.children)
         return h(
@@ -17675,7 +17685,11 @@ function createLocalComponent(React, ir, plan, options, helpers) {
       if (cell.text) {
         const ref = sharedRef ?? (cell.mask ? cell.attach : undefined)
         if (v.name === 'ErrorText') return h('span', { key, role: 'alert', ...attrs, ref }, cell.initial)
-        return h(v.name === 'Title' ? 'h2' : 'span', { key, ...attrs, ref }, cell.initial)
+        return h(
+          v.name === 'Title' ? 'h' + (v.level ?? 2) : 'span',
+          { key, ...attrs, ref },
+          cell.initial
+        )
       }
       if (cell.children)
         return h(
@@ -19530,7 +19544,11 @@ function createLocalComponent(React, ir, plan, options, helpers) {
       if (cell.text) {
         const ref = sharedRef ?? (cell.mask ? cell.attach : undefined)
         if (v.name === 'ErrorText') return h('span', { key, role: 'alert', ...attrs, ref }, cell.initial)
-        return h(v.name === 'Title' ? 'h2' : 'span', { key, ...attrs, ref }, cell.initial)
+        return h(
+          v.name === 'Title' ? 'h' + (v.level ?? 2) : 'span',
+          { key, ...attrs, ref },
+          cell.initial
+        )
       }
       if (cell.children)
         return h(

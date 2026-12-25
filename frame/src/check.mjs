@@ -15,7 +15,7 @@ const controls = {
   Column: ['gap:Length?'],
   Grid: [],
   Row: ['gap:Length?'],
-  Title: ['text:String'],
+  Title: ['text:String', 'level:Int?'],
   Text: ['text:String'],
   ErrorText: ['text:String'],
   Spinner: ['label:String?'],
@@ -2212,6 +2212,17 @@ function validate(ir, probeAt, verifyJS, editor) {
         else if (v.name === 'Time') checkTime(v, read, scope, server)
         else checkArgs(v, inputs, read)
         if (v.name === 'TextField') checkTextField(v)
+        // A heading's level is part of the page's outline, so it is written
+        // in the program. Renderers that read the program find it on the node.
+        if (v.name === 'Title') {
+          const level = v.args.find((a) => a.name === 'level')
+          if (level) {
+            const n = level.value.k === 'literal' ? level.value.value : null
+            if (!Number.isInteger(n) || n < 1 || n > 6)
+              fail(level, 'level must be written as a whole number from 1 to 6', 'E0416')
+            v.level = n
+          }
+        }
         if (newerWidgets.has(v.name)) v.settles = true
         if (v.name === 'Link') checkAddress(v, 'to')
         if (v.name === 'Image') checkAddress(v, 'src', true)

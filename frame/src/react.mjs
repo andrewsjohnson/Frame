@@ -208,7 +208,7 @@ export function createReactHost(React, ir, defaults = {}) {
             p.label || 'Loading…'
           )
         case 'Title':
-          return h('h2', { key, ...attrs }, p.text)
+          return h('h' + (p.level ?? 2), { key, ...attrs }, p.text)
         case 'Text':
           return h('span', { key, ...attrs }, p.text)
         case 'ErrorText':

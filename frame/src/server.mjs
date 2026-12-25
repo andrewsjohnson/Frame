@@ -245,7 +245,7 @@ export function createServerPage(React, graph, Island, options = {}) {
       if (!design && v.args.gap != null) attrs.style.gap = v.args.gap
       switch (v.kind) {
         case 'Title':
-          return h('h2', attrs, v.args.text)
+          return h('h' + (v.args.level ?? 2), attrs, v.args.text)
         case 'Text':
           return h('span', attrs, v.args.text)
         case 'ErrorText':

@@ -598,7 +598,11 @@ export function createLocalComponent(React, ir, plan, options, helpers) {
         // A static label never changes while mounted, so React can own its text.
         const ref = sharedRef ?? (cell.mask ? cell.attach : undefined)
         if (v.name === 'ErrorText') return h('span', { key, role: 'alert', ...attrs, ref }, cell.initial)
-        return h(v.name === 'Title' ? 'h2' : 'span', { key, ...attrs, ref }, cell.initial)
+        return h(
+          v.name === 'Title' ? 'h' + (v.level ?? 2) : 'span',
+          { key, ...attrs, ref },
+          cell.initial
+        )
       }
       if (cell.children)
         return h(
