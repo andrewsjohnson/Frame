@@ -40,14 +40,33 @@ function clockIn(zone) {
   return clock
 }
 
-export const isTimeZone = (zone) => clockIn(zone) !== null
+// UTC and a written offset such as +05:30 need no rules, so Frame works them
+// out itself and every host reads them the same way.
+export function fixedOffset(zone) {
+  if (zone === 'UTC') return 0
+  const x = /^([+-])([01]\d|2[0-3]):([0-5]\d)$/.exec(zone)
+  return x ? (x[1] === '-' ? -60000 : 60000) * (x[2] * 60 + +x[3]) : null
+}
 
-// The host supplies only the clock reading in a zone, as numbers. The wording
-// comes from the format written into the program.
+export const isTimeZone = (zone) => fixedOffset(zone) !== null || clockIn(zone) !== null
+
+// For a named zone the host supplies only the clock reading, as numbers. The
+// wording comes from the format written into the program.
 export function formatTime(ms, zone, format) {
   const read = {}
-  for (const { type, value } of clockIn(zone).formatToParts(ms)) read[type] = +value
-  const { year, month, day, hour, minute, second } = read
+  const fixed = fixedOffset(zone)
+  if (fixed === null) for (const { type, value } of clockIn(zone).formatToParts(ms)) read[type] = +value
+  else {
+    const at = new Date(ms + fixed)
+    read.year = at.getUTCFullYear()
+    read.month = at.getUTCMonth() + 1
+    read.day = at.getUTCDate()
+    read.hour = at.getUTCHours()
+    read.minute = at.getUTCMinutes()
+    read.second = at.getUTCSeconds()
+  }
+  const { year, month, day, minute, second } = read
+  const hour = read.hour % 24
   const hours = { h11: hour % 12, h12: hour % 12 || 12, h23: hour, h24: hour || 24 }
   return format.parts
     .map((part) => {
@@ -83,8 +102,6 @@ export function settleControl(v, args, equal) {
     // Only an Instant, which ends in Z, reads differently from zone to zone.
     const fixed = !args.value.endsWith('Z')
     const zone = fixed ? 'UTC' : (args.zone ?? null)
-    if (zone !== null && !isTimeZone(zone))
-      throw new FrameError('R0604', 'Unknown time zone ' + zone, v.at)
     args.format = v.clock
     // Relative wording depends on the present moment, so only a browser writes it.
     // A time of day is read on any one day, and a date and time as written.
@@ -95,7 +112,15 @@ export function settleControl(v, args, equal) {
           ? args.value + (args.value.length === 19 ? 'Z' : '')
           : args.value
     )
-    args.text = zone === null || v.clock.units ? null : formatTime(ms, zone, v.clock)
+    // A host that does not know a zone name cannot read the clock there. The
+    // moment is still true in UTC, so that is written, and marked as such. A
+    // page must not fail because one browser has older zone data than the server.
+    args.text =
+      zone === null || v.clock.units
+        ? null
+        : isTimeZone(zone)
+          ? formatTime(ms, zone, v.clock)
+          : formatTime(ms, 'UTC', v.clock) + ' UTC'
     for (const name of ['locale', 'date', 'time', 'pattern', 'relative']) delete args[name]
   }
   if (v.name !== 'Select') return

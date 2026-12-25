@@ -1378,7 +1378,8 @@ component Example(start: Int = 2) {
 </tr>
 </tbody>
 </table></div>
-<p>A zone is a name such as <code>&quot;America/New_York&quot;</code>. <code>dateTimeIn</code> and <code>instantIn</code> are each named for what they give back, and both give <code>none</code> for a zone name the host does not know.</p>
+<p>A zone is a name such as <code>&quot;America/New_York&quot;</code>, an offset such as <code>&quot;+05:30&quot;</code>, or <code>&quot;UTC&quot;</code>. <code>dateTimeIn</code> and <code>instantIn</code> are each named for what they give back.</p>
+<p>Frame works out <code>UTC</code> and offsets itself, so they read the same on every server and in every browser. An offset is always a sign, two digits, a colon and two digits. A named zone has rules that change, and those come from the host. A host with older zone data may not know a name that another host does. Then <code>dateTimeIn</code> and <code>instantIn</code> give <code>none</code>, and <a href="#language--showing-dates-and-moments"><code>Time</code></a> shows the moment in UTC and says so. Both also give <code>none</code> when the clock in that zone would read a year outside 0001 to 9999.</p>
 <p>Twice a year a zone's clocks change, and <code>instantIn</code> settles both cases the same way every time:</p>
 <ul>
 <li>When clocks go forward, an hour never happens. A time inside it moves on by the size of the gap, so 02:30 becomes 03:30.</li>
@@ -1414,7 +1415,7 @@ component Example(start: Int = 2) {
 <tbody>
 <tr>
 <td><code>zone</code></td>
-<td>A zone name such as <code>America/New_York</code>. The server writes the text in that zone.</td>
+<td>A zone name such as <code>America/New_York</code>, an offset such as <code>+05:30</code>, or <code>UTC</code>. The server writes the text in that zone.</td>
 </tr>
 <tr>
 <td><code>locale</code></td>
@@ -1501,7 +1502,7 @@ component Example(start: Int = 2) {
         }
     }
 }</code></pre></div><p>A relative time counts from the present moment, so only the browser writes it. The server sends an empty <code>&lt;time datetime&gt;</code>, and the page fills it in and keeps it current, checking every ten seconds. It needs a client component and takes no <code>zone</code>, <code>date</code>, <code>time</code> or <code>pattern</code>. Under a minute reads &quot;now&quot;. After that it counts whole minutes, hours, days, weeks, months and years, where a day is 24 hours, a month 30 days and a year 365 days. A <code>Date</code> is compared with the reader's own calendar day, and reads &quot;yesterday&quot;, &quot;today&quot; or &quot;tomorrow&quot; when it is one of those. Frame tests cannot see relative text, so test the value itself.</p>
-<p><code>locale</code>, <code>date</code>, <code>time</code>, <code>pattern</code> and <code>relative</code> are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. The host supplies only the zone rules, so a zone has to be known to both the server and the browser. An unknown zone in quotes is a compile error, and one that arrives while running is a runtime error. Prefer long-established names such as <code>Europe/Paris</code> over offsets such as <code>+05:30</code>, which older browsers reject. A program with its own <code>Time</code> component keeps it.</p>
+<p><code>locale</code>, <code>date</code>, <code>time</code>, <code>pattern</code> and <code>relative</code> are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. For a named zone the host supplies the rules, and nothing else. An unknown zone in quotes is a compile error. A name that arrives while running and that the host does not know never stops the page: <code>Time</code> writes the moment in UTC and adds &quot;UTC&quot;, as in &quot;Mar 8, 2026, 7:05 AM UTC&quot;. That can happen when a browser has older zone data than the server, so the server's text and the browser's can differ for that one name. <code>UTC</code> and offsets do not depend on the host at all. A program with its own <code>Time</code> component keeps it.</p>
 <p>Years run from 0001 to 9999. Server and browser hold a <code>Date</code>, an <code>Instant</code>, a <code>TimeOfDay</code> and a <code>DateTime</code> as ISO text, and TypeScript sees <code>string</code>. A <code>Duration</code> is a whole number of milliseconds, and TypeScript sees <code>number</code>. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with <code>perform clock.instant()</code>.</p>
 <p>A program that declares its own type with one of these five names keeps it, and a function of yours with the name of a built-in takes precedence over it.</p>
 <h3 id="language--text-and-list-functions">Text and list functions</h3>

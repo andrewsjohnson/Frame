@@ -133,7 +133,9 @@ component Visit(booked: Instant, clinicZone: String) {
 | `addDuration(value, duration)` | The same kind of value, later by that much. Takes an `Instant`, a `DateTime` or a `TimeOfDay`. |
 | `durationBetween(from, to)` | A `Duration` between two values of the same kind, negative when `to` is earlier. |
 
-A zone is a name such as `"America/New_York"`. `dateTimeIn` and `instantIn` are each named for what they give back, and both give `none` for a zone name the host does not know.
+A zone is a name such as `"America/New_York"`, an offset such as `"+05:30"`, or `"UTC"`. `dateTimeIn` and `instantIn` are each named for what they give back.
+
+Frame works out `UTC` and offsets itself, so they read the same on every server and in every browser. An offset is always a sign, two digits, a colon and two digits. A named zone has rules that change, and those come from the host. A host with older zone data may not know a name that another host does. Then `dateTimeIn` and `instantIn` give `none`, and [`Time`](#showing-dates-and-moments) shows the moment in UTC and says so. Both also give `none` when the clock in that zone would read a year outside 0001 to 9999.
 
 Twice a year a zone's clocks change, and `instantIn` settles both cases the same way every time:
 
@@ -172,7 +174,7 @@ component Order(placed: Instant, clinicZone: String) {
 
 | Argument | Meaning |
 | --- | --- |
-| `zone` | A zone name such as `America/New_York`. The server writes the text in that zone. |
+| `zone` | A zone name such as `America/New_York`, an offset such as `+05:30`, or `UTC`. The server writes the text in that zone. |
 | `locale` | The language and region, `en-US` unless you write another. |
 | `date` | `"short"`, `"medium"` (the default), `"long"` or `"none"`. |
 | `time` | `"short"` (the default for an `Instant`), `"medium"`, which adds seconds, or `"none"`. |
@@ -210,7 +212,7 @@ component Posted(sent: Instant, due: Date) {
 
 A relative time counts from the present moment, so only the browser writes it. The server sends an empty `<time datetime>`, and the page fills it in and keeps it current, checking every ten seconds. It needs a client component and takes no `zone`, `date`, `time` or `pattern`. Under a minute reads "now". After that it counts whole minutes, hours, days, weeks, months and years, where a day is 24 hours, a month 30 days and a year 365 days. A `Date` is compared with the reader's own calendar day, and reads "yesterday", "today" or "tomorrow" when it is one of those. Frame tests cannot see relative text, so test the value itself.
 
-`locale`, `date`, `time`, `pattern` and `relative` are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. The host supplies only the zone rules, so a zone has to be known to both the server and the browser. An unknown zone in quotes is a compile error, and one that arrives while running is a runtime error. Prefer long-established names such as `Europe/Paris` over offsets such as `+05:30`, which older browsers reject. A program with its own `Time` component keeps it.
+`locale`, `date`, `time`, `pattern` and `relative` are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. For a named zone the host supplies the rules, and nothing else. An unknown zone in quotes is a compile error. A name that arrives while running and that the host does not know never stops the page: `Time` writes the moment in UTC and adds "UTC", as in "Mar 8, 2026, 7:05 AM UTC". That can happen when a browser has older zone data than the server, so the server's text and the browser's can differ for that one name. `UTC` and offsets do not depend on the host at all. A program with its own `Time` component keeps it.
 
 Years run from 0001 to 9999. Server and browser hold a `Date`, an `Instant`, a `TimeOfDay` and a `DateTime` as ISO text, and TypeScript sees `string`. A `Duration` is a whole number of milliseconds, and TypeScript sees `number`. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with `perform clock.instant()`.
 

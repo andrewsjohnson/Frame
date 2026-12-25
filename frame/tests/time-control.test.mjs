@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { compile, createServerPage, mount, splitProgram, FrameError } from '../src/index.mjs'
+import { timeBuiltins } from '../src/time.mjs'
 import { emitReact } from '../src/web.mjs'
 import { patternFormat, relativeFormat, timeFormat } from '../src/time-format.mjs'
-import { drawTime, formatTime, relativeText } from '../src/controls.mjs'
+import { drawTime, fixedOffset, formatTime, relativeText } from '../src/controls.mjs'
 
 const one = (view, state = '') => {
   const m = mount(compile(`component A(at: Instant) { ${state} view { ${view} } }`), {
@@ -76,7 +77,11 @@ test('a zone decides the wording, and no zone leaves it to the browser', () => {
   assert.equal(one('Time(at)').text, null)
   assert.equal(one('Time(at, zone: saved)', 'state saved: String? = none').text, null)
   assert.equal(one('Time(date(2026, 12, 24))').text, 'Dec 24, 2026')
-  assert.throws(() => one('Time(at, zone: saved)', 'state saved = "Mars/Base"'), /Unknown time zone/)
+  // A name the host does not know still shows the moment, in UTC and marked.
+  assert.equal(
+    one('Time(at, zone: saved)', 'state saved = "Mars/Base"').text,
+    'Mar 8, 2026, 7:30 AM UTC'
+  )
 })
 
 test('Time rejects what it cannot show', () => {
@@ -141,7 +146,6 @@ test('a server page writes zoned text, and generated code carries the formatter'
       ['2026-12-24', 'December 24, 2026']
     ]
   )
-  assert.throws(() => page({ at: '2026-03-08T07:30:05Z', zone: 'Mars/Base' }), /Unknown time zone/)
   assert.match(
     emitReact(compile('component A(at: Instant) { view { Time(at) } }')),
     /function formatTime/
@@ -421,4 +425,82 @@ test('a time of day and a zoneless date and time read the same everywhere', () =
   assert.equal(c('Time(90min)'), 'E0301')
   // Neither depends on a zone, so a server component can write them out.
   assert.equal(code(`server component A() { view { Time(timeOfDay(9, 5, 0)) Time(${slot}) } }`), 'ok')
+})
+
+test('UTC and written offsets are worked out without the host, and match it', () => {
+  const format = timeFormat('en-US', 'medium', 'medium')
+  const host = (ms, zone) =>
+    new Intl.DateTimeFormat('en-US', {
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      timeZone: zone,
+      dateStyle: 'medium',
+      timeStyle: 'medium'
+    }).format(ms)
+  for (const zone of ['UTC', '+05:30', '-08:00', '+00:00', '-00:00', '+23:59', '-23:59', '+05:45'])
+    for (const moment of [
+      '0099-12-31T23:59:59Z',
+      '1969-12-31T23:59:59Z',
+      '2024-02-29T12:00:00Z',
+      '2026-03-08T07:05:09Z',
+      '9998-12-31T23:59:59Z'
+    ]) {
+      const ms = Date.parse(moment)
+      // Hosts differ in the kind of space they put before AM and PM.
+      const plain = (text) => text.replace(/\u202f/g, ' ')
+      assert.equal(plain(formatTime(ms, zone, format)), plain(host(ms, zone)), zone + ' ' + moment)
+      // There and back gives the same moment, since an offset has no clock changes.
+      const local = timeBuiltins.dateTimeIn(new Date(ms).toISOString(), zone)
+      assert.equal(Date.parse(timeBuiltins.instantIn(local, zone)), ms, zone + ' ' + moment)
+    }
+  // One spelling only, so a program reads the same to everyone.
+  for (const wrong of ['+5:30', '+0530', '+24:00', '+05:60', ' +05:30', 'utc', 'Z'])
+    assert.equal(fixedOffset(wrong), null, wrong)
+  assert.equal(one('Time(at, zone: "+05:30", time: "medium")').text, 'Mar 8, 2026, 1:00:00 PM')
+  assert.equal(code('component A(at: Instant) { view { Time(at, zone: "+5:30") } }'), 'E0420')
+  // At the very ends of the years Frame holds, a zone can read a year outside them.
+  assert.equal(timeBuiltins.dateTimeIn('9999-12-31T23:59:59.000Z', '+05:30'), null)
+  assert.equal(timeBuiltins.dateTimeIn('0001-01-01T00:00:00.000Z', '-08:00'), null)
+  assert.equal(timeBuiltins.dateTimeIn('0001-01-01T00:00:00.000Z', 'America/Los_Angeles'), null)
+  assert.equal(timeBuiltins.dateTimeIn('0001-01-01T00:00:00.000Z', '+01:00'), '0001-01-01T01:00:00')
+})
+
+test('a host that knows no zone names still reads offsets, and marks the rest as UTC', () => {
+  // Stand in for a browser whose zone data lacks a name the server used.
+  const real = Intl.DateTimeFormat
+  const ir = compile(`component A(at: Instant, zone: String) {
+    let local = dateTimeIn(at, zone)
+    view {
+        Time(at, zone: zone, time: "medium")
+        Time(at, zone: zone, pattern: "EEE HH:mm")
+        if let l = local { Text(dateTimeText(l)) } else { Text("no local time") }
+    }
+}`)
+  const shown = (zone) => {
+    const m = mount(ir, { props: { at: '2026-03-08T07:05:09Z', zone } })
+    try {
+      return m.getSnapshot().view.map((v) => v.args.text.replace(/\u202f/g, ' '))
+    } finally {
+      m.dispose()
+    }
+  }
+  const server = shown('Pacific/Kanton')
+  assert.deepEqual(server, ['Mar 8, 2026, 8:05:09 PM', 'Sun 20:05', '2026-03-08T20:05:09'])
+  Intl.DateTimeFormat = function (locale, options) {
+    if (options?.timeZone) throw new RangeError('Invalid time zone specified: ' + options.timeZone)
+    return new real(locale, options)
+  }
+  try {
+    // The page still draws. The moment is right, in UTC, and says so.
+    assert.deepEqual(shown('Pacific/Galapagos'), [
+      'Mar 8, 2026, 7:05:09 AM UTC',
+      'Sun 07:05 UTC',
+      'no local time'
+    ])
+    // Offsets and UTC never ask the host.
+    assert.deepEqual(shown('-06:00'), ['Mar 8, 2026, 1:05:09 AM', 'Sun 01:05', '2026-03-08T01:05:09'])
+    assert.deepEqual(shown('UTC'), ['Mar 8, 2026, 7:05:09 AM', 'Sun 07:05', '2026-03-08T07:05:09'])
+  } finally {
+    Intl.DateTimeFormat = real
+  }
 })
