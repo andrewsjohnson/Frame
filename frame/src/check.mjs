@@ -31,13 +31,15 @@ const controls = {
     'autofill:String?',
     'lines:Int?',
     'showLabel:Bool?',
-    'sensitive:Bool?'
+    'sensitive:Bool?',
+    'enabled:Bool?',
+    'error:?<String>?'
   ],
   Button: ['label:String', 'onPress:Action', 'enabled:Bool?', 'quiet:Bool?'],
-  Slider: ['label:String', 'value:Binding<Int>', 'range:Range'],
-  Palette: ['label:String', 'value:Binding<Color>'],
+  Slider: ['label:String', 'value:Binding<Int>', 'range:Range', 'enabled:Bool?'],
+  Palette: ['label:String', 'value:Binding<Color>', 'enabled:Bool?'],
   Plot: ['paths:Paths', 'ink:Color', 'height:Length?', 'paper:Color?'],
-  Toggle: ['label:String', 'value:Binding<Bool>'],
+  Toggle: ['label:String', 'value:Binding<Bool>', 'enabled:Bool?'],
   // T is an option and V the bound value. key turns one into the other.
   Select: [
     'label:String',
@@ -47,7 +49,8 @@ const controls = {
     'text:(T) -> String?',
     'placeholder:String?',
     'enabled:Bool?',
-    'showLabel:Bool?'
+    'showLabel:Bool?',
+    'error:?<String>?'
   ],
   Link: ['text:String', 'to:String', 'newTab:Bool?', 'current:Bool?'],
   Image: ['src:String', 'alt:String', 'contain:Bool?', 'eager:Bool?'],
@@ -81,7 +84,7 @@ export const widgets = Object.fromEntries(
     name,
     params.map((s) => {
       const [key, t] = s.split(':')
-      return { name: key, type: t.replace('?', ''), optional: t.endsWith('?') }
+      return { name: key, type: t.replace(/\?$/, ''), optional: t.endsWith('?') }
     })
   ])
 )

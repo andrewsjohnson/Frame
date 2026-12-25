@@ -53,6 +53,8 @@ function clock(start = 0) {
     }
   }
 }
+// The controls a program can turn off.
+const switchable = ['Button', 'Select', 'TextField', 'Toggle', 'Slider', 'Palette']
 function show(value) {
   const s = value === null ? 'none' : String(JSON.stringify(value))
   return s.length > 210 ? s.slice(0, 207) + '…' : s
@@ -73,7 +75,7 @@ function describe(node, reader) {
   return {
     kind,
     label,
-    ...(['Button', 'Select'].includes(kind) ? { enabled: args.enabled !== false } : {})
+    ...(switchable.includes(kind) ? { enabled: args.enabled !== false } : {})
   }
 }
 function display({ kind, label, enabled }) {
@@ -131,6 +133,11 @@ function tree(ir, options) {
         } else {
           const item = { node: v, owner, ...describe(v, options.reader) }
           widgets.push(item)
+          // A field's own error reads as error text, straight after the field.
+          if (['TextField', 'Select'].includes(v.kind) && v.args.error) {
+            const node = { kind: 'ErrorText', args: { text: v.args.error }, children: [] }
+            widgets.push({ node, owner, ...describe(node, options.reader) })
+          }
           const start = widgets.length
           visit(v.children, owner, base)
           if (['Button', 'Link'].includes(v.kind) && v.children.length)
@@ -357,6 +364,7 @@ async function runCase(ir, item, trace, signal) {
         )
       owner.bind(args.value.path, found[0].value)
     } else if (kind === 'TextField') {
+      if (!enabled) issue('Cannot enter into disabled TextField(' + show(s.label) + ')', 'R1302')
       if (args.lines == null && /[\r\n]/.test(s.value))
         issue('This TextField accepts a single line', 'R1302', 'Set lines on the field to accept more.')
       // "enter" replaces the field and commits it, including blur-only edits.

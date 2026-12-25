@@ -36,6 +36,9 @@ export function createTextInput(React) {
     }
     // A deferred field is a one-line textarea. lines asks for real paragraphs.
     const paragraphs = p.lines != null
+    // A field's own error is read out with the field, and marks it invalid.
+    const errorId = React.useId()
+    const invalid = !!p.error
     const input = h(p.commitOnBlur || paragraphs ? 'textarea' : 'input', {
       ref: field,
       ...(paragraphs
@@ -52,6 +55,9 @@ export function createTextInput(React) {
       autoComplete: p.autofill ?? autofill[p.kind] ?? 'off',
       maxLength: 65536,
       required: p.required ?? false,
+      disabled: p.enabled === false,
+      'aria-invalid': invalid || undefined,
+      'aria-describedby': invalid ? errorId : undefined,
       onChange: (e) => {
         if (p.commitOnBlur)
           setDraft(paragraphs ? e.currentTarget.value : e.currentTarget.value.replace(/[\r\n]+/g, ' '))
@@ -75,6 +81,16 @@ export function createTextInput(React) {
         }
       }
     })
-    return p.showLabel ? h('label', { className: 'frame-field' }, h('span', {}, p.label), input) : input
+    const control = p.showLabel
+      ? h('label', { className: 'frame-field' }, h('span', {}, p.label), input)
+      : input
+    // The field keeps its place whether or not there is a message, so typing
+    // is never interrupted when one comes or goes.
+    return h(
+      React.Fragment,
+      null,
+      control,
+      invalid && h('span', { id: errorId, className: 'frame-errortext frame-field-error' }, p.error)
+    )
   }
 }

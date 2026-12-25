@@ -534,6 +534,33 @@ Only non-key fields can be edited through a row. Binding a whole row, a computed
 | `required: Bool` | A blank or whitespace-only value cannot submit. In deferred mode it also cancels the edit. |
 | `kind: String` | `"text"`, `"email"`, `"password"`, `"search"`, `"tel"` or `"url"`. Phones show a matching keyboard. The bound value is always a String. The development tools hide what is typed into a password field. See [what the tools hide](implementation.md#what-the-development-tools-hide). |
 | `autofill: String` | An HTML autocomplete value, such as `"name"` or `"new-password"`. Email, password, tel and url kinds have a default. Other fields turn autofill off. A field that asks for a password, a sign-in code or a payment card is hidden in the development tools, as a password field is. |
+| `enabled: Bool` | `false` turns the field off. It cannot be changed or focused, and it is not sent with a form. |
+| `error: String?` | What is wrong with this field, or `none`. The text is shown after the field and read out with it, and the field is marked invalid while there is one. |
+
+#### A field that is off or wrong
+
+Lock a form while it saves, and put each message on the field it is about.
+
+```frame
+component Signup() {
+    state name = ""
+    state saving = false
+    let problem: String? = if length(trim(name)) < 2 { "Enter your full name" } else { none }
+
+    action save() {
+        edit {
+            saving = true
+        }
+    }
+
+    view {
+        TextField("Name", bind name, showLabel: true, enabled: !saving, error: problem)
+        Button("Save", onPress: save, enabled: problem == none && !saving)
+    }
+}
+```
+
+An error on the field is tied to it, so a screen reader reads the message when the field is reached and says that the field is invalid. `ErrorText` beside a field is only text near it. Use `ErrorText` for a message about the whole form, which is announced when it appears. A field's own error is not announced on its own, so that it does not interrupt someone who is still typing.
 | `lines: Int` | Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
 | `showLabel: Bool` | Show the label above the field. It stays visible while people type. Defaults to false. |
 | `sensitive: Bool` | `true` hides what is typed from the [development tools](implementation.md#what-the-development-tools-hide), for a value such as an access key or a member number. It changes nothing on the page. Write `true` or `false`, not a computed value. |
@@ -721,12 +748,12 @@ For this storage adapter, a new draft made while the write is pending remains in
 | `Spinner("Searching…")` | Show an activity indicator with an optional status message. |
 | `Button("Add", onPress: add, enabled: ready)` | Dispatch a named action. Enabled defaults to true. Use `quiet: true` for a secondary button. |
 | `TextField("Search", bind query)` | Edit a String, optionally deferring the write. |
-| `Slider("Step", bind step, 1..10)` | Bind Int state. |
-| `Toggle("Visible", bind visible)` | Bind Bool state. |
+| `Slider("Step", bind step, 1..10)` | Bind Int state. `enabled: false` turns it off. |
+| `Toggle("Visible", bind visible)` | Bind Bool state. `enabled: false` turns it off. |
 | `Select("Size", bind size, ["S", "M", "L"])` | Bind one [choice from a list](#select-link-and-image). |
 | `Link("Docs", to: "/docs")` | Go to an address. |
 | `Image("/canyon.jpg", alt: "A red canyon")` | Show a picture with its description. |
-| `Palette("Ink", bind ink)` | Bind Color state. |
+| `Palette("Ink", bind ink)` | Bind Color state. `enabled: false` turns it off. |
 | `Plot(paths, ink: ink, height: 88px)` | Draw 1–512 paths. Height is optional. Supply `paper: #f7f5ed` to draw a single ink on a solid ground. `trace(count, seed)` accepts an optional Int seed. |
 | `if visible { Detail() } else { Text("Hidden") }` | Conditionally mount a subtree. Use `else if` for further conditions. |
 | `for item in items key item.id { ... }` | Render an ordered list of keyed children. |
@@ -763,6 +790,7 @@ component Assign(people: List<Person>) {
 | `text: x => x.name` | Label each option. Required unless the options are String or Int. |
 | `placeholder: String` | Shown while nothing is chosen. An optional field, such as `Int?`, can always be cleared by choosing it again. Its default is `None`. |
 | `enabled: Bool` | Defaults to true. |
+| `error: String?` | What is wrong with the choice, or `none`. Shown after it and read out with it, as for a [text field](#a-field-that-is-off-or-wrong). |
 | `showLabel: Bool` | Show the label above the control. Defaults to false. The label is always the accessible name. |
 
 If the bound value is not among the options, no option is shown as chosen. Two options with the same value are an error.
