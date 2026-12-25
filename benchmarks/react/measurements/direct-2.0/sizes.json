@@ -1,0 +1,79 @@
+{
+  "frame": "1.3.0",
+  "react": "19.3.1",
+  "units": "bytes",
+  "reactOnly": {
+    "min": 222091,
+    "gzip": 68869,
+    "br": 59263
+  },
+  "alone": {
+    "Counter": {
+      "Direct": {
+        "min": 224832,
+        "gzip": 69869,
+        "br": 60156
+      },
+      "Regular": {
+        "min": 240376,
+        "gzip": 76175,
+        "br": 65970
+      }
+    },
+    "Score": {
+      "Direct": {
+        "min": 225610,
+        "gzip": 69972,
+        "br": 60227
+      },
+      "Regular": {
+        "min": 241806,
+        "gzip": 76470,
+        "br": 66111
+      }
+    },
+    "Gate": {
+      "Direct": {
+        "min": 226130,
+        "gzip": 69956,
+        "br": 60271
+      },
+      "Regular": {
+        "min": 242182,
+        "gzip": 76518,
+        "br": 66103
+      }
+    }
+  },
+  "beside": {
+    "IssuesOnly": {
+      "min": 244372,
+      "gzip": 77711,
+      "br": 67245
+    },
+    "Issues+Counter": {
+      "Direct": {
+        "min": 247100,
+        "gzip": 78188,
+        "br": 67678
+      },
+      "Regular": {
+        "min": 262297,
+        "gzip": 78508,
+        "br": 67767
+      }
+    },
+    "Issues+Gate": {
+      "Direct": {
+        "min": 248398,
+        "gzip": 78309,
+        "br": 67783
+      },
+      "Regular": {
+        "min": 264103,
+        "gzip": 78807,
+        "br": 67895
+      }
+    }
+  }
+}

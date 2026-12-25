@@ -9,6 +9,7 @@ try {
   for (const [i, source] of [
     readFileSync('Counter.frame', 'utf8'),
     readFileSync('Score.frame', 'utf8'),
+    readFileSync('Gate.frame', 'utf8'),
     `component Score(start:Int=9) {
   state score = start
   action minus(){ edit { score -= 2 } }
@@ -26,7 +27,8 @@ try {
     }
     for (const props of [
       {},
-      { className: 'demo', style: { color: 'green' }, frameMode: 'light', initial: 7, start: -5 }
+      { className: 'demo', style: { color: 'green' }, frameMode: 'light', initial: 7, start: -5 },
+      { start: 0, locked: true }
     ]) {
       for (const stylesheet of [true, false]) {
         const [a, b] = apps.map((m) => renderToString(h(m.configure({ stylesheet }), props)))
@@ -48,7 +50,7 @@ try {
       }
     }
   }
-  console.log('Server markup matches in all twelve comparisons')
+  console.log('Server markup matches in all twenty-four comparisons')
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
