@@ -1431,6 +1431,7 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
         Select: 'Select("¦Choice¦", bind ' + (fields('String') || 'choice') + ', ["One", "Two"])',
         Link: 'Link("¦Read more¦", to: "/")',
         Image: 'Image("¦/photo.jpg¦", alt: "")',
+        Time: 'Time(¦date(2026, 1, 1)¦)',
         Palette: 'Palette("¦Ink¦", bind ' + (fields('Color') || 'ink') + ')',
         Plot: 'Plot(¦paths¦, ink: ' + (fields('Color') || '#67e8cb') + ')'
       }
