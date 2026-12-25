@@ -1,0 +1,40 @@
+record Post {
+    title: String,
+    sent: Instant,
+    due: Date
+}
+
+source feed.posts() -> List<Post>
+
+component Posted() {
+    state marked: Instant? = none
+    resource posts = feed.posts()
+
+    action mark() !{Time, State} {
+        let at = perform clock.instant()
+        edit {
+            marked = at
+        }
+    }
+
+    view {
+        Button("Mark as read", onPress: mark)
+        if let at = marked {
+            Time(at, relative: true)
+        }
+        match posts {
+            Loading => Spinner("Loading posts…")
+            Failed(message) => ErrorText(message)
+            Ready(items) => {
+                for post in items key post.title {
+                    Row {
+                        Text(post.title)
+                        Time(post.sent)
+                        Time(post.sent, relative: true)
+                        Time(post.due, relative: true)
+                    }
+                }
+            }
+        }
+    }
+}
