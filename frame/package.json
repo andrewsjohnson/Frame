@@ -21,7 +21,21 @@
     "./vite": {
       "types": "./vite/index.d.mts",
       "import": "./vite/index.mjs"
-    }
+    },
+    "./runtime/actions.mjs": "./src/actions.mjs",
+    "./runtime/catalog.mjs": "./src/catalog.mjs",
+    "./runtime/design.mjs": "./src/design.mjs",
+    "./runtime/island.mjs": "./src/island.mjs",
+    "./runtime/local-labels.mjs": "./src/local-labels.mjs",
+    "./runtime/local-react.mjs": "./src/local-react.mjs",
+    "./runtime/local-rows.mjs": "./src/local-rows.mjs",
+    "./runtime/local-writes.mjs": "./src/local-writes.mjs",
+    "./runtime/pool.mjs": "./src/pool.mjs",
+    "./runtime/react.mjs": "./src/react.mjs",
+    "./runtime/resources.mjs": "./src/resources.mjs",
+    "./runtime/server.mjs": "./src/server.mjs",
+    "./runtime/text-input.mjs": "./src/text-input.mjs",
+    "./runtime/version.mjs": "./src/version.mjs"
   },
   "scripts": {
     "test": "node bin/frame.mjs test",

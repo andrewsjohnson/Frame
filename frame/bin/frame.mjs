@@ -54,6 +54,8 @@ const help = `Frame ${version}  /  stable
   frame build file.frame [--target js|html|css|react|react-client|rsc|types|native|wasm|c|ir] [-o path]
 
 Use --direct for experimental React specialization with automatic fallback.
+Use --shared-runtime with react, react-client or rsc to import the runtime from
+the installed frame-language package, so several modules keep one copy of it.
 HTML builds are self-contained. React modules import the host's React.
 Use react-client for a React Server Components client entry.
 Use --source-map with react, react-client or rsc for inline maps and runtime locations.
@@ -259,6 +261,7 @@ async function main() {
   let target = cmd === 'run' ? 'native' : 'html',
     out,
     direct = false,
+    shared = false,
     sourceMap = false,
     fingerprint = false,
     force = false
@@ -266,6 +269,7 @@ async function main() {
     const f = flags.shift()
     if (f === '--target' && cmd === 'build') target = flags.shift()
     else if (f === '--direct' && cmd === 'build') direct = true
+    else if (f === '--shared-runtime' && cmd === 'build') shared = true
     else if (f === '--source-map' && cmd === 'build') sourceMap = true
     else if (f === '-o' && cmd === 'build' && flags[0]) out = flags.shift()
     else if (f === '--fingerprint' && cmd === 'check') fingerprint = true
@@ -291,9 +295,13 @@ async function main() {
   if (sourceMap && !['react', 'react-client', 'rsc'].includes(target))
     throw Error('--source-map requires --target react, react-client or rsc')
   if (direct && !['react', 'react-client'].includes(target)) throw Error('--direct needs a React target')
+  if (shared && !['react', 'react-client', 'rsc'].includes(target))
+    throw Error('--shared-runtime requires --target react, react-client or rsc')
+  // A Direct module carries almost no runtime, so there is nothing to share.
+  if (shared && direct) throw Error('Use --direct or --shared-runtime, not both')
   let fallback = sourceMap ? 'source maps require the regular renderer' : null
   const maps = sourceMap
-    ? { sourceMap: project.sources, entry: basename(file) }
+    ? { sourceMap: project.sources, entry: basename(file), sharedRuntime: shared }
     : direct
       ? {
           direct,
@@ -301,7 +309,9 @@ async function main() {
             fallback = reason
           }
         }
-      : undefined
+      : shared
+        ? { sharedRuntime: true }
+        : undefined
   const library = target === 'js' || cmd === 'check'
   const ir = project.compile({ library, wasm: target !== 'js' })
   if (cmd === 'check') {
@@ -346,6 +356,8 @@ async function main() {
     for (const [name, content] of Object.entries(files))
       writeFileSync(join(dir, name), content, { flag: force ? 'w' : 'wx' })
     console.log('Built ' + target + '  ' + dir)
+    if (shared && target === 'rsc')
+      console.log('Shared runtime · imports frame-language/runtime, built with Frame ' + version)
     return
   }
   const extensions = {
@@ -402,6 +414,7 @@ async function main() {
     writeFileSync(path, emit(ir, maps), { flag: force ? 'w' : 'wx' })
   }
   console.log('Built ' + target + '  ' + path)
+  if (shared) console.log('Shared runtime · imports frame-language/runtime, built with Frame ' + version)
   if (direct)
     console.log(fallback ? 'Direct fallback · ' + fallback : 'Direct · specialized React output')
 }
