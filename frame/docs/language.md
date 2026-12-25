@@ -532,11 +532,40 @@ Only non-key fields can be edited through a row. Binding a whole row, a computed
 | `submitEnabled: Bool` | Gates the submit action. Defaults to true. |
 | `commitOnBlur: Bool` | Defaults to false for immediate updates. When true, keep a local draft, commit on Enter or focus loss, and cancel with Escape. |
 | `required: Bool` | A blank or whitespace-only value cannot submit. In deferred mode it also cancels the edit. |
-| `kind: String` | `"text"`, `"email"`, `"password"`, `"search"`, `"tel"` or `"url"`. Phones show a matching keyboard. The bound value is always a String. The development tools hide what is typed into a password field. See [what the tools hide](implementation.md#what-the-development-tools-hide). |
+| `kind: String` | `"text"`, `"email"`, `"password"`, `"search"`, `"tel"`, `"url"`, `"date"`, `"time"`, `"datetime"`, `"number"` or `"decimal"`. Phones show a matching keyboard or picker. The bound value is always a String. See [dates and numbers in a field](#dates-and-numbers-in-a-field). The development tools hide what is typed into a password field. See [what the tools hide](implementation.md#what-the-development-tools-hide). |
 | `autofill: String` | An HTML autocomplete value, such as `"name"` or `"new-password"`. Email, password, tel and url kinds have a default. Other fields turn autofill off. A field that asks for a password, a sign-in code or a payment card is hidden in the development tools, as a password field is. |
 | `lines: Int` | Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
 | `showLabel: Bool` | Show the label above the field. It stays visible while people type. Defaults to false. |
 | `sensitive: Bool` | `true` hides what is typed from the [development tools](implementation.md#what-the-development-tools-hide), for a value such as an access key or a member number. It changes nothing on the page. Write `true` or `false`, not a computed value. |
+
+#### Dates and numbers in a field
+
+A field holds text, and the program reads it. For a date, a time or both, the browser shows its own picker and gives complete text or none: while a person is still choosing, the bound value is empty.
+
+```frame
+component Visit() {
+    state born = ""
+    state doses = ""
+    let age = 2026 - year(toDate(born) ?? date(2026, 1, 1))
+    let total = (toInt(doses) ?? 0) * 2
+
+    view {
+        TextField("Date of birth", bind born, kind: "date", showLabel: true)
+        TextField("Doses a day", bind doses, kind: "number", showLabel: true)
+        Text("Age {age}, {total} tablets")
+    }
+}
+```
+
+| Kind | The text it gives | Read it with |
+| --- | --- | --- |
+| `"date"` | `2026-03-08` | `toDate` |
+| `"time"` | `14:30` | `toTimeOfDay` |
+| `"datetime"` | `2026-03-08T14:30`, with no zone | `toDateTime`, then `instantIn` to place it in a zone |
+| `"number"` | Whatever was typed, with the number keys on a phone | `toInt` |
+| `"decimal"` | The same, with a decimal key | `toFloat` |
+
+A number field keeps what was typed, so `12a` reaches the program and `toInt` gives `none`. Show that to the person rather than dropping it. A decimal is written with a point. In a [test](testing.md), `enter` accepts for a date or time field only what a picker can give, or `""`.
 
 Live input writes reach the state owner on each keystroke. The debugger groups a continuous typing session into a single undo step. An uncommitted deferred draft is local to the control and can be lost when the control remounts.
 

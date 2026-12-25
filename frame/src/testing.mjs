@@ -3,6 +3,17 @@ import { mount, equal } from './machine.mjs'
 import { createResourceCache } from './pool.mjs'
 import { checkTests, plainSpaces } from './test-syntax.mjs'
 import { readerText } from './controls.mjs'
+import { timeBuiltins } from './time.mjs'
+
+const pickers = {
+  date: { shape: /^\d{4}-\d\d-\d\d$/, read: timeBuiltins.toDate, example: '"2026-03-08"' },
+  time: { shape: /^\d\d:\d\d(:\d\d)?$/, read: timeBuiltins.toTimeOfDay, example: '"14:30"' },
+  datetime: {
+    shape: /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/,
+    read: timeBuiltins.toDateTime,
+    example: '"2026-03-08T14:30"'
+  }
+}
 export { parseTests, checkTests } from './test-syntax.mjs'
 
 // Yield one turn so every promise continuation (including shared reads and
@@ -359,6 +370,15 @@ async function runCase(ir, item, trace, signal) {
     } else if (kind === 'TextField') {
       if (args.lines == null && /[\r\n]/.test(s.value))
         issue('This TextField accepts a single line', 'R1302', 'Set lines on the field to accept more.')
+      // A browser's date and time pickers give complete text or none at all,
+      // so a test cannot enter what a person could not.
+      const picker = pickers[args.kind]
+      if (picker && s.value !== '' && !(picker.shape.test(s.value) && picker.read(s.value)))
+        issue(
+          'A ' + args.kind + ' field gives text such as ' + picker.example + ', or none',
+          'R1302',
+          'Enter "" for a field that is empty or not yet complete.'
+        )
       // "enter" replaces the field and commits it, including blur-only edits.
       if (!args.commitOnBlur || !args.required || s.value.trim()) owner.bind(args.value.path, s.value)
     } else {
