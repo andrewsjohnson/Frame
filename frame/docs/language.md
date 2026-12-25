@@ -747,6 +747,7 @@ For this storage adapter, a new draft made while the write is pending remains in
 | `Column(gap: 12px) { ... }`, `Row { ... }` | Lay out children. The gap is optional. |
 | `Grid(columns: 3) { ... }` | Lay out equal-width tracks. The default is two columns. |
 | `Title("Heading")`, `Text("Count {n}")`, `ErrorText(e)` | Display text. |
+| `Title("Prescriptions", level: 1)` | A heading at a [level](#heading-levels) from 1 to 6. Without `level` it is 2. |
 | `Spinner("Searching…")` | Show an activity indicator with an optional status message. |
 | `Button("Add", onPress: add, enabled: ready)` | Dispatch a named action. Enabled defaults to true. Use `quiet: true` for a secondary button. |
 | `TextField("Search", bind query)` | Edit a String, optionally deferring the write. |
@@ -762,6 +763,10 @@ For this storage adapter, a new draft made while the write is pending remains in
 | `for item, i in items key item.id { ... }` | Also give each row its [position](#positions-in-a-list), from 0. |
 | `match focus { Browsing => Text("Choose") Picked(n) => Title(n) }` | Render the selected case. |
 | `Tally("Home", 0) key round` | Use an Int or String as part of a child's identity. |
+
+#### Heading levels
+
+People who use a screen reader often move through a page by its headings, so the levels are the page's outline. Give a page one `Title` at level 1 that names it. Use 2 for its main sections and 3 for parts of a section, and do not skip a level on the way down. The level is written as a number in the program, and it does not change how a title looks. Style a `Title` to change that.
 
 The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.
 

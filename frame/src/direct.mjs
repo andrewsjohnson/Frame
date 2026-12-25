@@ -215,7 +215,7 @@ export function directModule(ir, plan, fallback) {
       const gated = button && v.args.length === 3 && !!args.enabled
       need(
         (button && (v.args.length === 2 || gated)) ||
-          (['Title', 'Text'].includes(v.name) && v.args.length === 1),
+          (['Title', 'Text'].includes(v.name) && v.args.length === (v.level ? 2 : 1)),
         'the control ' + v.name + ' or one of its arguments'
       )
       const value = label(button ? args.label : args.text)
@@ -253,7 +253,7 @@ export function directModule(ir, plan, fallback) {
         )
       // A script can still send a press to a disabled button, so check again.
       const attach = gated ? able + n + '.onclick=()=>{if(!' + n + '.disabled)' + press + '()};' : ''
-      return `h("${button ? 'button' : v.name === 'Title' ? 'h2' : 'span'}",{${attrs}${extra},ref:${ref(n, attach + 'if(node.textContent!==(' + value + ')){' + write + '}')}},${value})`
+      return `h("${button ? 'button' : v.name === 'Title' ? 'h' + (v.level ?? 2) : 'span'}",{${attrs}${extra},ref:${ref(n, attach + 'if(node.textContent!==(' + value + ')){' + write + '}')}},${value})`
     }
     const views = c.views.map(draw)
     const handlers = c.actions.map((a) => {
