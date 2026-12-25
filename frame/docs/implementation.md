@@ -289,7 +289,7 @@ Run `node tools/rebuild-seed.mjs --check` to verify the checked-in compiler. Use
 
 ## Debug sessions
 
-`createDebugSession(React, ir, options, prior)` wraps a live preview. Access the current host through `debug.session` and use `debug.history` to read the selected branch, steps, position and busy flag. Pass `onHistory` to refresh your UI. Call `debug.seek(step.id, branch.id)` to stage and switch to a checkpoint, then render the replacement host. Use `debug.inspect()` to display current values. For an individual snapshot, use `debug.inspectSnapshot(snapshot)` to get display-only state, props, derived values, status and resources. These projections and `debug.history` hide secret fields, as described in [what the development tools hide](#what-the-development-tools-hide). Use `debug.maskHostValue(value)` for a display that cannot link a host value to its Frame field. It hides the whole value if the program has any secret field. When the build changes or closes, call `debug.dispose()`.
+`createDebugSession(React, ir, options, prior)` wraps a live preview. Access the current host through `debug.session` and use `debug.history` to read the selected branch, steps, position and busy flag. Pass `onHistory` to refresh your UI. Call `debug.seek(step.id, branch.id)` to stage and switch to a checkpoint, then render the replacement host. Use `debug.inspect()` to display current values. For an individual snapshot, use `debug.inspectSnapshot(snapshot)` to get display-only state, props, derived values, status and resources. These projections and `debug.history` hide secret fields, as described in [what the development tools hide](#what-the-development-tools-hide). Use `debug.maskHostValue(value)` for a display that cannot link a host value to its Frame field. It hides the whole value if the program has any secret field. Pass `hideValues: true`, or set `debug.hideValues`, to [hide every value](#hide-every-value) in all of these. When the build changes or closes, call `debug.dispose()`.
 
 ```js
 import { readFileSync } from 'node:fs'
@@ -342,10 +342,30 @@ This is a display safeguard for people building an app, not a security boundary.
 - the running app, including `debug.session` and anything the app itself draws
 - host functions, their logs, and the browser's own developer tools
 - stored data that a program writes with `store.write`
-- values that arrive from a host or a server and were never typed into a marked field
+- values that arrive from a host or a server and were never typed into a marked field, unless you [hide every value](#hide-every-value)
 - the message of a runtime error raised from a value
 
 Test files are written by hand and can be exported with their catalog, so use made-up values in them.
+
+### Hide every value
+
+The rule above covers text that a person types. A record that arrives from a server, such as a patient or an order, is shown as it is. To keep those off a shared screen or out of a bug report, hide every value.
+
+- In a Vite app, tick **Hide values** in the inspector. It covers every Frame root on the page and stays on through hot updates.
+- To fix it on for a whole project, set `frame({ hideValues: true })` in the Vite config. The switch is then ticked and cannot be cleared, and a host's own options cannot turn it off.
+- In your own tool, pass `hideValues: true` to `createDebugSession`, or set `debug.hideValues` at any time. Steps already recorded follow the switch.
+
+With it on, every value in the inspector and the history shows as `••••••`. That covers state, inputs, derived values, the arguments and reply of a read, the before and after of each step, an action's error, and anything given to `debug.maskHostValue`. It includes `true`, `false`, `none`, empty text and the length of a list, since each of those can say something about a person. A row key in a step name is hidden, along with the rest of the name after it.
+
+These stay visible:
+
+- the names of components, fields, actions and reads, and each field's type
+- the order and kind of the steps, and which fields each one changed
+- whether a read is loading, ready or failed, and whether an action is pending
+
+The setting looks at nothing but itself. It does not depend on a value, its type or where it came from, so there is no field to forget. Anything other than `true` or `false` is an error, so a slip cannot leave values on show.
+
+It is the same display safeguard as above, with the same limits. The page still draws the real values, and going back to a step still restores them.
 
 ## Where to extend it
 

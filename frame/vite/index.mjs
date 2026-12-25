@@ -61,7 +61,9 @@ function local(root, file) {
 
 // Each imported entry has its own linker cache. Frame-to-Frame imports are
 // internal to the linker, so Vite needs to know which entries to invalidate.
-export default function frame({ types = true, devtools = true } = {}) {
+export default function frame({ types = true, devtools = true, hideValues = false } = {}) {
+  // A mistyped setting must not leave values on show.
+  if (typeof hideValues !== 'boolean') throw TypeError('hideValues must be true or false')
   const entries = new Map()
   const designs = new Map()
   // The CSS scope alone does not uniquely identify the complete rule table.
@@ -93,7 +95,12 @@ export default function frame({ types = true, devtools = true } = {}) {
       const output = emitReact(ir, {
         entry: basename(file),
         sourceMap: maps ? project.sources : false,
-        vite: { dev: dev && !options?.ssr, devtools, registerDesign: dev ? undefined : registerDesign }
+        vite: {
+          dev: dev && !options?.ssr,
+          devtools,
+          hideValues,
+          registerDesign: dev ? undefined : registerDesign
+        }
       })
       if (types && local(root, file)) writeTypes(file, ir)
       return splitMap(output, dev)

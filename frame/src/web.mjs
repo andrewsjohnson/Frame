@@ -221,7 +221,7 @@ ${runtime(ir, 'vite', shared)}
 export {jsonSource,querySource,createResourceCache}
 export const cssText=emitCSS(program)
 export function configure(options={}) {
-  return createViteComponent(React,live,{sources:{'api.search':searchPresets},...options},${!!shared.devtools})
+  return createViteComponent(React,live,{sources:{'api.search':searchPresets},...options${shared.hideValues ? ',hideValues:true' : ''}},${!!shared.devtools})
 }
 const live=updateFrameModule(import.meta.hot,program)
 export default configure()

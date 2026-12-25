@@ -21,12 +21,12 @@ Open the address that Vite prints. Press **Add 1** twice. In `App.frame`, change
 | --- | --- |
 | Edit a component or a linked Frame file | The plugin compiles the affected entries. Compatible state stays with each mounted instance. A removed field or an incompatible type can reset. |
 | Introduce a compiler error after a successful render | Vite shows a diagnostic. Dismiss it to keep using the last working UI. Saving a correction updates the preview. |
-| Open **Frame** in the bottom corner | Select a mounted root, inspect state and derived values, and step through actions. Acting from an earlier step creates a branch. Reset starts that root over. |
+| Open **Frame** in the bottom corner | Select a mounted root, inspect state and derived values, and step through actions. Acting from an earlier step creates a branch. Reset starts that root over. Tick **Hide values** before you share your screen. |
 | Run `npm test` | Frame runs the starter's interaction tests. |
 | Run `npm run check` | Frame discovers imports, checks the entries and syncs declarations before TypeScript checks the host. |
 | Run `npm run build` | Frame and TypeScript check the app before Vite builds the production modules. Serve the result with `npm run preview`. |
 
-History is local to the open page. A logic edit can start new history while retaining compatible state. Rewinding cannot undo an external write. Frame disables seeking during non-interruptible operations. The inspector and its history are omitted from production. For a development session without recording, set `frame({ devtools: false })`.
+History is local to the open page. A logic edit can start new history while retaining compatible state. Rewinding cannot undo an external write. Frame disables seeking during non-interruptible operations. The inspector and its history are omitted from production. For a development session without recording, set `frame({ devtools: false })`. To keep values out of the inspector for everyone on a project, set `frame({ hideValues: true })`. Names, types and steps stay, and [every value is hidden](implementation.md#hide-every-value).
 
 ## Use an existing Vite project
 

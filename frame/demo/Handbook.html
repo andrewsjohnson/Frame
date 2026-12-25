@@ -4217,7 +4217,7 @@ npm run dev</code></pre></div><p>If you already have the packaged SDK in your cu
 </tr>
 <tr>
 <td>Open <strong>Frame</strong> in the bottom corner</td>
-<td>Select a mounted root, inspect state and derived values, and step through actions. Acting from an earlier step creates a branch. Reset starts that root over.</td>
+<td>Select a mounted root, inspect state and derived values, and step through actions. Acting from an earlier step creates a branch. Reset starts that root over. Tick <strong>Hide values</strong> before you share your screen.</td>
 </tr>
 <tr>
 <td>Run <code>npm test</code></td>
@@ -4233,7 +4233,7 @@ npm run dev</code></pre></div><p>If you already have the packaged SDK in your cu
 </tr>
 </tbody>
 </table></div>
-<p>History is local to the open page. A logic edit can start new history while retaining compatible state. Rewinding cannot undo an external write. Frame disables seeking during non-interruptible operations. The inspector and its history are omitted from production. For a development session without recording, set <code>frame({ devtools: false })</code>.</p>
+<p>History is local to the open page. A logic edit can start new history while retaining compatible state. Rewinding cannot undo an external write. Frame disables seeking during non-interruptible operations. The inspector and its history are omitted from production. For a development session without recording, set <code>frame({ devtools: false })</code>. To keep values out of the inspector for everyone on a project, set <code>frame({ hideValues: true })</code>. Names, types and steps stay, and <a href="#implementation--hide-every-value">every value is hidden</a>.</p>
 <h2 id="vite--use-an-existing-vite-project">Use an existing Vite project</h2>
 <p>Copy the starter's <code>vendor/frame-language.tgz</code> into your project's <code>vendor/</code> directory. Install it with <code>npm install -D ./vendor/frame-language.tgz</code>. Keep the tarball under version control for reproducible installs. Add the plugin alongside the React plugin in your Vite config.</p>
 <div class="block"><div class="codebar"><span>js</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { defineConfig } from 'vite'
@@ -5398,7 +5398,7 @@ function update(source) {
 <p><code>complete(source, offset, { ir, explicit })</code> returns a replacement interval <code>[from, to)</code>, a prefix, a signature and active parameter when available, and ranked items. Offsets count UTF-16 code units. An item's <code>text</code> replaces the interval. Add <code>from</code> to each element of <code>select</code> to get the subsequent selection. The optional <code>ir</code> is the last valid typed program for this document. The editor recovers context from the current text as well as this tree. The scope scan is a best effort on incomplete code. Generated placeholders can still need names from your application.</p>
 <p><code>diagnostics(source, { ir })</code> returns a list of compiler problems with <code>at</code>, <code>end</code>, one-based line and column, code, message, hint and an optional fix. The compiler throws its first error and lists up to eleven further independent ones on <code>error.additional</code>, which is absent when there is only one. Where a problem has one clear spelling candidate, the editor rechecks a temporary copy with it applied and maps further issues back to the original offsets. It stops after five passes, or when nothing unambiguous is left to repair. Fixes are applied individually in the UI. Use the compiler as the final check.</p>
 <h2 id="implementation--debug-sessions">Debug sessions</h2>
-<p><code>createDebugSession(React, ir, options, prior)</code> wraps a live preview. Access the current host through <code>debug.session</code> and use <code>debug.history</code> to read the selected branch, steps, position and busy flag. Pass <code>onHistory</code> to refresh your UI. Call <code>debug.seek(step.id, branch.id)</code> to stage and switch to a checkpoint, then render the replacement host. Use <code>debug.inspect()</code> to display current values. For an individual snapshot, use <code>debug.inspectSnapshot(snapshot)</code> to get display-only state, props, derived values, status and resources. These projections and <code>debug.history</code> hide secret fields, as described in <a href="#implementation--what-the-development-tools-hide">what the development tools hide</a>. Use <code>debug.maskHostValue(value)</code> for a display that cannot link a host value to its Frame field. It hides the whole value if the program has any secret field. When the build changes or closes, call <code>debug.dispose()</code>.</p>
+<p><code>createDebugSession(React, ir, options, prior)</code> wraps a live preview. Access the current host through <code>debug.session</code> and use <code>debug.history</code> to read the selected branch, steps, position and busy flag. Pass <code>onHistory</code> to refresh your UI. Call <code>debug.seek(step.id, branch.id)</code> to stage and switch to a checkpoint, then render the replacement host. Use <code>debug.inspect()</code> to display current values. For an individual snapshot, use <code>debug.inspectSnapshot(snapshot)</code> to get display-only state, props, derived values, status and resources. These projections and <code>debug.history</code> hide secret fields, as described in <a href="#implementation--what-the-development-tools-hide">what the development tools hide</a>. Use <code>debug.maskHostValue(value)</code> for a display that cannot link a host value to its Frame field. It hides the whole value if the program has any secret field. Pass <code>hideValues: true</code>, or set <code>debug.hideValues</code>, to <a href="#implementation--hide-every-value">hide every value</a> in all of these. When the build changes or closes, call <code>debug.dispose()</code>.</p>
 <div class="block"><div class="codebar"><span>js</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { readFileSync } from 'node:fs'
 import { compile, createDebugSession } from './src/index.mjs'
 
@@ -5432,10 +5432,26 @@ debug.dispose()</code></pre></div><p>Checkpoints hold immutable state and its fi
 <li>the running app, including <code>debug.session</code> and anything the app itself draws</li>
 <li>host functions, their logs, and the browser's own developer tools</li>
 <li>stored data that a program writes with <code>store.write</code></li>
-<li>values that arrive from a host or a server and were never typed into a marked field</li>
+<li>values that arrive from a host or a server and were never typed into a marked field, unless you <a href="#implementation--hide-every-value">hide every value</a></li>
 <li>the message of a runtime error raised from a value</li>
 </ul>
 <p>Test files are written by hand and can be exported with their catalog, so use made-up values in them.</p>
+<h3 id="implementation--hide-every-value">Hide every value</h3>
+<p>The rule above covers text that a person types. A record that arrives from a server, such as a patient or an order, is shown as it is. To keep those off a shared screen or out of a bug report, hide every value.</p>
+<ul>
+<li>In a Vite app, tick <strong>Hide values</strong> in the inspector. It covers every Frame root on the page and stays on through hot updates.</li>
+<li>To fix it on for a whole project, set <code>frame({ hideValues: true })</code> in the Vite config. The switch is then ticked and cannot be cleared, and a host's own options cannot turn it off.</li>
+<li>In your own tool, pass <code>hideValues: true</code> to <code>createDebugSession</code>, or set <code>debug.hideValues</code> at any time. Steps already recorded follow the switch.</li>
+</ul>
+<p>With it on, every value in the inspector and the history shows as <code>••••••</code>. That covers state, inputs, derived values, the arguments and reply of a read, the before and after of each step, an action's error, and anything given to <code>debug.maskHostValue</code>. It includes <code>true</code>, <code>false</code>, <code>none</code>, empty text and the length of a list, since each of those can say something about a person. A row key in a step name is hidden, along with the rest of the name after it.</p>
+<p>These stay visible:</p>
+<ul>
+<li>the names of components, fields, actions and reads, and each field's type</li>
+<li>the order and kind of the steps, and which fields each one changed</li>
+<li>whether a read is loading, ready or failed, and whether an action is pending</li>
+</ul>
+<p>The setting looks at nothing but itself. It does not depend on a value, its type or where it came from, so there is no field to forget. Anything other than <code>true</code> or <code>false</code> is an error, so a slip cannot leave values on show.</p>
+<p>It is the same display safeguard as above, with the same limits. The page still draws the real values, and going back to a step still restores them.</p>
 <h2 id="implementation--where-to-extend-it">Where to extend it</h2>
 <p>Stable identifiers for declaration sites would allow more ambitious layout changes to preserve state. Modules with explicit exports and typed interfaces could let the compiler invalidate a changed view without restarting an unchanged resource. Native graphical rendering could consume the same view instructions. The current native terminal target is intentionally smaller.</p>
 <h2 id="implementation--language-sort-tables">Language sort tables</h2>
