@@ -191,7 +191,7 @@ test('text fields check their kinds and lines', () => {
     'lines: 4, showLabel: true'
   ])
     assert.equal(field(args), 'ok', args)
-  assert.match(field('kind: "date"'), /^E0416 .*email/)
+  assert.match(field('kind: "month"'), /^E0416 .*email/)
   assert.match(field('kind: s'), /^E0416/)
   assert.match(field('kind: "email", lines: 3'), /^E0416/)
   assert.match(field('lines: 0'), /^E0416 lines must be/)

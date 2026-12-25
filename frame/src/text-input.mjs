@@ -2,6 +2,11 @@
 // deferred draft semantics. The adapter supplies a checked Frame binding.
 // Let password managers and browsers fill the kinds that they recognize.
 const autofill = { email: 'email', password: 'current-password', tel: 'tel', url: 'url' }
+// A date, a time, or both come from the browser's own picker, which gives
+// text that toDate, toTimeOfDay and toDateTime read, or nothing until it is
+// complete. A number is typed as text with the number keys of a phone.
+const types = { datetime: 'datetime-local', number: 'text', decimal: 'text' }
+const keys = { number: 'numeric', decimal: 'decimal' }
 export function createTextInput(React) {
   const { createElement: h, useState, useRef } = React
   const layout = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect
@@ -45,7 +50,7 @@ export function createTextInput(React) {
         ? { rows: Math.min(50, Math.max(1, p.lines)) }
         : p.commitOnBlur
           ? { rows: 1, 'aria-multiline': false }
-          : { type: p.kind ?? 'text' }),
+          : { type: types[p.kind] ?? p.kind ?? 'text', inputMode: keys[p.kind] }),
       ...attrs,
       'data-commit': p.commitOnBlur ? 'blur' : 'input',
       'data-lines': paragraphs || undefined,

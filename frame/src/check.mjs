@@ -194,7 +194,7 @@ export const yielding = new Set(
   Object.keys(builtins).filter((name) => !original.split(' ').includes(name))
 )
 // Input kinds that browsers support without changing the bound String.
-const inputKinds = ['text', 'email', 'password', 'search', 'tel', 'url']
+const inputKinds = ['text', 'email', 'password', 'search', 'tel', 'url', 'date', 'time', 'datetime', 'number', 'decimal']
 // Resource states are observed via match. They have no public constructors.
 export const resourceType = {
   name: 'Resource',
