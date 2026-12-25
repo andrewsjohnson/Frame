@@ -99,13 +99,13 @@ export const { timeBuiltins, timeValue } = (() => {
     for (const { type, value } of read.formatToParts(ms)) at[type] = +value
     return utc(at.year, at.month, at.day) + ((at.hour % 24) * 3600 + at.minute * 60 + at.second) * 1000
   }
-  function inZone(instant, zone) {
+  function dateTimeIn(instant, zone) {
     const read = reader(zone)
     if (!read) return null
     const ms = Date.parse(instant)
     return new Date(wall(read, ms - (((ms % 1000) + 1000) % 1000))).toISOString().slice(0, 19)
   }
-  function atZone(dateTime, zone) {
+  function instantIn(dateTime, zone) {
     const read = reader(zone)
     if (!read) return null
     const local = Date.parse(dateTime + 'Z')
@@ -147,7 +147,7 @@ export const { timeBuiltins, timeValue } = (() => {
       if (seconds !== (seconds | 0)) throw Error('More seconds than an Int can hold')
       return seconds
     },
-    timeOfDay: (h, m, s) => {
+    timeOfDay: (h, m, s = 0) => {
       if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59)
         throw Error(`No such time of day: hour ${h}, minute ${m}, second ${s}`)
       return `${two(h)}:${two(m)}:${two(s)}`
@@ -162,14 +162,15 @@ export const { timeBuiltins, timeValue } = (() => {
     dateTimeText: (dateTime) => dateTime,
     dateOf: (dateTime) => dateTime.slice(0, 10),
     timeOf: (dateTime) => dateTime.slice(11),
-    inZone,
-    atZone,
+    dateTimeIn,
+    instantIn,
     duration: (h, m, s) => span((h * 60 + m) * 60000 + s * 1000),
     inHours: (duration) => whole(duration, 3600000),
     inMinutes: (duration) => whole(duration, 60000),
     inSeconds: (duration) => whole(duration, 1000),
-    addTime: (instant, duration) => later(instant, duration),
-    timeBetween: (from, to) => Date.parse(to) - Date.parse(from)
+    inMilliseconds: (duration) => whole(duration, 1),
+    addDuration: (instant, duration) => later(instant, duration),
+    durationBetween: (from, to) => Date.parse(to) - Date.parse(from)
   }
 
   // Other spellings of the same moment, such as an offset, become the one above.

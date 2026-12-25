@@ -117,7 +117,7 @@ test('only an awaiting handler sees a mutation, separate from storage, reads and
   assert.deepEqual(
     at('component App(server:String){state title=server action save(){edit{title=server}} view{Text(ti^')
       .names,
-    ['title', 'timeBetween', 'timeOf', 'timeOfDay', 'timeOfDayText']
+    ['title', 'timeOf', 'timeOfDay', 'timeOfDayText']
   )
 })
 

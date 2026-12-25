@@ -137,6 +137,10 @@ component A() {
 
 test('a time of day, and a date and time without a zone, are checked text', () => {
   assert.equal(time.timeOfDay(9, 30, 0), '09:30:00')
+  // Seconds can be left out.
+  assert.equal(text('view { Text(timeOfDayText(timeOfDay(9, 30))) }'), '09:30:00')
+  assert.equal(text('view { Text(timeOfDayText(timeOfDay(9, 30, 15))) }'), '09:30:15')
+  assert.match(code(wrap('let t = timeOfDay(9) view { }')), /^E0302/)
   assert.equal(time.toTimeOfDay('09:30'), '09:30:00')
   assert.equal(time.toTimeOfDay('23:59:59'), '23:59:59')
   for (const bad of ['24:00', '9:30', '09:60', '09:30:60', '09:30:00Z', 'noon'])
@@ -175,11 +179,15 @@ test('a duration is written with a unit, adds up, and moves a moment', () => {
   assert.equal(text('view { Text("{inSeconds(90min)}") }'), '5400')
   assert.equal(text('view { Text("{inMinutes(1h + 30min - 30s)}") }'), '89')
   assert.equal(text('view { Text("{inHours(duration(2, 59, 59))}") }'), '2')
+  assert.equal(text('view { Text("{inMilliseconds(1s + 250ms)}") }'), '1250')
   assert.equal(text('view { Text("{1h == 60min} {90min > 1h} {250ms < 1s}") }'), 'true true true')
-  assert.equal(time.addTime('2026-01-01T00:00:00.000Z', 5400000), '2026-01-01T01:30:00.000Z')
-  assert.equal(time.timeBetween('2026-01-01T00:00:00.000Z', '2025-12-31T23:59:59.500Z'), -500)
+  assert.equal(time.addDuration('2026-01-01T00:00:00.000Z', 5400000), '2026-01-01T01:30:00.000Z')
+  assert.equal(time.durationBetween('2026-01-01T00:00:00.000Z', '2025-12-31T23:59:59.500Z'), -500)
   // Far more than an Int of seconds holds, and still exact.
-  assert.equal(time.timeBetween('0001-01-01T00:00:00.000Z', '9999-12-31T23:59:59.999Z'), 315537897599999)
+  assert.equal(
+    time.durationBetween('0001-01-01T00:00:00.000Z', '9999-12-31T23:59:59.999Z'),
+    315537897599999
+  )
   assert.throws(() => time.inSeconds(315537897599999), /Int can hold/)
   assert.match(code(wrap('let d = 1h * 2 view { }')), /^E0301/)
   // In state it takes += and -=, and it can be negative.
@@ -209,22 +217,22 @@ test('a duration is written with a unit, adds up, and moves a moment', () => {
 
 test('a moment is read in a zone, and a local time is placed in one', () => {
   const ny = 'America/New_York'
-  assert.equal(time.inZone('2026-03-08T06:59:59.000Z', ny), '2026-03-08T01:59:59')
-  assert.equal(time.inZone('2026-03-08T07:00:00.750Z', ny), '2026-03-08T03:00:00')
-  assert.equal(time.inZone('2026-03-08T07:00:00.000Z', 'Asia/Kathmandu'), '2026-03-08T12:45:00')
-  assert.equal(time.atZone('2026-06-01T09:30:00', ny), '2026-06-01T13:30:00.000Z')
+  assert.equal(time.dateTimeIn('2026-03-08T06:59:59.000Z', ny), '2026-03-08T01:59:59')
+  assert.equal(time.dateTimeIn('2026-03-08T07:00:00.750Z', ny), '2026-03-08T03:00:00')
+  assert.equal(time.dateTimeIn('2026-03-08T07:00:00.000Z', 'Asia/Kathmandu'), '2026-03-08T12:45:00')
+  assert.equal(time.instantIn('2026-06-01T09:30:00', ny), '2026-06-01T13:30:00.000Z')
   // Clocks went from 02:00 to 03:00, so 02:30 never happened. It moves on by the gap.
-  assert.equal(time.atZone('2026-03-08T02:30:00', ny), '2026-03-08T07:30:00.000Z')
-  assert.equal(time.inZone('2026-03-08T07:30:00.000Z', ny), '2026-03-08T03:30:00')
+  assert.equal(time.instantIn('2026-03-08T02:30:00', ny), '2026-03-08T07:30:00.000Z')
+  assert.equal(time.dateTimeIn('2026-03-08T07:30:00.000Z', ny), '2026-03-08T03:30:00')
   // Clocks went from 02:00 back to 01:00, so 01:30 happened twice. The earlier one is taken.
-  assert.equal(time.atZone('2026-11-01T01:30:00', ny), '2026-11-01T05:30:00.000Z')
+  assert.equal(time.instantIn('2026-11-01T01:30:00', ny), '2026-11-01T05:30:00.000Z')
   // A half-hour change.
-  assert.equal(time.atZone('2026-10-04T02:15:00', 'Australia/Lord_Howe'), '2026-10-03T15:45:00.000Z')
-  assert.equal(time.inZone('2026-01-01T00:00:00.000Z', 'Mars/Base'), null)
-  assert.equal(time.atZone('2026-01-01T00:00:00', 'Mars/Base'), null)
+  assert.equal(time.instantIn('2026-10-04T02:15:00', 'Australia/Lord_Howe'), '2026-10-03T15:45:00.000Z')
+  assert.equal(time.dateTimeIn('2026-01-01T00:00:00.000Z', 'Mars/Base'), null)
+  assert.equal(time.instantIn('2026-01-01T00:00:00', 'Mars/Base'), null)
   assert.equal(
     text(`let slot = dateTime(date(2026, 6, 1), timeOfDay(9, 30, 0))
-  view { if let at = atZone(slot, "America/New_York") { Text(instantText(at)) } else { Text("none") } }`),
+  view { if let at = instantIn(slot, "America/New_York") { Text(instantText(at)) } else { Text("none") } }`),
     '2026-06-01T13:30:00.000Z'
   )
 })
@@ -247,7 +255,7 @@ test('placing a local time in a zone agrees with the zone for every kind of hour
     // Whole seconds between 1975 and 2040.
     const ms = (157766400 + next(2051222400)) * 1000
     const instant = new Date(ms).toISOString()
-    const local = time.inZone(instant, zone)
+    const local = time.dateTimeIn(instant, zone)
     const host = new Intl.DateTimeFormat('sv-SE', {
       timeZone: zone,
       dateStyle: 'short',
@@ -256,10 +264,10 @@ test('placing a local time in a zone agrees with the zone for every kind of hour
       .format(ms)
       .replace(' ', 'T')
     assert.equal(local, host, zone + ' ' + instant)
-    const back = Date.parse(time.atZone(local, zone))
+    const back = Date.parse(time.instantIn(local, zone))
     // Either the same moment, or the earlier of two that share this local time.
     assert.ok(back <= ms && ms - back <= 2 * 3600000, zone + ' ' + instant)
-    assert.equal(time.inZone(new Date(back).toISOString(), zone), local)
+    assert.equal(time.dateTimeIn(new Date(back).toISOString(), zone), local)
   }
   // A local time that never happened lands just after the gap, at a real time.
   for (const [zone, gap] of [
@@ -267,7 +275,10 @@ test('placing a local time in a zone agrees with the zone for every kind of hour
     ['Europe/London', '2026-03-29T01:']
   ])
     for (let minute = 0; minute < 60; minute += 7) {
-      const moved = time.inZone(time.atZone(gap + String(minute).padStart(2, '0') + ':00', zone), zone)
+      const moved = time.dateTimeIn(
+        time.instantIn(gap + String(minute).padStart(2, '0') + ':00', zone),
+        zone
+      )
       assert.equal(time.minute(time.timeOf(moved)), minute)
       assert.equal(time.hour(time.timeOf(moved)), +gap.slice(11, 13) + 1)
     }

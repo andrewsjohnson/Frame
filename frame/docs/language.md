@@ -101,17 +101,17 @@ A `DateTime` is not a moment. The same slot is a different moment in New York an
 
 ```frame
 component Visit(booked: Instant, clinicZone: String) {
-    let opens = timeOfDay(8, 0, 0)
+    let opens = timeOfDay(8, 0)
     let length = 1h + 30min
 
     view {
         Column {
-            if let local = inZone(booked, clinicZone) {
+            if let local = dateTimeIn(booked, clinicZone) {
                 Text("Starts {timeOfDayText(timeOf(local))}")
                 if timeOf(local) < opens { Text("Before opening") }
             }
             Text("Lasts {inMinutes(length)} minutes")
-            Text("Ends {instantText(addTime(booked, length))}")
+            Text("Ends {instantText(addDuration(booked, length))}")
         }
     }
 }
@@ -119,28 +119,30 @@ component Visit(booked: Instant, clinicZone: String) {
 
 | Function | Result |
 | --- | --- |
-| `timeOfDay(hour, minute, second)` | A `TimeOfDay`. A time that does not exist is a runtime error. |
+| `timeOfDay(hour, minute)` | A `TimeOfDay`. Add a third number for seconds. A time that does not exist is a runtime error. |
 | `toTimeOfDay(text)` | `TimeOfDay?` from `09:30` or `09:30:00`. |
 | `hour`, `minute`, `second` | Parts of a `TimeOfDay`. |
 | `dateTime(date, time)` | A `DateTime`. |
 | `toDateTime(text)` | `DateTime?` from `2026-12-24T09:30` with no `Z` and no offset. |
 | `dateOf`, `timeOf` | The `Date` and the `TimeOfDay` of a `DateTime`. |
 | `timeOfDayText`, `dateTimeText` | ISO text. |
-| `inZone(instant, zone)` | `DateTime?`, what the clock on the wall reads in that zone. Fractions of a second are dropped. |
-| `atZone(dateTime, zone)` | `Instant?`, the moment when the clock in that zone reads that time. |
+| `dateTimeIn(instant, zone)` | `DateTime?`, what the clock on the wall reads in that zone. Fractions of a second are dropped. |
+| `instantIn(dateTime, zone)` | `Instant?`, the moment when the clock in that zone reads that time. |
 | `duration(hours, minutes, seconds)` | A `Duration` from numbers. |
-| `inHours`, `inMinutes`, `inSeconds` | Whole units of a `Duration` as an `Int`, rounded toward zero. |
-| `addTime(instant, duration)` | A new `Instant`. |
-| `timeBetween(from, to)` | A `Duration`, negative when `to` is earlier. |
+| `inHours`, `inMinutes`, `inSeconds`, `inMilliseconds` | Whole units of a `Duration` as an `Int`, rounded toward zero. More than an `Int` holds is a runtime error. |
+| `addDuration(instant, duration)` | A new `Instant`. |
+| `durationBetween(from, to)` | A `Duration`, negative when `to` is earlier. |
 
-A zone is a name such as `"America/New_York"`. `inZone` and `atZone` give `none` for a name the host does not know.
+A zone is a name such as `"America/New_York"`. `dateTimeIn` and `instantIn` are each named for what they give back, and both give `none` for a zone name the host does not know.
 
-Twice a year a zone's clocks change, and `atZone` settles both cases the same way every time:
+Twice a year a zone's clocks change, and `instantIn` settles both cases the same way every time:
 
 - When clocks go forward, an hour never happens. A time inside it moves on by the size of the gap, so 02:30 becomes 03:30.
 - When clocks go back, an hour happens twice. The earlier of the two is taken.
 
 Write a `Duration` as a whole number and a unit with no space: `250ms`, `30s`, `90min` or `2h`. Durations add and subtract with `+` and `-`, and compare with `<`, `>` and `==`. They do not multiply, so build a counted one with `duration(0, count * 15, 0)`. The older `addSeconds`, `addMinutes`, `addHours` and `secondsBetween` still take and give an `Int`.
+
+In these names, "time" always means the reading on a clock, as in `timeOf` and `TimeOfDay`. A length of time is always a "duration".
 
 All three compare and work as `sortBy` keys. A `TimeOfDay` and a `DateTime` take no arithmetic.
 

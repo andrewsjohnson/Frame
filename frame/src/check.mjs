@@ -140,7 +140,7 @@ export const builtins = {
   addMinutes: { args: ['instant:Instant', 'count:Int'], result: 'Instant' },
   addHours: { args: ['instant:Instant', 'count:Int'], result: 'Instant' },
   secondsBetween: { args: ['from:Instant', 'to:Instant'], result: 'Int' },
-  timeOfDay: { args: ['hour:Int', 'minute:Int', 'second:Int'], result: 'TimeOfDay' },
+  timeOfDay: { args: ['hour:Int', 'minute:Int', 'second:Int?'], result: 'TimeOfDay' },
   toTimeOfDay: { args: ['text:String'], result: '?<TimeOfDay>' },
   timeOfDayText: { args: ['time:TimeOfDay'], result: 'String' },
   hour: { args: ['time:TimeOfDay'], result: 'Int' },
@@ -151,14 +151,15 @@ export const builtins = {
   dateTimeText: { args: ['dateTime:DateTime'], result: 'String' },
   dateOf: { args: ['dateTime:DateTime'], result: 'Date' },
   timeOf: { args: ['dateTime:DateTime'], result: 'TimeOfDay' },
-  inZone: { args: ['instant:Instant', 'zone:String'], result: '?<DateTime>' },
-  atZone: { args: ['dateTime:DateTime', 'zone:String'], result: '?<Instant>' },
+  dateTimeIn: { args: ['instant:Instant', 'zone:String'], result: '?<DateTime>' },
+  instantIn: { args: ['dateTime:DateTime', 'zone:String'], result: '?<Instant>' },
   duration: { args: ['hours:Int', 'minutes:Int', 'seconds:Int'], result: 'Duration' },
   inHours: { args: ['duration:Duration'], result: 'Int' },
   inMinutes: { args: ['duration:Duration'], result: 'Int' },
   inSeconds: { args: ['duration:Duration'], result: 'Int' },
-  addTime: { args: ['instant:Instant', 'duration:Duration'], result: 'Instant' },
-  timeBetween: { args: ['from:Instant', 'to:Instant'], result: 'Duration' }
+  inMilliseconds: { args: ['duration:Duration'], result: 'Int' },
+  addDuration: { args: ['instant:Instant', 'duration:Duration'], result: 'Instant' },
+  durationBetween: { args: ['from:Instant', 'to:Instant'], result: 'Duration' }
 }
 // Time types came after 1.0, so a project's own type with one of these names wins.
 export const timeTypes = ['Date', 'Instant', 'TimeOfDay', 'DateTime', 'Duration']
@@ -172,9 +173,9 @@ const timeText = {
 }
 const timeMaths = {
   Date: 'Use addDays or daysBetween.',
-  Instant: 'Use addTime or timeBetween.',
+  Instant: 'Use addDuration or durationBetween.',
   TimeOfDay: 'Use hour, minute and second.',
-  DateTime: 'Place it in a zone with atZone first.',
+  DateTime: 'Place it in a zone with instantIn first.',
   Duration: 'Use duration and inSeconds.'
 }
 // map also accepts a callback that takes each item's position.
@@ -1817,7 +1818,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           zone,
           type === 'Date' ? 'A Date is the same day in every zone' : 'A ' + type + ' has no zone',
           'E0420',
-          type === 'DateTime' ? 'Remove zone:, or place it in a zone with atZone first.' : 'Remove zone:.'
+          type === 'DateTime' ? 'Remove zone:, or place it in a zone with instantIn first.' : 'Remove zone:.'
         )
       const name = quoted(zone.value)
       const zoneType = read(zone.value, 'String')
