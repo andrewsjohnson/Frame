@@ -1501,7 +1501,7 @@ component Example(start: Int = 2) {
             Time(sent, zone: &quot;Europe/Paris&quot;, pattern: &quot;EEEE d MMMM yyyy 'at' HH:mm&quot;)
         }
     }
-}</code></pre></div><p>A relative time counts from the present moment, so only the browser writes it. The server sends an empty <code>&lt;time datetime&gt;</code>, and the page fills it in and keeps it current, checking every ten seconds. It needs a client component and takes no <code>zone</code>, <code>date</code>, <code>time</code> or <code>pattern</code>. Under a minute reads &quot;now&quot;. After that it counts whole minutes, hours, days, weeks, months and years, where a day is 24 hours, a month 30 days and a year 365 days. A <code>Date</code> is compared with the reader's own calendar day, and reads &quot;yesterday&quot;, &quot;today&quot; or &quot;tomorrow&quot; when it is one of those. Frame tests cannot see relative text, so test the value itself.</p>
+}</code></pre></div><p>A relative time counts from the present moment, so only the browser writes it. The server sends an empty <code>&lt;time datetime&gt;</code>, and the page fills it in and keeps it current, checking every ten seconds. It needs a client component and takes no <code>zone</code>, <code>date</code>, <code>time</code> or <code>pattern</code>. Under a minute reads &quot;now&quot;. After that it counts whole minutes, hours, days, weeks, months and years, where a day is 24 hours, a month 30 days and a year 365 days. A <code>Date</code> is compared with the reader's own calendar day, and reads &quot;yesterday&quot;, &quot;today&quot; or &quot;tomorrow&quot; when it is one of those. A Frame test sets its own present moment and reader's zone, so it can check these words. See <a href="#testing--dates-and-the-present-moment">Dates and the present moment</a>.</p>
 <p><code>locale</code>, <code>date</code>, <code>time</code>, <code>pattern</code> and <code>relative</code> are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. For a named zone the host supplies the rules, and nothing else. An unknown zone in quotes is a compile error. A name that arrives while running and that the host does not know never stops the page: <code>Time</code> writes the moment in UTC and adds &quot;UTC&quot;, as in &quot;Mar 8, 2026, 7:05 AM UTC&quot;. That can happen when a browser has older zone data than the server, so the server's text and the browser's can differ for that one name. <code>UTC</code> and offsets do not depend on the host at all. A program with its own <code>Time</code> component keeps it.</p>
 <p>Years run from 0001 to 9999. Server and browser hold a <code>Date</code>, an <code>Instant</code>, a <code>TimeOfDay</code> and a <code>DateTime</code> as ISO text, and TypeScript sees <code>string</code>. A <code>Duration</code> is a whole number of milliseconds, and TypeScript sees <code>number</code>. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with <code>perform clock.instant()</code>.</p>
 <p>A program that declares its own type with one of these five names keeps it, and a function of yours with the name of a built-in takes precedence over it.</p>
@@ -4324,7 +4324,7 @@ node bin/frame.mjs test tests/Quick.test.frame
 node bin/frame.mjs test --changed --explain
 node bin/frame.mjs catalog tests/Quick.test.frame</code></pre></div><p>The last command runs the suite and writes a <a href="#catalog">component catalog</a> to standard output. A failed assertion exits with status 1 and keeps its failure in the JSON. A parse or type error stops before execution. A clean <code>check</code> means the names, data and assertions type-check. It does not mean the assertions passed.</p>
 <h2 id="testing--write-a-case">Write a case</h2>
-<p>Choose a unique quoted title and start each case with one <code>mount</code>. Supply literal arguments by position or name. Omitted optional inputs use their defaults. Use typed data such as integers, booleans, colors, strings, records, lists and variant constructors. Wrap a component that expects callbacks or bindings in a small Frame component that supplies them. Each case needs at least one <code>expect</code>.</p>
+<p>Choose a unique quoted title and start each case with one <code>mount</code>. Supply literal arguments by position or name. Omitted optional inputs use their defaults. Use typed data such as integers, booleans, colors, strings, records, lists and variant constructors. Write a <code>Date</code>, an <code>Instant</code>, a <code>TimeOfDay</code> or a <code>DateTime</code> as quoted text, the way a server sends it, and a <code>Duration</code> as <code>90min</code>. Wrap a component that expects callbacks or bindings in a small Frame component that supplies them. Each case needs at least one <code>expect</code>.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -4336,6 +4336,10 @@ node bin/frame.mjs catalog tests/Quick.test.frame</code></pre></div><p>The last 
 <tr>
 <td><code>mount Counter(initial: 7)</code></td>
 <td>Start a Frame client component with known inputs.</td>
+</tr>
+<tr>
+<td><code>mount Posted() at &quot;2026-03-08T02:00:00Z&quot; in &quot;Asia/Tokyo&quot;</code></td>
+<td>Start at a chosen moment, for a reader in a chosen zone. See <a href="#testing--dates-and-the-present-moment">Dates and the present moment</a>.</td>
 </tr>
 <tr>
 <td><code>press &quot;Add 1&quot;</code></td>
@@ -4372,6 +4376,10 @@ node bin/frame.mjs catalog tests/Quick.test.frame</code></pre></div><p>The last 
 <tr>
 <td><code>expect Title(&quot;Count is 1&quot;)</code></td>
 <td>Find at least one matching widget in the rendered Frame tree, including nested components and slots.</td>
+</tr>
+<tr>
+<td><code>expect Time(&quot;3 minutes ago&quot;)</code></td>
+<td>Find a <code>Time</code> by the words a reader sees.</td>
 </tr>
 <tr>
 <td><code>expect absent Spinner()</code></td>
@@ -4413,6 +4421,29 @@ test &quot;The search waits until the last millisecond&quot; {
     expect Text(&quot;No matches. Try ocean, ember or iris.&quot;)
     expect absent Spinner()
 }</code></pre></div><p><a href="#source-tests-rename-test-frame">Rename</a> captures two writes, resolves the second one, answers the refreshed read and rejects the first write late. It checks both the visible title and the save status. <a href="#source-tests-tasks-test-frame">Tasks</a> edits a filtered row. <a href="#source-tests-library-test-frame">Library</a> follows imports. <a href="#source-tests-styles-test-frame">Styles</a> checks a child event and the resulting text.</p>
+<h2 id="testing--dates-and-the-present-moment">Dates and the present moment</h2>
+<p>A test has its own present moment and its own reader. Neither comes from the machine that runs it, so a case gives the same result on a laptop in Sydney and a build server in Oregon.</p>
+<p>Set them after <code>mount</code>. <code>at</code> takes a moment with <code>Z</code> or an offset. <code>in</code> takes a zone name such as <code>America/Los_Angeles</code>, an offset such as <code>+05:30</code>, or <code>UTC</code>. Leave either one out, and the case starts at the Unix epoch, 1970-01-01T00:00:00Z, read in UTC.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import &quot;./fixtures/Posted.frame&quot;
+
+test &quot;A reader in Los Angeles sees their own evening&quot; {
+    mount Posted() at &quot;2026-03-08T02:00:00Z&quot; in &quot;America/Los_Angeles&quot;
+    let posts = take feed.posts()
+    resolve posts with [Post(title: &quot;Tide tables&quot;, sent: &quot;2026-03-08T01:30:00Z&quot;, due: &quot;2026-03-07&quot;)]
+    expect Time(&quot;Mar 7, 2026, 5:30 PM&quot;)
+    expect Time(&quot;30 minutes ago&quot;)
+    expect Time(&quot;today&quot;)
+    advance 30min
+    expect Time(&quot;1 hour ago&quot;)
+    expect absent Time(&quot;30 minutes ago&quot;)
+}</code></pre></div><p>This is <a href="#source-tests-posted-test-frame">Posted.test.frame</a>. The same post reads &quot;yesterday&quot; to a reader in Tokyo, and the file checks that too.</p>
+<ul>
+<li><code>expect Time(&quot;…&quot;)</code> matches the words a reader sees. That covers the two kinds only a browser writes, which are a relative time and an <code>Instant</code> with no <code>zone</code>.</li>
+<li><code>advance</code> is the only thing that moves the moment. Relative words follow it at once. A test does not wait for the ten-second check a page uses.</li>
+<li><code>perform clock.instant()</code> and <code>perform clock.now()</code> return the same moment, so a value the program stamps agrees with the words on screen.</li>
+<li>Some languages put a narrow space inside a date, such as the one before AM. Write an ordinary space. A <code>Time</code> matches either.</li>
+<li>A recorded view keeps the words the run saw, so a trace or a <a href="#catalog">catalog</a> is the same on every machine.</li>
+</ul>
 <h2 id="testing--debug-a-failure">Debug a failure</h2>
 <p>In the playground, choose <strong>Tests</strong> for any of these examples. The test editor has its own drafts, completions and diagnostics. Edit one expected title and press <strong>Run tests</strong> or Ctrl+Enter. <strong>Go to failure</strong> selects the failing instruction. Select a case to see its trace and choose any step to jump to source. On a phone use <strong>Test source</strong>, <strong>Results</strong> and <strong>Catalog</strong>. Changes clear previous results. Restore test source to return to the example.</p>
 <p>Tests run the current compiled version in isolation. Existing preview state and local writes stay separate. The test host covers the Frame widget tree, bindings, keyed children, slots, typed reads and writes. Use browser and host integration tests for CSS layout, focus, real React adapters, external storage, server rendering and authorization. The host cannot press arbitrary DOM nodes or mount a server page.</p>
@@ -8037,6 +8068,41 @@ test &quot;Remix changes the study without changing its controls&quot; {
     expect Text(&quot;170 trails&quot;)
     expect Toggle(&quot;Compact&quot;)
     expect Slider(&quot;Trails&quot;)
+}</code></pre></div></article><article id="source-tests-posted-test-frame" hidden><p class="eyebrow">Archive file</p><h1>tests/Posted.test.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import &quot;./fixtures/Posted.frame&quot;
+
+test &quot;A reader in Los Angeles sees their own evening&quot; {
+    mount Posted() at &quot;2026-03-08T02:00:00Z&quot; in &quot;America/Los_Angeles&quot;
+    let posts = take feed.posts()
+    resolve posts with [Post(title: &quot;Tide tables&quot;, sent: &quot;2026-03-08T01:30:00Z&quot;, due: &quot;2026-03-07&quot;)]
+    expect Time(&quot;Mar 7, 2026, 5:30 PM&quot;)
+    expect Time(&quot;30 minutes ago&quot;)
+    expect Time(&quot;today&quot;)
+    advance 30min
+    expect Time(&quot;1 hour ago&quot;)
+    expect absent Time(&quot;30 minutes ago&quot;)
+}
+
+test &quot;The same post reads differently in Tokyo&quot; {
+    mount Posted() at &quot;2026-03-08T02:00:00Z&quot; in &quot;Asia/Tokyo&quot;
+    let posts = take feed.posts()
+    resolve posts with [Post(title: &quot;Tide tables&quot;, sent: &quot;2026-03-08T01:30:00Z&quot;, due: &quot;2026-03-07&quot;)]
+    expect Time(&quot;Mar 8, 2026, 10:30 AM&quot;)
+    expect Time(&quot;30 minutes ago&quot;)
+    expect Time(&quot;yesterday&quot;)
+}
+
+test &quot;A case with no moment starts at the Unix epoch in UTC&quot; {
+    mount Posted()
+    let posts = take feed.posts()
+    resolve posts with [Post(title: &quot;First light&quot;, sent: &quot;1969-12-31T23:57:00Z&quot;, due: &quot;1970-01-02&quot;)]
+    expect Time(&quot;Dec 31, 1969, 11:57 PM&quot;)
+    expect Time(&quot;3 minutes ago&quot;)
+    expect Time(&quot;tomorrow&quot;)
+    press &quot;Mark as read&quot;
+    expect Time(&quot;now&quot;)
+    advance 5min
+    expect Time(&quot;5 minutes ago&quot;)
+    expect Time(&quot;8 minutes ago&quot;)
 }</code></pre></div></article><article id="source-tests-tidepress-test-frame" hidden><p class="eyebrow">Archive file</p><h1>tests/Tidepress.test.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import &quot;../examples/tidepress/Studio.frame&quot;
 
 test &quot;A declined title keeps the editable draft and does not invalidate the shelf&quot; {

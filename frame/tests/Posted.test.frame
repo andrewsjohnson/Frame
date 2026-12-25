@@ -1,0 +1,36 @@
+import "./fixtures/Posted.frame"
+
+test "A reader in Los Angeles sees their own evening" {
+    mount Posted() at "2026-03-08T02:00:00Z" in "America/Los_Angeles"
+    let posts = take feed.posts()
+    resolve posts with [Post(title: "Tide tables", sent: "2026-03-08T01:30:00Z", due: "2026-03-07")]
+    expect Time("Mar 7, 2026, 5:30 PM")
+    expect Time("30 minutes ago")
+    expect Time("today")
+    advance 30min
+    expect Time("1 hour ago")
+    expect absent Time("30 minutes ago")
+}
+
+test "The same post reads differently in Tokyo" {
+    mount Posted() at "2026-03-08T02:00:00Z" in "Asia/Tokyo"
+    let posts = take feed.posts()
+    resolve posts with [Post(title: "Tide tables", sent: "2026-03-08T01:30:00Z", due: "2026-03-07")]
+    expect Time("Mar 8, 2026, 10:30 AM")
+    expect Time("30 minutes ago")
+    expect Time("yesterday")
+}
+
+test "A case with no moment starts at the Unix epoch in UTC" {
+    mount Posted()
+    let posts = take feed.posts()
+    resolve posts with [Post(title: "First light", sent: "1969-12-31T23:57:00Z", due: "1970-01-02")]
+    expect Time("Dec 31, 1969, 11:57 PM")
+    expect Time("3 minutes ago")
+    expect Time("tomorrow")
+    press "Mark as read"
+    expect Time("now")
+    advance 5min
+    expect Time("5 minutes ago")
+    expect Time("8 minutes ago")
+}

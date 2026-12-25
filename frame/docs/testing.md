@@ -30,11 +30,12 @@ The last command runs the suite and writes a [component catalog](catalog.md) to 
 
 ## Write a case
 
-Choose a unique quoted title and start each case with one `mount`. Supply literal arguments by position or name. Omitted optional inputs use their defaults. Use typed data such as integers, booleans, colors, strings, records, lists and variant constructors. Wrap a component that expects callbacks or bindings in a small Frame component that supplies them. Each case needs at least one `expect`.
+Choose a unique quoted title and start each case with one `mount`. Supply literal arguments by position or name. Omitted optional inputs use their defaults. Use typed data such as integers, booleans, colors, strings, records, lists and variant constructors. Write a `Date`, an `Instant`, a `TimeOfDay` or a `DateTime` as quoted text, the way a server sends it, and a `Duration` as `90min`. Wrap a component that expects callbacks or bindings in a small Frame component that supplies them. Each case needs at least one `expect`.
 
 | Step | What it does |
 | --- | --- |
 | `mount Counter(initial: 7)` | Start a Frame client component with known inputs. |
+| `mount Posted() at "2026-03-08T02:00:00Z" in "Asia/Tokyo"` | Start at a chosen moment, for a reader in a chosen zone. See [Dates and the present moment](#dates-and-the-present-moment). |
 | `press "Add 1"` | Invoke one enabled button with this exact label. |
 | `enter "sea" into "Search presets"` | Replace and commit one text field, including a field configured to commit on blur. |
 | `choose "Utah" from "State"` | Choose one option of a `Select` by its visible text. Use the placeholder text to clear an optional field. |
@@ -44,6 +45,7 @@ Choose a unique quoted title and start each case with one `mount`. Supply litera
 | `resolve req with []` | Supply a checked response to a read or write. |
 | `reject req with "Offline"` | Supply an error to the same handle. |
 | `expect Title("Count is 1")` | Find at least one matching widget in the rendered Frame tree, including nested components and slots. |
+| `expect Time("3 minutes ago")` | Find a `Time` by the words a reader sees. |
 | `expect absent Spinner()` | Require no spinner. Omit a widget label to match any label. |
 | `expect disabled Button("Reset")` | Require exactly one matching button and check its state. `enabled` works too. |
 | `expect calls api.search == 1` | Count actual calls started since mount, including ones later canceled. |
@@ -76,6 +78,36 @@ test "The search waits until the last millisecond" {
 ```
 
 [Rename](../tests/Rename.test.frame) captures two writes, resolves the second one, answers the refreshed read and rejects the first write late. It checks both the visible title and the save status. [Tasks](../tests/Tasks.test.frame) edits a filtered row. [Library](../tests/Library.test.frame) follows imports. [Styles](../tests/Styles.test.frame) checks a child event and the resulting text.
+
+## Dates and the present moment
+
+A test has its own present moment and its own reader. Neither comes from the machine that runs it, so a case gives the same result on a laptop in Sydney and a build server in Oregon.
+
+Set them after `mount`. `at` takes a moment with `Z` or an offset. `in` takes a zone name such as `America/Los_Angeles`, an offset such as `+05:30`, or `UTC`. Leave either one out, and the case starts at the Unix epoch, 1970-01-01T00:00:00Z, read in UTC.
+
+```frame
+import "./fixtures/Posted.frame"
+
+test "A reader in Los Angeles sees their own evening" {
+    mount Posted() at "2026-03-08T02:00:00Z" in "America/Los_Angeles"
+    let posts = take feed.posts()
+    resolve posts with [Post(title: "Tide tables", sent: "2026-03-08T01:30:00Z", due: "2026-03-07")]
+    expect Time("Mar 7, 2026, 5:30 PM")
+    expect Time("30 minutes ago")
+    expect Time("today")
+    advance 30min
+    expect Time("1 hour ago")
+    expect absent Time("30 minutes ago")
+}
+```
+
+This is [Posted.test.frame](../tests/Posted.test.frame). The same post reads "yesterday" to a reader in Tokyo, and the file checks that too.
+
+- `expect Time("…")` matches the words a reader sees. That covers the two kinds only a browser writes, which are a relative time and an `Instant` with no `zone`.
+- `advance` is the only thing that moves the moment. Relative words follow it at once. A test does not wait for the ten-second check a page uses.
+- `perform clock.instant()` and `perform clock.now()` return the same moment, so a value the program stamps agrees with the words on screen.
+- Some languages put a narrow space inside a date, such as the one before AM. Write an ordinary space. A `Time` matches either.
+- A recorded view keeps the words the run saw, so a trace or a [catalog](catalog.md) is the same on every machine.
 
 ## Debug a failure
 
