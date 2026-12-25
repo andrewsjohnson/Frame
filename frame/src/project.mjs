@@ -128,7 +128,14 @@ export function isJSModule(raw) {
 // Mask those ranges so the parser retains original UTF-16 offsets.
 function header(source, file, { syntaxOnly = false } = {}) {
   if (source.length > 100000) problem(file, 0, 'Source exceeds 100,000 characters', 'E0102')
-  const tokens = scan(source, 0)
+  // Unreadable text is reported when the body is parsed, with its neighbours.
+  // Inside an import there is no body to parse, so it is reported here.
+  const unreadable = []
+  const tokens = scan(source, 0, unreadable)
+  const readable = (token) => {
+    if (token.k === 'unreadable')
+      problem(file, token.at, unreadable.find((e) => e.at === token.at).message, 'E0100')
+  }
   const exports = new Set(),
     imports = [],
     external = [],
@@ -138,9 +145,11 @@ function header(source, file, { syntaxOnly = false } = {}) {
   const current = () => tokens[i]
   const eat = (v) => current().v === v && !!tokens[i++]
   function need(v) {
+    readable(current())
     if (!eat(v)) problem(file, current().at, "Expected '" + v + "' in import")
   }
   function id() {
+    readable(current())
     if (current().k !== 'id') problem(file, current().at, 'Expected an imported name')
     return tokens[i++].v
   }
@@ -162,6 +171,7 @@ function header(source, file, { syntaxOnly = false } = {}) {
       }
       need('from')
       const path = current()
+      readable(path)
       if (path.k !== 'string') problem(file, path.at, 'Expected a quoted module path')
       let raw
       try {
@@ -180,6 +190,7 @@ function header(source, file, { syntaxOnly = false } = {}) {
       i++
     } else if (!depth && eat('export')) {
       const react = current().v === 'react' && tokens[i + 1]?.v === 'component'
+      readable(current())
       if (!react && !declaration.test(current().v)) problem(file, current().at, 'Export a declaration')
       blanks.push([t.at, t.at + t.v.length])
       exports.add(current().at)

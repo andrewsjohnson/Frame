@@ -3639,8 +3639,8 @@ Cart.frame:8:14  E0202  Unknown name coupon
 <td>One problem per top-level declaration. Checking resumes at the next declaration that starts a line</td>
 </tr>
 <tr>
-<td>Text the scanner cannot read, such as an unclosed string</td>
-<td>The first problem in the file</td>
+<td>Text that cannot be read, such as an unclosed string or a stray character</td>
+<td>That text, once for the declaration that holds it, and nothing else from that declaration. The first one in the file is listed first. An unclosed string ends at the end of its line</td>
 </tr>
 <tr>
 <td>Imports and exports</td>
