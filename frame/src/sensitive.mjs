@@ -1,6 +1,34 @@
-// Find the names in each component that can hold text from a password field.
+// Find the names in each component that can hold text from a secret field.
 // Inspection hides them. This follows values by name, so it can hide too much
 // but never depends on what a person typed. Runtime values are not changed.
+// A field is secret when it is a password field, or when it asks the browser to
+// fill in a credential, a sign-in code or a payment card. An autofill hint that
+// is computed could be any of these, so it counts too.
+const secretFill = new Set([
+  'current-password',
+  'new-password',
+  'one-time-code',
+  'cc-number',
+  'cc-csc',
+  'cc-exp',
+  'cc-exp-month',
+  'cc-exp-year'
+])
+const quoted = (e) =>
+  e?.k === 'format' && e.parts.every((p) => typeof p === 'string') ? e.parts.join('') : null
+export function secretField(kind, autofill) {
+  if (quoted(kind) === 'password') return true
+  if (!autofill) return false
+  const hint = quoted(autofill)
+  return (
+    hint === null ||
+    hint
+      .toLowerCase()
+      .split(/\s+/)
+      .some((token) => secretFill.has(token))
+  )
+}
+
 export function sensitiveNames(ir) {
   const components = new Map(ir.components.map((c) => [c.name, c]))
   const info = new Map(ir.components.map((c) => [c.name, { hidden: new Set(), emits: new Set() }]))
@@ -46,7 +74,7 @@ export function sensitiveNames(ir) {
         for (const arm of node.arms) for (const name of arm.names ?? []) include(hidden, name)
       if (node.k === 'widget') {
         const arg = (name) => node.args.find((a) => a.name === name)?.value
-        if (node.name === 'TextField' && arg('kind')?.parts?.[0] === 'password')
+        if (node.name === 'TextField' && secretField(arg('kind'), arg('autofill')))
           for (const name of roots(arg('value'))) include(hidden, name)
         const child = info.get(node.name)
         if (child)
