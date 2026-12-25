@@ -268,7 +268,7 @@ Run `node tools/rebuild-seed.mjs --check` to verify the checked-in compiler. Use
 
 ## Debug sessions
 
-`createDebugSession(React, ir, options, prior)` wraps a live preview. Access the current host through `debug.session` and use `debug.history` to read the selected branch, steps, position and busy flag. Pass `onHistory` to refresh your UI. Call `debug.seek(step.id, branch.id)` to stage and switch to a checkpoint, then render the replacement host. Use `debug.inspect()` to display current values. For an individual snapshot, use `debug.inspectSnapshot(snapshot)` to get display-only state, props, derived values, status and resources. These projections and `debug.history` mask password fields and values tracked through expressions and async calls, including public errors. Use `debug.maskHostValue(value)` for a display that cannot link a host value to its Frame field; it masks the value conservatively if the program has password fields. Masking is conservative, name-based, and not a security boundary; arbitrary host adapters, logs, application-rendered text and `debug.session` can still contain real values. When the build changes or closes, call `debug.dispose()`.
+`createDebugSession(React, ir, options, prior)` wraps a live preview. Access the current host through `debug.session` and use `debug.history` to read the selected branch, steps, position and busy flag. Pass `onHistory` to refresh your UI. Call `debug.seek(step.id, branch.id)` to stage and switch to a checkpoint, then render the replacement host. Use `debug.inspect()` to display current values. For an individual snapshot, use `debug.inspectSnapshot(snapshot)` to get display-only state, props, derived values, status and resources. These projections and `debug.history` hide secret fields, as described in [what the development tools hide](#what-the-development-tools-hide). Use `debug.maskHostValue(value)` for a display that cannot link a host value to its Frame field. It hides the whole value if the program has any secret field. When the build changes or closes, call `debug.dispose()`.
 
 ```js
 import { readFileSync } from 'node:fs'
@@ -289,6 +289,34 @@ debug.dispose()
 Checkpoints hold immutable state and its field types, indexed by live component paths. They also capture the evaluated arguments and tagged value of each resource. Restoring a loading step pauses the read until an explicit retry or change in arguments. A completed step restores its actual response or failure. Seeking never reissues the recorded request. The event metadata holds a source position and a data diff. Frames share unchanged state. No derived geometry, DOM elements, external promises or event handlers enter the checkpoint. Restoring builds a new host from the current program and the captured data. This recomputes derived results and makes new callbacks. Stored function closures never run during replay. No-op updates and rolled-back edits add no steps. Source edits use the separate hot reload mechanism.
 
 A branch is a pointer to its latest frame. Prior frames are shared across branches. IDs remain stable when old frames expire. The global retention limit defaults to 100 and can be set from 2 to 1,000 with `options.limit`. A history slider position is an index within the selected branch, whereas `seek` takes a stable ID. The oldest remaining step may no longer be the initial state. Large state values can still use substantial memory.
+
+
+## What the development tools hide
+
+The state inspector and history never show text from a secret field. A field is secret when it is:
+
+- a `TextField` with `kind: "password"`
+- a `TextField` whose `autofill` asks for a password (`current-password`, `new-password`), a sign-in code (`one-time-code`) or a payment card (`cc-number`, `cc-csc`, `cc-exp`, `cc-exp-month`, `cc-exp-year`)
+- a `TextField` whose `autofill` is computed, because it could be any of these
+
+No other field is hidden. An email address, a name or a phone number stays readable.
+
+The compiler follows a secret by name through the program. It hides every state field, derived value, action input, local value, loop item, model field and child input that can receive the text, along with anything computed from them. A call that receives the text has its reply and its error hidden, since a host can send the text back. Hidden values show as `••••••`, whatever their length, and an empty value still shows as empty. A list or record keeps its shape. A row key that could hold the text is hidden in step names.
+
+A value of type `Bool` stays readable, so you can still see that a form is filled in or that two entries match. Each one reveals a single yes or no about the text.
+
+The rule depends only on the program, never on what a person typed. It can hide more than it needs to. A field that shares a name with a hidden local value is hidden too.
+
+History keeps the real values, because going back to a step has to restore them. They stay in memory for the session and are not written to disk or to an exported file. Going back never repeats a write.
+
+This is a display safeguard for people building an app, not a security boundary. These can still hold the real text:
+
+- the running app, including `debug.session` and anything the app itself draws
+- host functions, their logs, and the browser's own developer tools
+- stored data that a program writes with `store.write`
+- the message of a runtime error raised from a value
+
+Test files are written by hand and can be exported with their catalog, so use made-up values in them.
 
 ## Where to extend it
 
