@@ -79,4 +79,6 @@ A design system, server writes, more than 128 views or more than 4,096 expressio
 
 Measure your production bundle after minification and compression. Alone on a page, Direct saved 6.3 to 6.6 KB of gzip in three small components. Beside a component that needs the regular renderer it saved 0.3 to 0.5 KB, because Frame's runtime was already there. Run the same interactions in each build and confirm the visible results. A small counter cannot establish how a whole app performs.
 
+In one shared-machine run, a press in a small component with gated buttons took about 5 microseconds in Direct, 12 in the regular build and 11 in hand-written memoized React. Hydrating 300 copies took about 16, 27 and 13 milliseconds. Those differences are real but small next to the work a page usually does, and the size saving disappears beside any other Frame component. That is why Direct remains an opt-in experiment for the CLI and is not offered through Vite. The benchmark notes in the source archive have the method and the raw numbers.
+
 For [expression and DOM profiling](profiling.md), keep a regular build. A specialized module rejects `configure({ onProfile })` so a missing trace cannot be mistaken for zero work. The regular [update plan](updates.md) still describes which fields can affect the view.

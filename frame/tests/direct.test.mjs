@@ -144,6 +144,7 @@ function directApp(source, props = {}) {
   const buttons = nodes.filter((n) => n.type === 'button')
   return {
     js,
+    configure,
     shown: () =>
       nodes
         .filter((n) => ['h2', 'span', 'button'].includes(n.type))
@@ -273,4 +274,12 @@ test('a fallback says what in the component needs the regular renderer', () => {
     [src + ' component App() { view { Score() } }', 'the component needs the general renderer']
   ]
   for (const [source, reason] of cases) assert.equal(why(source), reason)
+})
+
+test('a Direct module refuses profiling', () => {
+  // A trace that silently recorded nothing would read as no work at all. The
+  // build test above covers source maps, which select the regular renderer.
+  const { configure } = directApp(gate)
+  assert.throws(() => configure({ onProfile() {} }), /Build without --direct to enable update profiling/)
+  assert.equal(typeof configure({}), 'function')
 })
