@@ -486,3 +486,21 @@ test('unreadable text in a module is reported in its own file, with its neighbou
     ['App.frame', "Unexpected character '§'"]
   ])
 })
+
+const faces = marked(`fn one() -> Int = 1 ^😀 2
+fn two() -> Int = ^𝒳
+fn three() -> Int = 3 ^§ 4
+component A() { view { Text("😀 is fine inside text") } }
+`)
+
+test('a character outside the basic plane is named and marked whole', (t) => {
+  everywhere(t, faces, ['😀', '𝒳', '§'])
+  assert.deepEqual(
+    failures(() => compile(faces.source)).map((e) => e.message),
+    ["Unexpected character '😀'", "Unexpected character '𝒳'", "Unexpected character '§'"]
+  )
+  // A lone half, which no keyboard types, is still reported and never crashes.
+  const half = failures(() => compile('fn one() -> Int = 1 \ud83d 2\ncomponent A() { view { } }'))
+  assert.equal(half.length, 1)
+  assert.match(half[0].message, /^Unexpected character/)
+})
