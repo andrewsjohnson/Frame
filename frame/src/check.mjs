@@ -159,8 +159,9 @@ export const builtins = {
   inMinutes: { args: ['duration:Duration'], result: 'Int' },
   inSeconds: { args: ['duration:Duration'], result: 'Int' },
   inMilliseconds: { args: ['duration:Duration'], result: 'Int' },
-  addDuration: { args: ['instant:Instant', 'duration:Duration'], result: 'Instant' },
-  durationBetween: { args: ['from:Instant', 'to:Instant'], result: 'Duration' }
+  // These two also take a DateTime or a TimeOfDay in place of the Instant.
+  addDuration: { args: ['value:Instant', 'duration:Duration'], result: 'Instant', moments: true },
+  durationBetween: { args: ['from:Instant', 'to:Instant'], result: 'Duration', moments: true }
 }
 // Time types came after 1.0, so a project's own type with one of these names wins.
 export const timeTypes = ['Date', 'Instant', 'TimeOfDay', 'DateTime', 'Duration']
@@ -175,9 +176,9 @@ const timeText = {
 const timeMaths = {
   Date: 'Use addDays or daysBetween.',
   Instant: 'Use addDuration or durationBetween.',
-  TimeOfDay: 'Use hour, minute and second.',
-  DateTime: 'Place it in a zone with instantIn first.',
-  Duration: 'Use duration and inSeconds.'
+  TimeOfDay: 'Use addDuration or durationBetween.',
+  DateTime: 'Use addDuration or durationBetween.',
+  Duration: 'A Duration adds, subtracts, and multiplies or divides by an Int.'
 }
 // map also accepts a callback that takes each item's position.
 const indexedMap = { ...builtins.map, args: ['items:List<T>', 'transform:(T, Int) -> U'] }
@@ -399,6 +400,34 @@ function checkNumeric(call, params, infer, hint) {
     return actual
   })
   return type
+}
+// addDuration and durationBetween work on any value that reads a clock: an
+// Instant, a DateTime or a TimeOfDay. The first one given decides which.
+const moments = ['Instant', 'DateTime', 'TimeOfDay']
+function checkMoment(call, params, infer, result, owned) {
+  let type = 'Instant'
+  let settled = false
+  const reads = params.filter((p) => p.name !== 'duration')
+  const retype = () => reads.forEach((p) => (p.type = type))
+  retype()
+  checkArgs(call, params, (e, expected) => {
+    const actual = infer(e, expected)
+    if (expected === 'Duration') return actual
+    if (!moments.includes(actual) || owned(actual))
+      fail(
+        e,
+        call.name + ' needs an Instant, a DateTime or a TimeOfDay, found ' + actual,
+        'E0301',
+        actual === 'Date' ? 'For a Date, use addDays or daysBetween.' : undefined
+      )
+    if (!settled) {
+      type = actual
+      settled = true
+      retype()
+    }
+    return actual
+  })
+  return result === 'Duration' ? result : type
 }
 function mixedNumbers(node, expected, found) {
   fail(
@@ -1382,6 +1411,26 @@ function validate(ir, probeAt, verifyJS, editor) {
         if (!equality && isOptional(a))
           fail(e.a, 'Expected a present value, found ' + a, 'E0301', missingHint)
         const temporal = timeTypes.includes(a) && !types.has(a)
+        // A Duration is scaled by an Int, and two of them divide to a count.
+        const span = (t) => t === 'Duration' && !types.has('Duration')
+        if ((op === '*' || op === '/') && (span(a) || span(b))) {
+          if (span(a) && span(b) && op === '/') {
+            e.type = 'Int'
+            e.float = 'count'
+          } else if ((span(a) && b === 'Int') || (op === '*' && a === 'Int' && span(b))) {
+            e.type = 'Duration'
+            e.float = 'span'
+          } else
+            fail(
+              e,
+              op === '*' ? 'A Duration multiplies by an Int' : 'A Duration divides by an Int or a Duration',
+              'E0301'
+            )
+          break
+        }
+        // Adding a Duration to a date or a time is a function, which says so.
+        if (temporal && !span(a) && span(b) && ['+', '-'].includes(op))
+          fail(e, 'Arithmetic does not apply to ' + a, 'E0301', timeMaths[a])
         if (a === 'Int' && b === 'Float' && e.a.k === 'literal') a = e.a.type = 'Float'
         if ((a === 'Int' && b === 'Float') || (a === 'Float' && b === 'Int')) mixedNumbers(e.b, a, b)
         expect(e.b, b, a)
@@ -1398,9 +1447,9 @@ function validate(ir, probeAt, verifyJS, editor) {
           expect(e.a, a, 'Bool')
           e.type = 'Bool'
         } else if (a === 'Duration' && temporal && ['+', '-'].includes(op)) {
-          // Whole milliseconds, added as plain numbers.
+          // Whole milliseconds, kept within what a number holds exactly.
           e.type = 'Duration'
-          e.float = true
+          e.float = 'span'
         } else if (temporal) {
           if (!['<', '>', '<=', '>='].includes(op))
             fail(
@@ -1578,6 +1627,8 @@ function validate(ir, probeAt, verifyJS, editor) {
         }
         const numeric = e.target === 'builtin' && ['min', 'max', 'clamp'].includes(e.name)
         if (numeric) e.type = checkNumeric(e, def.params, sub, hint)
+        else if (e.target === 'builtin' && builtins[e.name].moments)
+          e.type = checkMoment(e, def.params, sub, def.result, (t) => types.has(t))
         else
           e.type = checkArgs(e, def.params, sub, {
             param: def.param,
@@ -2484,10 +2535,13 @@ function validate(ir, probeAt, verifyJS, editor) {
               if (s.changes.length !== 1)
                 fail(x, 'A forwarded binding needs its own edit block', 'E0403')
             } else if (x.target.origin !== 'state') fail(x, 'Only state can change in edit', 'E0403')
-            const span = t === 'Duration' && !types.has('Duration') && ['+=', '-='].includes(x.op)
-            if (x.op !== '=' && (t === 'Float' || span)) x.float = true
+            const span = t === 'Duration' && !types.has('Duration') && x.op !== '='
+            if (span) x.float = 'span'
+            else if (x.op !== '=' && t === 'Float') x.float = true
             else if (x.op !== '=' && !(x.op === '+=' && t === 'String')) expect(x, t, 'Int')
-            expect(x.value, infer(x.value, local, 'edit', t), t)
+            // A Duration is scaled by an Int, and anything else takes its own type.
+            const by = span && x.op === '*=' ? 'Int' : t
+            expect(x.value, infer(x.value, local, 'edit', by), by)
           }
           for (const x of s.changes) attempt(() => checkChange(x))
         }

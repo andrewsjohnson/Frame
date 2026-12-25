@@ -6,6 +6,7 @@ import { timeBuiltins as time } from '../src/time.mjs'
 import { emitReact, emitJS } from '../src/web.mjs'
 import { compileProject } from '../src/project.mjs'
 import { emitDeclarations } from '../src/declarations.mjs'
+import { complete } from '../src/editor.mjs'
 
 const wrap = (body) => `component A() {\n${body}\n}`
 const text = (body, options) => {
@@ -189,7 +190,6 @@ test('a duration is written with a unit, adds up, and moves a moment', () => {
     315537897599999
   )
   assert.throws(() => time.inSeconds(315537897599999), /Int can hold/)
-  assert.match(code(wrap('let d = 1h * 2 view { }')), /^E0301/)
   // In state it takes += and -=, and it can be negative.
   const m = mount(
     compile(`component A() {
@@ -204,7 +204,6 @@ test('a duration is written with a unit, adds up, and moves a moment', () => {
   for (const action of ['add', 'add', 'cut']) m.dispatch(action)
   assert.equal(m.getSnapshot().view[0].args.text, '510 -510 5,10')
   m.dispose()
-  assert.match(code(wrap('state t = 0s action a() { edit { t *= 2 } } view { }')), /^E0301/)
   assert.match(code(wrap('view { Text("{90min}") }')), /^E0304/)
   // The existing delays still read the same units.
   assert.equal(
@@ -306,4 +305,84 @@ component A() { let d = Duration(1) let t = TimeOfDay("late") view { Text("{d.n}
   assert.equal(code(own), 'ok')
   assert.match(code(own.replace('Duration(1)', '90min')), /^E0301 A written duration/)
   assert.equal(code('fn hour(n: Int) -> String = "h{n}" component A() { view { Text(hour(1)) } }'), 'ok')
+})
+
+test('a duration scales by an Int, and two durations divide to a count', () => {
+  const shown = (expr) => text(`view { Text("{${expr}}") }`)
+  assert.equal(shown('inMinutes(15min * 4)'), '60')
+  assert.equal(shown('inMinutes(4 * 15min + 1h)'), '120')
+  assert.equal(shown('2h / 15min'), '8')
+  // Both divisions round toward zero, as Int division does.
+  assert.equal(shown('inMilliseconds(90s / 4)'), '22500')
+  assert.equal(shown('inSeconds((0s - 90s) / 4)'), '-22')
+  assert.equal(shown('inMilliseconds((0s - 1ms) / 2)'), '0')
+  assert.equal(shown('100min / 45min'), '2')
+  for (const [expr, message] of [
+    ['inMinutes(1h / 0)', /Division by zero/],
+    ['1h / 0s', /Division by zero/],
+    ['inHours(duration(2147483647, 0, 0) * 2147483647)', /Duration is too long/],
+    ['duration(2147483647, 0, 0) / 1ms', /More than an Int can hold/]
+  ])
+    assert.throws(() => shown(expr), message, expr)
+  for (const wrong of ['15min * 15min', '15min * 1.5', '4 / 15min'])
+    assert.match(code(wrap(`let d = ${wrong} view { }`)), /^E0301 A Duration/, wrong)
+  // In state a duration takes *= with an Int.
+  const m = mount(
+    compile(`component A() {
+    state wait = 10min
+    action triple() { edit { wait *= 3 } }
+    view { Text("{inMinutes(wait)}") }
+}`)
+  )
+  m.dispatch('triple')
+  assert.equal(m.getSnapshot().view[0].args.text, '30')
+  m.dispose()
+  assert.match(code(wrap('state t = 0s action a() { edit { t *= 2min } } view { }')), /^E0301/)
+})
+
+test('a duration is added to any value that reads a clock', () => {
+  const slot = 'dateTime(date(2026, 3, 8), timeOfDay(1, 30))'
+  const shown = (expr) => text(`view { Text(${expr}) }`)
+  // A date and time has no zone, so this is plain clock arithmetic. In New York
+  // that night the clocks changed, which only instantIn takes into account.
+  assert.equal(shown(`dateTimeText(addDuration(${slot}, 90min))`), '2026-03-08T03:00:00')
+  assert.equal(shown(`dateTimeText(addDuration(${slot}, 0s - 2h))`), '2026-03-07T23:30:00')
+  // Both hold whole seconds, so a fraction of a second is dropped.
+  assert.equal(shown(`dateTimeText(addDuration(${slot}, 1999ms))`), '2026-03-08T01:30:01')
+  // A time of day goes round the clock face.
+  assert.equal(shown('timeOfDayText(addDuration(timeOfDay(22, 0), 4h))'), '02:00:00')
+  assert.equal(shown('timeOfDayText(addDuration(timeOfDay(1, 0), 0s - 90min))'), '23:30:00')
+  assert.equal(shown('timeOfDayText(addDuration(timeOfDay(1, 0), 48h + 1s))'), '01:00:01')
+  assert.equal(shown('timeOfDayText(addDuration(duration: 1h, value: timeOfDay(8, 0)))'), '09:00:00')
+  assert.equal(shown(`"{inMinutes(durationBetween(${slot}, addDuration(${slot}, 95min)))}"`), '95')
+  assert.equal(shown('"{inMinutes(durationBetween(timeOfDay(17, 30), timeOfDay(8, 0)))}"'), '-570')
+  assert.throws(
+    () => shown('dateTimeText(addDuration(dateTime(date(9999, 12, 31), timeOfDay(23, 0)), 2h))'),
+    /outside years 0001 to 9999/
+  )
+  // An Instant still moves by exact milliseconds.
+  assert.equal(time.addDuration('2026-01-01T00:00:00.000Z', 1500), '2026-01-01T00:00:01.500Z')
+  for (const [wrong, message] of [
+    ['addDuration(date(2026, 1, 1), 1h)', /needs an Instant, a DateTime or a TimeOfDay, found Date/],
+    ['addDuration(5, 1h)', /found Int/],
+    [`durationBetween(${slot}, timeOfDay(8, 0))`, /Expected DateTime, found TimeOfDay/],
+    ['timeOfDay(8, 0) + 1h', /Arithmetic does not apply to TimeOfDay/],
+    [`${slot} + 1h`, /Arithmetic does not apply to DateTime/]
+  ])
+    assert.match(code(wrap(`let v = ${wrong} view { }`)), message, wrong)
+})
+
+test('completion offers the two clock functions on each kind of value they take', () => {
+  const offered = (type) => {
+    const source = `component A(at: ${type}) { let x = at.`
+    return complete(source, source.length, { explicit: true })
+      .items.filter((item) => ['addDuration', 'durationBetween'].includes(item.name))
+      .map((item) => item.detail)
+  }
+  for (const type of ['Instant', 'DateTime', 'TimeOfDay'])
+    assert.deepEqual(offered(type), [
+      `addDuration(duration: Duration) → ${type}`,
+      `durationBetween(to: ${type}) → Duration`
+    ])
+  for (const type of ['Date', 'Duration', 'Int', 'String']) assert.deepEqual(offered(type), [], type)
 })

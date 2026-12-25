@@ -1,4 +1,4 @@
-import { timeBuiltins, timeValue } from './time.mjs'
+import { durationMaths, timeBuiltins, timeValue } from './time.mjs'
 
 // Both evaluators use the same scalar semantics. The general evaluator
 // additionally supplies structural equality for records, lists and variants.
@@ -12,6 +12,8 @@ function toInt(x) {
   return x | 0
 }
 export function scalarBinary(op, a, b, compare, float) {
+  // Duration rules ship with the time module.
+  if (typeof float === 'string') return durationMaths(op, a, b, float)
   if (float)
     switch (op) {
       case '+':

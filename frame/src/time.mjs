@@ -1,7 +1,7 @@
 // Calendar dates and exact moments travel as ISO text in one spelling each, so
 // they cross the server boundary unchanged and sort in time order.
 // Generated apps include this module only when they use one of the types.
-export const { timeBuiltins, timeValue } = (() => {
+export const { timeBuiltins, timeValue, durationMaths } = (() => {
   const day = 86400000
   const firstMoment = -62135596800000
   const lastMoment = 253402300799999
@@ -169,8 +169,24 @@ export const { timeBuiltins, timeValue } = (() => {
     inMinutes: (duration) => whole(duration, 60000),
     inSeconds: (duration) => whole(duration, 1000),
     inMilliseconds: (duration) => whole(duration, 1),
-    addDuration: (instant, duration) => later(instant, duration),
-    durationBetween: (from, to) => Date.parse(to) - Date.parse(from)
+    addDuration: (value, duration) => {
+      if (value.endsWith('Z')) return later(value, duration)
+      // The other two hold whole seconds and read a clock with no zone, so the
+      // sum is plain clock arithmetic and a fraction of a second is dropped.
+      const seconds = Math.trunc(duration / 1000)
+      if (value.length === 19) return moment(Date.parse(value + 'Z') + seconds * 1000).slice(0, 19)
+      // A time of day goes round the clock face.
+      const [h, m, s] = clockParts(value)
+      const at = (((h * 3600 + m * 60 + s + seconds) % 86400) + 86400) % 86400
+      return `${two(Math.floor(at / 3600))}:${two(Math.floor(at / 60) % 60)}:${two(at % 60)}`
+    },
+    durationBetween: (from, to) => {
+      const ms = (value) =>
+        value.length === 8
+          ? Date.parse('1970-01-01T' + value + 'Z')
+          : Date.parse(value.endsWith('Z') ? value : value + 'Z')
+      return ms(to) - ms(from)
+    }
   }
 
   // Other spellings of the same moment, such as an offset, become the one above.
@@ -188,5 +204,14 @@ export const { timeBuiltins, timeValue } = (() => {
       : typeof v === 'string'
         ? (parsers[type](v) ?? undefined)
         : undefined
-  return { timeBuiltins: functions, timeValue: value }
+  // A Duration is whole milliseconds. Its sums and scalings stay whole and
+  // exact, and two of them divide to an Int. Both divisions round toward zero.
+  function maths(op, a, b, kind) {
+    if (op === '/' && !b) throw Error('Division by zero')
+    const n = op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : Math.trunc(a / b)
+    if (kind === 'count' ? n !== (n | 0) : !Number.isSafeInteger(n))
+      throw Error(kind === 'count' ? 'More than an Int can hold' : 'Duration is too long')
+    return n || 0
+  }
+  return { timeBuiltins: functions, timeValue: value, durationMaths: maths }
 })()

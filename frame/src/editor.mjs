@@ -123,15 +123,22 @@ function parameters(txt) {
     ...(m[3] ? { init: true } : {})
   }))
 }
-const library = Object.entries(builtins).map(([name, b]) => ({
-  name,
-  param: b.param,
-  result: b.result,
-  params: b.args.map((s) => {
-    const [name, t] = s.split(':')
-    return { name, type: t.replace('?', ''), optional: t.endsWith('?') }
-  })
-}))
+// addDuration and durationBetween take any value that reads a clock, so they
+// are offered on each of the three kinds and on nothing else.
+const moments = ['Instant', 'DateTime', 'TimeOfDay']
+const library = Object.entries(builtins).map(([name, b]) => {
+  const any = (type) => (b.moments ? type.replace('Instant', 'T') : type)
+  return {
+    name,
+    param: b.moments ? 'T' : b.param,
+    ...(b.moments && { only: moments }),
+    result: any(b.result),
+    params: b.args.map((s) => {
+      const [name, t] = s.split(':')
+      return { name, type: any(t.replace('?', '')), optional: t.endsWith('?') }
+    })
+  }
+})
 const simple = [
   'Int',
   'Float',
@@ -806,6 +813,7 @@ function methodSignature(def, type) {
       return matches(outer[2], actual.slice(outer[1].length + 1, -1))
     return formal === actual
   }
+  if (def.only && !def.only.includes(type)) return
   if (!def.params?.length || def.params[0].positional === false || !matches(def.params[0].type, type))
     return
   const specialize = (t) => t?.replace(/[A-Za-z_]\w*/g, (k) => bound.get(k) ?? k)
