@@ -60,7 +60,8 @@ const letters = {
   s: [1, 2],
   a: [1]
 }
-export function patternFormat(locale, pattern, dayOnly) {
+// `only` is Date or TimeOfDay when the value holds just that part.
+export function patternFormat(locale, pattern, only) {
   if (!known(locale)) return 'Time has no format for this locale'
   const fields = []
   for (let i = 0; i < pattern.length;) {
@@ -90,7 +91,10 @@ export function patternFormat(locale, pattern, dayOnly) {
         return (
           'pattern: takes ' + letters[c].map((n) => c.repeat(n)).join(' or ') + ', not ' + c.repeat(size)
         )
-      if (dayOnly && 'Hhmsa'.includes(c)) return 'A Date has no time of day, so pattern: cannot use ' + c
+      if (only === 'Date' && 'Hhmsa'.includes(c))
+        return 'A Date has no time of day, so pattern: cannot use ' + c
+      if (only === 'TimeOfDay' && 'yMdE'.includes(c))
+        return 'A TimeOfDay has no date, so pattern: cannot use ' + c
       fields.push([c, size])
       i = end
     } else {

@@ -139,10 +139,45 @@ export const builtins = {
   addSeconds: { args: ['instant:Instant', 'count:Int'], result: 'Instant' },
   addMinutes: { args: ['instant:Instant', 'count:Int'], result: 'Instant' },
   addHours: { args: ['instant:Instant', 'count:Int'], result: 'Instant' },
-  secondsBetween: { args: ['from:Instant', 'to:Instant'], result: 'Int' }
+  secondsBetween: { args: ['from:Instant', 'to:Instant'], result: 'Int' },
+  timeOfDay: { args: ['hour:Int', 'minute:Int', 'second:Int?'], result: 'TimeOfDay' },
+  toTimeOfDay: { args: ['text:String'], result: '?<TimeOfDay>' },
+  timeOfDayText: { args: ['time:TimeOfDay'], result: 'String' },
+  hour: { args: ['time:TimeOfDay'], result: 'Int' },
+  minute: { args: ['time:TimeOfDay'], result: 'Int' },
+  second: { args: ['time:TimeOfDay'], result: 'Int' },
+  dateTime: { args: ['date:Date', 'time:TimeOfDay'], result: 'DateTime' },
+  toDateTime: { args: ['text:String'], result: '?<DateTime>' },
+  dateTimeText: { args: ['dateTime:DateTime'], result: 'String' },
+  dateOf: { args: ['dateTime:DateTime'], result: 'Date' },
+  timeOf: { args: ['dateTime:DateTime'], result: 'TimeOfDay' },
+  dateTimeIn: { args: ['instant:Instant', 'zone:String'], result: '?<DateTime>' },
+  instantIn: { args: ['dateTime:DateTime', 'zone:String'], result: '?<Instant>' },
+  duration: { args: ['hours:Int', 'minutes:Int', 'seconds:Int'], result: 'Duration' },
+  inHours: { args: ['duration:Duration'], result: 'Int' },
+  inMinutes: { args: ['duration:Duration'], result: 'Int' },
+  inSeconds: { args: ['duration:Duration'], result: 'Int' },
+  inMilliseconds: { args: ['duration:Duration'], result: 'Int' },
+  addDuration: { args: ['instant:Instant', 'duration:Duration'], result: 'Instant' },
+  durationBetween: { args: ['from:Instant', 'to:Instant'], result: 'Duration' }
 }
-// Time types came after 1.0, so a project's own Date or Instant type wins.
-export const timeTypes = ['Date', 'Instant']
+// Time types came after 1.0, so a project's own type with one of these names wins.
+export const timeTypes = ['Date', 'Instant', 'TimeOfDay', 'DateTime', 'Duration']
+// How to turn each into text, for the hint when one is put straight into text.
+const timeText = {
+  Date: 'dateText(value)',
+  Instant: 'instantText(value)',
+  TimeOfDay: 'timeOfDayText(value)',
+  DateTime: 'dateTimeText(value)',
+  Duration: 'inSeconds(value)'
+}
+const timeMaths = {
+  Date: 'Use addDays or daysBetween.',
+  Instant: 'Use addDuration or durationBetween.',
+  TimeOfDay: 'Use hour, minute and second.',
+  DateTime: 'Place it in a zone with instantIn first.',
+  Duration: 'Use duration and inSeconds.'
+}
 // map also accepts a callback that takes each item's position.
 const indexedMap = { ...builtins.map, args: ['items:List<T>', 'transform:(T, Int) -> U'] }
 // Built-ins added after 1.0 yield to a project's own declaration of the same
@@ -1114,6 +1149,8 @@ function validate(ir, probeAt, verifyJS, editor) {
       }
       case 'literal':
         if (e.value === null) break
+        if (e.type === 'Duration' && types.has('Duration'))
+          fail(e, "A written duration is not available beside a project's own Duration type", 'E0301')
         // A whole-number literal can stand where a Float is expected.
         if (hint === 'Float' && e.type === 'Int') e.type = 'Float'
         break
@@ -1128,7 +1165,7 @@ function validate(ir, probeAt, verifyJS, editor) {
                 part,
                 'Only scalar values can be interpolated',
                 'E0304',
-                isOptional(t) ? missingHint : temporal ? `Use ${t.toLowerCase()}Text(value).` : ''
+                isOptional(t) ? missingHint : temporal ? `Use ${timeText[t]}.` : ''
               )
           }
         e.type = 'String'
@@ -1307,8 +1344,10 @@ function validate(ir, probeAt, verifyJS, editor) {
       }
       case 'unary': {
         const operand = sub(e.a, hint === 'Float' ? hint : undefined)
-        e.type = e.op === '!' ? 'Bool' : operand === 'Float' ? 'Float' : 'Int'
-        if (e.type === 'Float') e.float = true
+        // A duration is a plain number of milliseconds and can be negative.
+        const span = operand === 'Duration' && !types.has('Duration')
+        e.type = e.op === '!' ? 'Bool' : operand === 'Float' || span ? operand : 'Int'
+        if (e.type !== 'Bool' && e.type !== 'Int') e.float = true
         expect(e.a, operand, e.type)
         break
       }
@@ -1357,13 +1396,17 @@ function validate(ir, probeAt, verifyJS, editor) {
         } else if (op === '||' || op === '&&') {
           expect(e.a, a, 'Bool')
           e.type = 'Bool'
+        } else if (a === 'Duration' && temporal && ['+', '-'].includes(op)) {
+          // Whole milliseconds, added as plain numbers.
+          e.type = 'Duration'
+          e.float = true
         } else if (temporal) {
           if (!['<', '>', '<=', '>='].includes(op))
             fail(
               e,
               'Arithmetic does not apply to ' + a,
               'E0301',
-              a === 'Date' ? 'Use addDays or daysBetween.' : 'Use addSeconds or secondsBetween.'
+              timeMaths[a]
             )
           e.type = 'Bool'
         } else if (op === '+' && a === 'String') e.type = 'String'
@@ -1563,7 +1606,7 @@ function validate(ir, probeAt, verifyJS, editor) {
             signature(e.args[1].value.type).result
           )
         )
-          fail(e.args[1], 'sortBy requires a String, Int, Float, Date or Instant key', 'E0312')
+          fail(e.args[1], 'sortBy requires a String, Int, Float, date or time key', 'E0312')
         if (e.target === 'builtin' && e.name === 'sortBy' && e.args[2]) checkLocale(e)
         if (e.target === 'builtin' && e.name === 'lookup') {
           const key = e.args[1].value
@@ -1739,12 +1782,13 @@ function validate(ir, probeAt, verifyJS, editor) {
       given.set(a.name, a)
     })
     const value = given.get('value')
-    if (!value) fail(v, 'Time needs a Date or an Instant', 'E1003')
+    const shows = 'a Date, an Instant, a TimeOfDay or a DateTime'
+    if (!value) fail(v, 'Time needs ' + shows, 'E1003')
     const type = read(value.value, null)
-    if (!timeTypes.includes(type) || types.has(type))
+    if (!timeTypes.includes(type) || types.has(type) || type === 'Duration')
       fail(
         value,
-        'Time needs a Date or an Instant, found ' + type,
+        'Time needs ' + shows + ', found ' + type,
         'E0301',
         isOptional(type) ? 'Show it inside if let, or supply a value with ??.' : ''
       )
@@ -1761,12 +1805,21 @@ function validate(ir, probeAt, verifyJS, editor) {
         fail(a, name + ': is one of ' + allowed.join(', '), 'E0420')
       return text
     }
-    const dayOnly = type === 'Date'
+    // Only an Instant reads differently from one zone to another.
+    const fixed = type !== 'Instant'
+    const hasDate = type !== 'TimeOfDay'
+    const hasTime = type !== 'Date'
     const locale = () => written('locale', 'en-US')
     const zone = given.get('zone')
     const checkZone = () => {
       if (!zone) return
-      if (dayOnly) fail(zone, 'A Date is the same day in every zone', 'E0420', 'Remove zone:.')
+      if (fixed)
+        fail(
+          zone,
+          type === 'Date' ? 'A Date is the same day in every zone' : 'A ' + type + ' has no zone',
+          'E0420',
+          type === 'DateTime' ? 'Remove zone:, or place it in a zone with instantIn first.' : 'Remove zone:.'
+        )
       const name = quoted(zone.value)
       const zoneType = read(zone.value, 'String')
       if (present(zoneType) !== 'String') expect(zone.value, zoneType, 'String')
@@ -1783,6 +1836,8 @@ function validate(ir, probeAt, verifyJS, editor) {
       read(relative.value, 'Bool')
     }
     if (relative?.value.value) {
+      if (!['Date', 'Instant'].includes(type))
+        fail(relative, 'relative: needs a Date or an Instant, found ' + type, 'E0420')
       alone('relative', ['zone', 'date', 'time', 'pattern'], 'counts from the present moment')
       // The wording changes as time passes, which needs a running page.
       if (server)
@@ -1803,15 +1858,19 @@ function validate(ir, probeAt, verifyJS, editor) {
       const text = quoted(pattern.value)
       if (text === null) fail(pattern, 'pattern: must be written in the program', 'E0420')
       read(pattern.value, 'String')
-      v.clock = patternFormat(locale(), text, dayOnly)
+      v.clock = patternFormat(locale(), text, hasTime ? (hasDate ? null : 'TimeOfDay') : 'Date')
       if (typeof v.clock === 'string')
         fail(v.clock.includes('locale') ? (given.get('locale') ?? v) : pattern, v.clock, 'E0420')
     } else {
-      const date = written('date', 'medium', ['short', 'medium', 'long', 'none'])
+      const date = written(
+        'date',
+        hasDate ? 'medium' : 'none',
+        hasDate ? ['short', 'medium', 'long', 'none'] : ['none']
+      )
       const time = written(
         'time',
-        dayOnly ? 'none' : 'short',
-        dayOnly ? ['none'] : ['short', 'medium', 'none']
+        hasTime ? 'short' : 'none',
+        hasTime ? ['short', 'medium', 'none'] : ['none']
       )
       if (date === 'none' && time === 'none')
         fail(v, 'Time has nothing to show without a date or a time', 'E0420')
@@ -1820,7 +1879,7 @@ function validate(ir, probeAt, verifyJS, editor) {
       if (!v.clock) fail(given.get('locale') ?? v, 'Time has no format for this locale', 'E0420')
     }
     // Only a browser knows the reader's zone, and a server component stays there.
-    if (server && !dayOnly && (!zone || isOptional(zone.value.type)))
+    if (server && !fixed && (!zone || isOptional(zone.value.type)))
       fail(
         v,
         'A server component needs a zone to write out an Instant',
@@ -2419,7 +2478,8 @@ function validate(ir, probeAt, verifyJS, editor) {
               if (s.changes.length !== 1)
                 fail(x, 'A forwarded binding needs its own edit block', 'E0403')
             } else if (x.target.origin !== 'state') fail(x, 'Only state can change in edit', 'E0403')
-            if (x.op !== '=' && t === 'Float') x.float = true
+            const span = t === 'Duration' && !types.has('Duration') && ['+=', '-='].includes(x.op)
+            if (x.op !== '=' && (t === 'Float' || span)) x.float = true
             else if (x.op !== '=' && !(x.op === '+=' && t === 'String')) expect(x, t, 'Int')
             expect(x.value, infer(x.value, local, 'edit', t), t)
           }

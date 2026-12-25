@@ -58,13 +58,16 @@ test('server parameter and body completions omit slots, actions, state and bindi
       'Bool',
       'Color',
       'Date',
+      'DateTime',
+      'Duration',
       'Float',
       'Instant',
       'Int',
       'Item',
       'Length',
       'List',
-      'String'
+      'String',
+      'TimeOfDay'
     ])
   }
   const body = at('server source db.get(q:String)->String\nserver component Page(q:String){^ view{}}')

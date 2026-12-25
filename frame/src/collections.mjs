@@ -10,7 +10,19 @@ function collectionPlan(ir, e) {
     const name = type?.replace(/^\?<(\w+)>$/, '$1')
     // A project's own Date or Instant is inspected like any other record.
     if (ir.records?.some((r) => r.name === name)) return false
-    return ['Int', 'Float', 'String', 'Color', 'Bool', 'Length', 'Date', 'Instant'].includes(name)
+    return [
+      'Int',
+      'Float',
+      'String',
+      'Color',
+      'Bool',
+      'Length',
+      'Date',
+      'Instant',
+      'TimeOfDay',
+      'DateTime',
+      'Duration'
+    ].includes(name)
   }
   const t = e.type?.slice(5, -1)
   const fields = ir.records?.find((r) => r.name === t)?.params

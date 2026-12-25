@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { complete, compile, diagnostics } from '../src/index.mjs'
 
 const textFunctions =
-  'contains endsWith length lower replace split startsWith toDate toFloat toInstant toInt trim upper'.split(
+  'contains endsWith length lower replace split startsWith toDate toDateTime toFloat toInstant toInt toTimeOfDay trim upper'.split(
     ' '
   )
 
@@ -29,9 +29,11 @@ test('dot completion follows the current result, including literals and incomple
   assert.deepEqual(at(items + 'rows.reverse().count().^ view{}}').names, [
     'clamp',
     'date',
+    'duration',
     'float',
     'max',
     'min',
+    'timeOfDay',
     'trace'
   ])
   assert.deepEqual(at(items + 'rows.map(it=>it.title).map(name=>name.^').names, textFunctions)
@@ -62,9 +64,11 @@ test('incomplete interpolations and callbacks use the edited source ahead of a s
   assert.deepEqual(at(draft + 'trim()).count().^', { ir }).names, [
     'clamp',
     'date',
+    'duration',
     'float',
     'max',
     'min',
+    'timeOfDay',
     'trace'
   ])
   const source = draft + 'trim()).count()}")}}'

@@ -14,7 +14,8 @@ function load(path) {
 // Small offline packer for our own known ES modules. Source programs are serialized as data.
 // A type or clock name in the checked program means the time module is needed.
 // A false match from text in the program only costs its size.
-const usesTime = (data) => /\b(Date|Instant)\b|clock\.instant/.test(JSON.stringify(data))
+const usesTime = (data) =>
+  /\b(Date|Instant|TimeOfDay|DateTime|Duration)\b|clock\.instant/.test(JSON.stringify(data))
 // Select, Link and Image are marked by the checker. A live preview receives its
 // program later, so it always has their code.
 const usesControls = (node) =>

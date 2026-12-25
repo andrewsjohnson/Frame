@@ -32,7 +32,7 @@ const std = new Map([
 ])
 std.set(
   'std/time',
-  'addDays addHours addMinutes addMonths addSeconds addYears date dateText day daysBetween instantText month secondsBetween toDate toInstant weekday year'.split(
+  'addDays addDuration addHours addMinutes addMonths addSeconds addYears date dateOf dateText dateTime dateTimeIn dateTimeText day daysBetween duration durationBetween hour inHours inMilliseconds inMinutes inSeconds instantIn instantText minute month second secondsBetween timeOf timeOfDay timeOfDayText toDate toDateTime toInstant toTimeOfDay weekday year'.split(
     ' '
   )
 )

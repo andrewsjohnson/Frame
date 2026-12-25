@@ -2453,7 +2453,7 @@ function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
   if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
-  if (t === 'Date' || t === 'Instant') return timeValue(t, v)
+  if (['Date', 'Instant', 'TimeOfDay', 'DateTime', 'Duration'].includes(t)) return timeValue(t, v)
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
 }
@@ -2560,7 +2560,19 @@ function collectionPlan(ir, e) {
     const name = type?.replace(/^\?<(\w+)>$/, '$1')
     // A project's own Date or Instant is inspected like any other record.
     if (ir.records?.some((r) => r.name === name)) return false
-    return ['Int', 'Float', 'String', 'Color', 'Bool', 'Length', 'Date', 'Instant'].includes(name)
+    return [
+      'Int',
+      'Float',
+      'String',
+      'Color',
+      'Bool',
+      'Length',
+      'Date',
+      'Instant',
+      'TimeOfDay',
+      'DateTime',
+      'Duration'
+    ].includes(name)
   }
   const t = e.type?.slice(5, -1)
   const fields = ir.records?.find((r) => r.name === t)?.params
