@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { emitReact } from '../src/web.mjs'
 import { compile, createDebugSession } from '../src/index.mjs'
 import { maskValue, sensitiveNames } from '../src/sensitive.mjs'
 
@@ -295,4 +296,69 @@ test('fields for credentials, sign-in codes and cards are secret, and other fiel
     names('component A(hint: String) { state v = "" view { TextField("V", bind v, autofill: hint) } }').A,
     'v'
   )
+})
+
+test('a field marked sensitive is secret, whatever kind of field it is', () => {
+  const field = (rest) =>
+    names(`component A(flag: Bool = true) { state v = "" state other = "" view { TextField("V", bind v${rest}) TextField("O", bind other) } }`).A
+  for (const rest of [', sensitive: true', ', sensitive: true, kind: "email"', ', sensitive: true, lines: 3'])
+    assert.equal(field(rest), 'v', rest)
+  assert.equal(field(', sensitive: false'), '')
+  // The mark can hide more, never less.
+  assert.equal(field(', sensitive: false, kind: "password"'), 'v')
+  // The tools decide from the program alone, so the mark cannot be computed.
+  const broken = (rest) => {
+    try {
+      field(rest)
+      return 'ok'
+    } catch (error) {
+      return error.code
+    }
+  }
+  assert.equal(broken(', sensitive: flag'), 'E0416')
+  assert.equal(broken(', sensitive: "yes"'), 'E0301')
+})
+
+test('text from a field marked sensitive stays out of history and the inspector', async () => {
+  const ir = compile(`record Patient { id: String, note: String }
+component A() {
+  state member = ""
+  state note = ""
+  state saved: List<Patient> = []
+  let label = "ID {member.upper()}"
+  action keep() { edit { saved = saved.append(Patient(member, note)) } }
+  view {
+    TextField("Member ID", bind member, sensitive: true)
+    TextField("Note", bind note)
+    Button("Keep", onPress: keep)
+    Text(label)
+  }
+}`)
+  const debug = createDebugSession({}, ir, {})
+  const m = debug.session.m
+  const stop = m.subscribe(() => {})
+  m.bind('member', canary)
+  m.bind('note', 'follow up Tuesday')
+  await m.dispatch('keep')
+  const real = JSON.stringify(m.getSnapshot().state)
+  assert.ok(real.includes(canary))
+  const shown = JSON.stringify([debug.history, debug.inspect(), debug.inspectSnapshot(m.getSnapshot())])
+  for (const form of forms) assert.ok(!shown.includes(form), form)
+  // A field that was not marked, and holds no secret text, stays readable.
+  assert.match(shown, /follow up Tuesday/)
+  // On the page the mark changes nothing. Only a password field hides what is typed.
+  const drawn = m.getSnapshot().view[0].args
+  assert.equal(drawn.value.value, canary)
+  assert.equal(drawn.kind, undefined)
+  stop()
+  debug.dispose()
+})
+
+test('marking a field adds nothing to what a production page loads', () => {
+  const page = (rest) =>
+    emitReact(compile(`component Form(){state s="" view{TextField("Name",bind s${rest}) Text(s)}}`))
+  const plain = page('')
+  const marked = page(',sensitive:true')
+  assert.doesNotMatch(marked, /function createTextInput\(/)
+  assert.ok(marked.length - plain.length < 200, String(marked.length - plain.length))
 })

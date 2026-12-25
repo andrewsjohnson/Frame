@@ -99,13 +99,15 @@ try {
     `component App() {
     state password = ""
     state card = ""
+    state member = ""
     state kept = ""
     state count = 0
     let loud = password.upper()
-    action save() { edit { kept = password + card count += 1 } }
+    action save() { edit { kept = password + card + member count += 1 } }
     view {
         TextField("Password", bind password, kind: "password")
         TextField("Card", bind card, autofill: "cc-number")
+        TextField("Member", bind member, sensitive: true)
         Button("Save", onPress: save)
         Text("{count} saved")
     }
@@ -116,9 +118,10 @@ try {
     () =>
       document.querySelector('textarea[aria-autocomplete=list]').getAttribute('aria-invalid') === 'false'
   )
-  const typed = ['Zq9-canary-Xk7', '4111-canary-1111']
+  const typed = ['Zq9-canary-Xk7', '4111-canary-1111', 'MBR-canary-0042']
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(typed[0])
   await page.getByRole('textbox', { name: 'Card', exact: true }).fill(typed[1])
+  await page.getByRole('textbox', { name: 'Member', exact: true }).fill(typed[2])
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByText('1 saved', { exact: true }).first().waitFor()
   // The fields themselves hold the text. Everything readable around them is checked.

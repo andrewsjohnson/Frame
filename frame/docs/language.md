@@ -526,6 +526,7 @@ Only non-key fields can be edited through a row. Binding a whole row, a computed
 | `autofill: String` | An HTML autocomplete value, such as `"name"` or `"new-password"`. Email, password, tel and url kinds have a default. Other fields turn autofill off. A field that asks for a password, a sign-in code or a payment card is hidden in the development tools, as a password field is. |
 | `lines: Int` | Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
 | `showLabel: Bool` | Show the label above the field. It stays visible while people type. Defaults to false. |
+| `sensitive: Bool` | `true` hides what is typed from the [development tools](implementation.md#what-the-development-tools-hide), for a value such as an access key or a member number. It changes nothing on the page. Write `true` or `false`, not a computed value. |
 
 Live input writes reach the state owner on each keystroke. The debugger groups a continuous typing session into a single undo step. An uncommitted deferred draft is local to the control and can be lost when the control remounts.
 
