@@ -201,6 +201,27 @@ The browser workflow was checked separately with a real React render. The hosted
 10. In Chains check the shared count and toggle the summary off and on. Switch from Ember to Ocean and back while fresh. Verify the last change does not add a provider request.
 11. Open a generated HTML file. It should render without a network connection. Browser policies may limit storage when loading files directly.
 
+## Release gates
+
+Hosted CI runs on every pull request and on every push to main. A pull request is tested as it would be after merging into its base. The repository rules require every job to pass before a merge. Check that main is passing before you tag a release.
+
+| Job | What must pass |
+| --- | --- |
+| Compiler and runtime, on Node 22 and on Node 24 | `npm test`, `npm run test:node`, `node tools/verify-rc.mjs`, `node tools/release-check.mjs` and `node tools/rebuild-seed.mjs --check` |
+| VS Code integration | `npm ci` from the lockfile, then `npm test` |
+| Relay React integration and browser smoke | `npm ci` from the lockfile, `npm test`, a fresh `Relay.html` identical to the checked-in file, then the keyboard and reflow checks in Chrome |
+| Handbook, playground and Tidepress smoke | `npm ci` from each lockfile, `npm audit` with no high finding, fresh handbook, playground and Tidepress files identical to the checked-in ones, then the browser checks |
+
+`verify-rc` also holds each generated module to 50 KiB of gzip.
+
+Three things are outside CI and are checked by hand before a release:
+
+- The [device checklist](device.md): Safari on Apple hardware, a screen reader, a native input method and high zoom.
+- Timing comparisons, which need a quiet machine. See the benchmark guide in the source archive.
+- `npm run test:direct` in the benchmark folder, for the [Direct](direct.md) experiment.
+
+A check that was not run is reported as not run. It is never recorded as passed.
+
 ## Test inputs
 
 `node bin/frame.mjs test --changed --explain` discovers `*.test.frame` and `*.test.mjs` files recursively under `tests/` from the current directory. Frame suites automatically track the imported target, its module graph, the checker and the runner. Each case gets a new runtime and virtual clock. Node files run in separate Node test processes on a miss. Reuse for Node files is opt-in. A Node file with no manifest entry always runs.
