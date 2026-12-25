@@ -53,14 +53,30 @@ At first the heading reads **7 / 14 / true**. Press **Add 7**. The compiler know
 ## Which components qualify?
 
 - One local component with integer or boolean state, literal prop defaults, and simple derived fields. A prop may initialize state. Live prop dependencies use the regular build.
-- Plain text, titles, simple buttons, static-caption toggles and fixed integer sliders in an unstyled layout. Buttons may change their caption. A parameterless action may edit one field.
+- Plain text, titles, buttons, static-caption toggles and fixed integer sliders in an unstyled layout. A button may change its caption, and `enabled:` may turn it on and off. A parameterless action may edit up to 16 fields in one `edit`, with `=`, `+=`, `-=` and `*=`. The assignments run in order, and each reads what the ones before it wrote.
 - Integer addition, subtraction, multiplication, negation, comparisons and boolean logic retain Frame’s scalar behavior. Signed integer math wraps at 32 bits.
 - The emitter bounds its work to 128 views and 4,096 scalar expression visits. It checks the complete component before selecting Direct.
 
-Try adding `enabled: score > 0` to the Add button. Rebuild with `--direct` and a fresh output name. A **Direct fallback** message means the same source compiled through the regular renderer. Conditional views, keyed lists, data loading, server actions, dynamic styles and potentially failing arithmetic such as division also take that path. Source maps always select regular output. The CLI accepts the flag for `react` and `react-client`. The default build, Vite, RSC and the live editor keep their existing behavior.
+Try changing `score += 1` to `score = score / 2`. Rebuild with `--direct` and a fresh output name. A **Direct fallback** message means the same source compiled through the regular renderer, and it says why.
+
+| Message | What to look for |
+| --- | --- |
+| division, which can fail | `/` or `%`. An edit must not be able to stop halfway |
+| a value that is not an Int or a Bool | Text, a list, a record or a `Float` in state, a `let` or a caption |
+| the input is not an Int or a Bool with a written default | Any other kind of input, or one without a default |
+| a live binding reads a prop | A view or `let` that reads an input directly. Copy it into state first |
+| a view that appears or repeats | `if`, `for` or `match` in the view |
+| a styled view | A style block, a part or a mode on a control |
+| the control, or the layout | A control outside the list above, or an argument Direct does not handle |
+| the action takes an input or does more than one edit | An action with parameters, a branch, a server call or two `edit` blocks |
+| an expression Direct does not write | A function call or a lambda |
+| the component needs the general renderer | Keyed rows, data loading, several components, or anything the [local renderer](updates.md) also declines |
+| the slider range must ascend | A range such as `9..1`. The regular build reports it with its source location |
+
+A design system, server writes, more than 128 views or more than 4,096 expression steps also fall back. Source maps always select regular output. The CLI accepts the flag for `react` and `react-client`. The default build, Vite, RSC and the live editor keep their existing behavior.
 
 ## Check the tradeoff
 
-Measure your production bundle after minification and compression. A standalone module and a host that already shares Frame code can yield different savings. Run the same interactions in each build and confirm the visible results. A small counter cannot establish how a whole app performs.
+Measure your production bundle after minification and compression. Alone on a page, Direct saved 6.3 to 6.6 KB of gzip in three small components. Beside a component that needs the regular renderer it saved 0.3 to 0.5 KB, because Frame's runtime was already there. Run the same interactions in each build and confirm the visible results. A small counter cannot establish how a whole app performs.
 
 For [expression and DOM profiling](profiling.md), keep a regular build. A specialized module rejects `configure({ onProfile })` so a missing trace cannot be mistaken for zero work. The regular [update plan](updates.md) still describes which fields can affect the view.

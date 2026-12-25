@@ -4000,13 +4000,68 @@ export default function Practice() {
 <h2 id="direct--which-components-qualify">Which components qualify?</h2>
 <ul>
 <li>One local component with integer or boolean state, literal prop defaults, and simple derived fields. A prop may initialize state. Live prop dependencies use the regular build.</li>
-<li>Plain text, titles, simple buttons, static-caption toggles and fixed integer sliders in an unstyled layout. Buttons may change their caption. A parameterless action may edit one field.</li>
+<li>Plain text, titles, buttons, static-caption toggles and fixed integer sliders in an unstyled layout. A button may change its caption, and <code>enabled:</code> may turn it on and off. A parameterless action may edit up to 16 fields in one <code>edit</code>, with <code>=</code>, <code>+=</code>, <code>-=</code> and <code>*=</code>. The assignments run in order, and each reads what the ones before it wrote.</li>
 <li>Integer addition, subtraction, multiplication, negation, comparisons and boolean logic retain Frame’s scalar behavior. Signed integer math wraps at 32 bits.</li>
 <li>The emitter bounds its work to 128 views and 4,096 scalar expression visits. It checks the complete component before selecting Direct.</li>
 </ul>
-<p>Try adding <code>enabled: score &gt; 0</code> to the Add button. Rebuild with <code>--direct</code> and a fresh output name. A <strong>Direct fallback</strong> message means the same source compiled through the regular renderer. Conditional views, keyed lists, data loading, server actions, dynamic styles and potentially failing arithmetic such as division also take that path. Source maps always select regular output. The CLI accepts the flag for <code>react</code> and <code>react-client</code>. The default build, Vite, RSC and the live editor keep their existing behavior.</p>
+<p>Try changing <code>score += 1</code> to <code>score = score / 2</code>. Rebuild with <code>--direct</code> and a fresh output name. A <strong>Direct fallback</strong> message means the same source compiled through the regular renderer, and it says why.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Message</th>
+<th>What to look for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>division, which can fail</td>
+<td><code>/</code> or <code>%</code>. An edit must not be able to stop halfway</td>
+</tr>
+<tr>
+<td>a value that is not an Int or a Bool</td>
+<td>Text, a list, a record or a <code>Float</code> in state, a <code>let</code> or a caption</td>
+</tr>
+<tr>
+<td>the input is not an Int or a Bool with a written default</td>
+<td>Any other kind of input, or one without a default</td>
+</tr>
+<tr>
+<td>a live binding reads a prop</td>
+<td>A view or <code>let</code> that reads an input directly. Copy it into state first</td>
+</tr>
+<tr>
+<td>a view that appears or repeats</td>
+<td><code>if</code>, <code>for</code> or <code>match</code> in the view</td>
+</tr>
+<tr>
+<td>a styled view</td>
+<td>A style block, a part or a mode on a control</td>
+</tr>
+<tr>
+<td>the control, or the layout</td>
+<td>A control outside the list above, or an argument Direct does not handle</td>
+</tr>
+<tr>
+<td>the action takes an input or does more than one edit</td>
+<td>An action with parameters, a branch, a server call or two <code>edit</code> blocks</td>
+</tr>
+<tr>
+<td>an expression Direct does not write</td>
+<td>A function call or a lambda</td>
+</tr>
+<tr>
+<td>the component needs the general renderer</td>
+<td>Keyed rows, data loading, several components, or anything the <a href="#updates">local renderer</a> also declines</td>
+</tr>
+<tr>
+<td>the slider range must ascend</td>
+<td>A range such as <code>9..1</code>. The regular build reports it with its source location</td>
+</tr>
+</tbody>
+</table></div>
+<p>A design system, server writes, more than 128 views or more than 4,096 expression steps also fall back. Source maps always select regular output. The CLI accepts the flag for <code>react</code> and <code>react-client</code>. The default build, Vite, RSC and the live editor keep their existing behavior.</p>
 <h2 id="direct--check-the-tradeoff">Check the tradeoff</h2>
-<p>Measure your production bundle after minification and compression. A standalone module and a host that already shares Frame code can yield different savings. Run the same interactions in each build and confirm the visible results. A small counter cannot establish how a whole app performs.</p>
+<p>Measure your production bundle after minification and compression. Alone on a page, Direct saved 6.3 to 6.6 KB of gzip in three small components. Beside a component that needs the regular renderer it saved 0.3 to 0.5 KB, because Frame's runtime was already there. Run the same interactions in each build and confirm the visible results. A small counter cannot establish how a whole app performs.</p>
 <p>For <a href="#profiling">expression and DOM profiling</a>, keep a regular build. A specialized module rejects <code>configure({ onProfile })</code> so a missing trace cannot be mistaken for zero work. The regular <a href="#updates">update plan</a> still describes which fields can affect the view.</p>
 <a class="next" href="#vite">Next &nbsp; · &nbsp; Vite and TypeScript <span>→</span></a></article><article id="vite" hidden><p class="eyebrow">Workflow &nbsp;/&nbsp; Vite and TypeScript</p><h1>Frame in a Vite app</h1>
 <p>Frame 1.2 pairs the language with Vite 7, React 19 and TypeScript 5.9. Use Node 22.12+ or Node 20.19+ from the 20.x line, with npm. The starter includes a private copy of the SDK.</p>

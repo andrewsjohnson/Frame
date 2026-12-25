@@ -1,0 +1,21 @@
+component Gate(start: Int = 1, locked: Bool = false) {
+    state stock = start
+    state sold = 0
+    state closed = locked
+    let left = stock - sold
+
+    action sell() { edit { sold += 1 closed = stock - sold == 0 } }
+    action restock() { edit { stock += 2 closed = false } }
+    action close() { edit { closed = true } }
+
+    view {
+        Column {
+            Title("{left} left, {sold} sold")
+            Row {
+                Button("Sell", onPress: sell, enabled: left > 0 && !closed)
+                Button("Restock {stock}", onPress: restock, enabled: closed || left == 0)
+                Button("Close", onPress: close)
+            }
+        }
+    }
+}

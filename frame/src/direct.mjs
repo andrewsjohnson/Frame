@@ -33,7 +33,11 @@ export function directModule(ir, plan, fallback) {
     // No accepted expression can fail partway through a transaction.
     let remaining = 4096
     function scalar(e, initial = false) {
-      need(--remaining >= 0 && (e?.type === 'Int' || e?.type === 'Bool'))
+      need(--remaining >= 0, 'more than 4,096 expression steps')
+      need(
+        e?.type === 'Int' || e?.type === 'Bool',
+        'a value that is not an Int or a Bool' + (e?.type ? ', here ' + e.type : '')
+      )
       if (e.k === 'literal') return quote(e.value)
       if (e.k === 'ref') {
         if (!initial) need(fields.has(e.path[0]), 'a live binding reads a prop')
@@ -54,7 +58,8 @@ export function directModule(ir, plan, fallback) {
           scalar(e.no, initial) +
           ')'
         )
-      need(e.k === 'binary')
+      need(e.k === 'binary', 'an expression Direct does not write, such as a call')
+      need(!['/', '%'].includes(e.op), 'division, which can fail')
       const a = scalar(e.a, initial),
         b = scalar(e.b, initial)
       if (e.op === '*') return 'Math.imul(' + a + ',' + b + ')'
@@ -67,7 +72,8 @@ export function directModule(ir, plan, fallback) {
       need(
         (p.type === 'Int' || p.type === 'Bool') &&
           p.init?.k === 'literal' &&
-          !['style', 'className', 'frameMode', 'frameTheme', 'partProps'].includes(p.name)
+          !['style', 'className', 'frameMode', 'frameTheme', 'partProps'].includes(p.name),
+        'the input ' + p.name + ' is not an Int or a Bool with a written default'
       )
       const param = 'p' + i
       names.set(p.name, param)
@@ -89,7 +95,7 @@ export function directModule(ir, plan, fallback) {
     })
     const derived = []
     c.fields.forEach((f, i) => {
-      need(f.k === 'state' || f.k === 'let')
+      need(f.k === 'state' || f.k === 'let', 'the field ' + f.name + ' is not state or let')
       // Prop reads are only valid as state initializers. Capturing a live prop
       // here would make a parent update silently use the first render's value.
       const rhs = scalar(f.value, f.k === 'state')
@@ -99,7 +105,10 @@ export function directModule(ir, plan, fallback) {
       names.set(f.name, 's' + i)
     })
     c.actions.forEach((a, i) => {
-      need(!a.single && !a.params.length && a.steps.length === 1 && a.steps[0].k === 'edit')
+      need(
+        !a.single && !a.params.length && a.steps.length === 1 && a.steps[0].k === 'edit',
+        'the action ' + a.name + ' takes an input or does more than one edit'
+      )
       actions.set(a.name, 'a' + i)
     })
     function label(e) {
@@ -126,9 +135,14 @@ export function directModule(ir, plan, fallback) {
       }
       return mask
     })
+    // Remember what each field redraws, so an edit of several fields can do
+    // each piece of work once.
+    const redraws = c.fields.map(() => [])
     function sync(i, code) {
       updates.forEach((list, j) => {
-        if (plan.views[i] & dirty[j]) list.push(code)
+        if (!(plan.views[i] & dirty[j])) return
+        list.push(code)
+        redraws[j].push(code)
       })
     }
     function ref(name, code) {
@@ -139,13 +153,16 @@ export function directModule(ir, plan, fallback) {
     function draw(v) {
       const i = index++
       need(i < 128, 'more than 128 views')
-      need(!v.key)
-      need(v.k === 'widget' && !v.part && !v.appearance?.length && !v.mode && !v.skin)
+      need(!v.key && v.k === 'widget', 'a view that appears or repeats, such as if or for')
+      need(!v.part && !v.appearance?.length && !v.mode && !v.skin, 'a styled view')
       const args = Object.fromEntries(v.args.map((a) => [a.name, a.value]))
       const attrs = '"data-frame-node":' + v.at + ',className:' + quote('frame-' + v.name.toLowerCase())
       const n = 'n' + i
       if (v.children) {
-        need(!v.args.length && ['Column', 'Row', 'Grid'].includes(v.name))
+        need(
+          !v.args.length && ['Column', 'Row', 'Grid'].includes(v.name),
+          'the layout ' + v.name + ' or its arguments'
+        )
         return `h("div",{${attrs}},${v.children.map(draw).join(',')})`
       }
       if (v.name === 'Toggle') {
@@ -195,40 +212,79 @@ export function directModule(ir, plan, fallback) {
           ref:${ref(n, input)},onChange:e=>{${change}}}),h("output",{ref:${ref(o, output)}},${s}))`
       }
       const button = v.name === 'Button'
+      const gated = button && v.args.length === 3 && !!args.enabled
       need(
-        (button && v.args.length === 2) || (['Title', 'Text'].includes(v.name) && v.args.length === 1)
+        (button && (v.args.length === 2 || gated)) ||
+          (['Title', 'Text'].includes(v.name) && v.args.length === 1),
+        'the control ' + v.name + ' or one of its arguments'
       )
       const value = label(button ? args.label : args.text)
-      const extra = button ? ',type:"button",onClick:' + lookup(args.onPress, actions) : ''
+      const press = button ? lookup(args.onPress, actions) : ''
+      // React decides whether a button can be pressed from the props it first
+      // saw, and Direct never draws again. So a button that can change takes its
+      // presses from the browser, which reads the live state.
+      const off = gated ? '(!' + scalar(args.enabled) + ')' : ''
+      const able = gated ? n + '.disabled=' + off + ';' : ''
+      const extra = !button
+        ? ''
+        : gated
+          ? ',type:"button",disabled:' + off
+          : ',type:"button",onClick:' + press
       const write = n + '.textContent=' + value
+      if (gated) sync(i, 'if(' + n + '){' + able + '}')
       // Dynamic labels always contain a scalar, so they cannot go empty.
-      // Reuse the text node on every subsequent change.
-      sync(
-        i,
-        'if(' +
-          n +
-          '?.firstChild){' +
-          n +
-          '.firstChild.data=' +
-          value +
-          '}else if(' +
-          n +
-          '){' +
-          write +
-          '}'
-      )
-      return `h("${button ? 'button' : v.name === 'Title' ? 'h2' : 'span'}",{${attrs}${extra},ref:${ref(n, 'if(node.textContent!==(' + value + ')){' + write + '}')}},${value})`
+      // Reuse the text node on every subsequent change. A caption that never
+      // changes is left alone when only the button's state does.
+      const fixed = (button ? args.label : args.text).parts.every((x) => typeof x === 'string')
+      if (!(gated && fixed))
+        sync(
+          i,
+          'if(' +
+            n +
+            '?.firstChild){' +
+            n +
+            '.firstChild.data=' +
+            value +
+            '}else if(' +
+            n +
+            '){' +
+            write +
+            '}'
+        )
+      // A script can still send a press to a disabled button, so check again.
+      const attach = gated ? able + n + '.onclick=()=>{if(!' + n + '.disabled)' + press + '()};' : ''
+      return `h("${button ? 'button' : v.name === 'Title' ? 'h2' : 'span'}",{${attrs}${extra},ref:${ref(n, attach + 'if(node.textContent!==(' + value + ')){' + write + '}')}},${value})`
     }
     const views = c.views.map(draw)
     const handlers = c.actions.map((a) => {
       const edits = a.steps[0].changes
-      need(edits.length === 1, 'an edit has more than one assignment')
-      const edit = edits[0],
-        s = lookup(edit.target)
-      need(fields.has(edit.target.path[0]) && ['=', '+=', '-='].includes(edit.op))
-      const rhs = scalar(edit.value)
-      const expr = edit.op === '=' ? rhs : '(' + s + edit.op[0] + '(' + rhs + '))|0'
-      return 'function ' + actions.get(a.name) + '(){' + s + '=' + expr + ';update' + s + '()}'
+      need(edits.length >= 1 && edits.length <= 16, 'an edit has more than 16 assignments')
+      // Assignments run in order, each reading what the ones before it wrote.
+      // None can fail, so the whole edit happens or none of it is reached.
+      const changed = []
+      const writes = edits.map((edit) => {
+        const s = lookup(edit.target)
+        need(
+          fields.has(edit.target.path[0]) && ['=', '+=', '-=', '*='].includes(edit.op),
+          'an assignment other than =, +=, -= or *= to a field'
+        )
+        const j = c.fields.findIndex((f) => f.name === edit.target.path[0])
+        need(c.fields[j].k === 'state')
+        if (!changed.includes(j)) changed.push(j)
+        const rhs = scalar(edit.value)
+        if (edit.op === '*=') return s + '=Math.imul(' + s + ',' + rhs + ')'
+        return s + '=' + (edit.op === '=' ? rhs : '(' + s + edit.op[0] + '(' + rhs + '))|0')
+      })
+      if (changed.length === 1)
+        return (
+          'function ' + actions.get(a.name) + '(){' + writes.join(';') + ';updates' + changed[0] + '()}'
+        )
+      // Work out every dependent value first, in the order they are declared,
+      // then touch each part of the page once.
+      const mask = changed.reduce((all, j) => all | dirty[j], 0)
+      const lets = derived.filter((item) => mask & bit(item.i)).map((item) => item.code)
+      const draws = [...new Set(changed.flatMap((j) => redraws[j]))]
+      return 'function ' + actions.get(a.name) + '(){' + [...writes, ...lets, ...draws].join(';') + '}'
     })
     return `import {createElement as h,useState,Fragment} from "react"
 export const cssText=${quote(emitLocalCSS(ir))}
