@@ -713,7 +713,7 @@ dialog::backdrop {
     <path transform="translate(349 0)" d="M66 65H23C23 83 32 93 45 93C53 93 59 89 64 82L68 85C62 98 53 106 37 106C16 106 2 91 2 69C2 45 17 30 37 30C56 30 66 43 66 65ZM23 59H45C45 42 42 36 36 36C29 36 24 44 23 59Z"/>
   </g>
 </svg>
-</a><span class="name">Developer handbook</span><span class="version">1.3.0</span><button id="find" aria-label="Search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg>Search<kbd>/</kbd></button></header>
+</a><span class="name">Developer handbook</span><span class="version">1.4.0</span><button id="find" aria-label="Search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg>Search<kbd>/</kbd></button></header>
 <div id="layout"><nav id="chapters" aria-label="Chapters"><section><h2>Start here</h2><a href="#why">Why Frame?</a><a href="#start">Your first app</a><a href="#react-start">Add to React</a><a href="#cli">Commands</a><a href="#troubleshooting">Troubleshooting</a></section><section><h2>Language</h2><a href="#language">Syntax &amp; state</a><a href="#arguments">Arguments &amp; children</a><a href="#modules">Modules</a><a href="#composition">React controls</a><a href="#callbacks">Callback effects</a><a href="#capabilities">Time &amp; randomness</a></section><section><h2>Data flow</h2><a href="#recovery">Typed failures</a><a href="#recovery25">Reads &amp; rollback</a><a href="#cancellation">Cancellation</a><a href="#parallel">Parallel reads</a><a href="#actions">Server actions</a><a href="#server">Server rendering</a></section><section><h2>JavaScript &amp; TypeScript</h2><a href="#imports">Import JavaScript</a><a href="#effects">Effect checking</a><a href="#typescript">React declarations</a><a href="#functions">Export a library</a></section><section><h2>Workflow</h2><a href="#editor">Editor setup</a><a href="#updates">Update impact</a><a href="#collections">Incremental lists</a><a href="#profiling">Profile an update</a><a href="#direct">Direct React builds</a><a href="#vite">Vite and TypeScript</a><a href="#format">Formatting</a><a href="#testing">Tests</a><a href="#catalog">Component catalog</a><a href="#source-maps">Source maps</a><a href="#starter-agents">Agent guidance</a></section><section><h2>Projects &amp; release</h2><a href="#relay">Relay</a><a href="#tidepress">Tidepress</a><a href="#compatibility">Upgrading</a><a href="#roadmap">Release record</a><a href="#device">Device checks</a><a href="#implementation">Implementation notes</a></section></nav><main id="content" tabindex="-1"><article id="why"><p class="eyebrow">Start here &nbsp;/&nbsp; Why Frame?</p><h1>Why Frame?</h1>
 <p><strong>Write less wiring for everyday controls. Catch more mistakes when requests overlap.</strong> Frame gives React developers a compact way to describe how a screen looks, what changes it, and what happens when a change fails.</p>
 <h2 id="why--a-slider-in-one-line">A slider in one line</h2>
@@ -809,11 +809,11 @@ export function StepControl() {
 <p>Move <strong>Step</strong> to 3 and press <strong>Add 3</strong> twice. The count should reach 6 and the doubled value should reach 12. <strong>Reset</strong> restores the initial count and leaves the step at 3.</p>
 <section class="lab"><div class="labbar"><span>Live example</span><span>App.frame</span></div><div id="counter"></div></section>
 <h2 id="start--create-a-project">Create a project</h2>
-<p>Extract <strong>Frame-1.3.0.zip</strong>. Open a terminal in the folder containing <code>frame</code> and <code>Relay</code>. The CLI needs Node 20 or newer. Node 22 or 24 also works for the two reference apps. The starter uses the compiler and React runtime bundled in the archive.</p>
+<p>Extract <strong>Frame-1.4.0.zip</strong>. Open a terminal in the folder containing <code>frame</code> and <code>Relay</code>. The CLI needs Node 20 or newer. Node 22 or 24 also works for the two reference apps. The starter uses the compiler and React runtime bundled in the archive.</p>
 <div class="block"><div class="codebar"><span>sh</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>node --version
 node frame/bin/frame.mjs --version
 node frame/bin/frame.mjs init hello-frame
-cd hello-frame</code></pre></div><p>The second command should print <code>1.3.0</code>. The initializer needs a new directory and creates three files.</p>
+cd hello-frame</code></pre></div><p>The second command should print <code>1.4.0</code>. The initializer needs a new directory and creates three files.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -1089,7 +1089,7 @@ frame build Page.frame --target rsc --shared-runtime -o generated</code></pre></
 <p>The <a href="#source-benchmarks-react-measurements-runtime-2-0-readme-md">measurements</a> show the difference. Six components that need the full runtime were 456 KB minified built alone and 148 KB sharing it.</p>
 <a class="next" href="#troubleshooting">Next &nbsp; · &nbsp; Troubleshooting <span>→</span></a></article><article id="troubleshooting" hidden><p class="eyebrow">Start here &nbsp;/&nbsp; Troubleshooting</p><h1>Troubleshooting</h1>
 <h2 id="troubleshooting--the-terminal-cannot-find-frame">The terminal cannot find Frame</h2>
-<p>Frame 1.3.0 ships as an archive. Run the local CLI with Node. From the extracted directory, use <code>node frame/bin/frame.mjs --version</code>. From a sibling app directory such as <code>hello-frame</code>, use <code>node ../frame/bin/frame.mjs --version</code>.</p>
+<p>Frame 1.4.0 ships as an archive. Run the local CLI with Node. From the extracted directory, use <code>node frame/bin/frame.mjs --version</code>. From a sibling app directory such as <code>hello-frame</code>, use <code>node ../frame/bin/frame.mjs --version</code>.</p>
 <h2 id="troubleshooting--a-build-refuses-to-overwrite-a-file">A build refuses to overwrite a file</h2>
 <p>Check the destination. For a generated page, use <code>frame build App.frame --target html -o index.html --force</code>. Keep generated files separate from source. The initializer only creates new directories.</p>
 <h2 id="troubleshooting--a-component-needs-an-input">A component needs an input</h2>
@@ -4355,7 +4355,7 @@ export function Status() {
 <li>Use <strong>Find All References</strong> or <strong>Frame: Rename Prop in Project</strong> on a supported input. The extension checks direct references in TSX, JSX, Frame calls and test mounts. Review the changes and rerun the project check and tests. Dynamic usage and spreads can make a safe rename impossible.</li>
 <li>Start a JSX tag for a component you have not imported yet. Accepting the Frame completion adds its default import.</li>
 </ul>
-<p>This distribution uses the local Frame 1.3.0 SDK and an unsigned VS Code extension. Use the matching tarball and extension when upgrading. See <a href="#updates">Update impact</a> for the production renderer and dependency information available on hover.</p>
+<p>This distribution uses the local Frame 1.4.0 SDK and an unsigned VS Code extension. Use the matching tarball and extension when upgrading. See <a href="#updates">Update impact</a> for the production renderer and dependency information available on hover.</p>
 <a class="next" href="#format">Next &nbsp; · &nbsp; Formatting <span>→</span></a></article><article id="format" hidden><p class="eyebrow">Workflow &nbsp;/&nbsp; Formatting</p><h1>Format Frame code</h1>
 <p>From the SDK directory, try this on a fresh starter project.</p>
 <div class="block"><div class="codebar"><span>sh</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>node bin/frame.mjs init Practice
@@ -4920,6 +4920,17 @@ TIDEPRESS_BROWSER=webkit npm run test:hosts</code></pre></div><p>The browser sui
 <p>A string can now contain quoted text inside an interpolation, as in <code>&quot;{if open { &quot;Close&quot; } else { &quot;Open&quot; }}&quot;</code>. Strings joined around a brace, such as <code>&quot;{&quot; + name + &quot;}&quot;</code> or <code>&quot;{x == &quot; + name + &quot;}&quot;</code>, keep their meaning. One rare form changes. If a string opens a brace and stops partway through an expression, and only punctuation separates it from the string that closes the brace, the two now read as one. <code>[&quot;{x ==&quot;, &quot;}&quot;]</code> is an example. Write the literal brace as <code>\{</code> to keep them separate.</p>
 <h2 id="compatibility--unknown-record-fields">Unknown record fields</h2>
 <p>Records from a host can now contain fields that the program does not declare. Frame drops them and checks the declared fields as before. Earlier versions rejected the whole record. The top-level input of a server action still has to match its declaration exactly.</p>
+<h2 id="compatibility--upgrading-to-1-4-0">Upgrading to 1.4.0</h2>
+<p>Existing Frame source remains valid. Replace the SDK, confirm that <code>node frame/bin/frame.mjs --version</code> prints <code>1.4.0</code>, regenerate React modules, declarations and server artifacts together, and rerun tests. Nothing was removed or renamed. These are the changes in behavior to know about.</p>
+<ul>
+<li><strong>Unknown zone names.</strong> A zone name that the host does not know used to stop the page with R0604. <code>Time</code> now writes the moment in UTC and marks it &quot;UTC&quot;. <code>dateTimeIn</code> and <code>instantIn</code> still give <code>none</code>.</li>
+<li><strong>Unknown record fields, several problems in one check, and quotes inside interpolation</strong> are described in their own sections above.</li>
+<li><strong>Generated modules</strong> no longer carry the runtime's comment lines, and a checked program keeps <code>Time</code> wording in one list. Both are internal. As before, do not keep generated modules or saved programs from one release for use with another.</li>
+<li><strong>A custom stand-in for React in tests</strong> needs <code>useId</code> and <code>Fragment</code>, which React 19 has. Every <code>TextField</code> now uses them.</li>
+<li><strong>Names.</strong> <code>Select</code>, <code>Link</code>, <code>Image</code> and <code>Time</code> are new controls. A program that already declares a component with one of these names keeps using its own.</li>
+<li><strong>Tests.</strong> <code>expect disabled</code> now also accepts <code>TextField</code>, <code>Toggle</code>, <code>Slider</code> and <code>Palette</code>. <code>enter</code> into a date or time field accepts only what a picker can give.</li>
+<li><strong>Shared runtime.</strong> <code>--shared-runtime</code> is optional. A module built with it checks that the installed <code>frame-language</code> is the release it was built with, so rebuild after every upgrade.</li>
+</ul>
 <h2 id="compatibility--upgrading-to-1-3-0">Upgrading to 1.3.0</h2>
 <p>Frame 1.3 includes incremental collections, fixed-row updates and an optional profiling observer. Existing applications can keep their Frame source. The default renderer, language and public host contracts match 1.3 RC3. <a href="#direct">Direct React builds</a> remain experimental and require explicit opt-in. Use the default build for source maps and expression profiling.</p>
 <p>Existing Frame source remains valid. Replace the SDK, confirm that <code>node frame/bin/frame.mjs --version</code> prints <code>1.3.0</code>, regenerate React modules, declarations and server artifacts together, and rerun tests. In a Vite project using an earlier SDK, copy the new tarball into <code>vendor/frame-language-1.3.0.tgz</code> and run <code>npm install -D ./vendor/frame-language-1.3.0.tgz</code>. Keep the updated lockfile with the package. Use <code>npx frame check</code> and update the local VS Code extension.</p>
@@ -5031,6 +5042,46 @@ node --test tests/compatibilityRC2.test.mjs</code></pre></div><p>The second comm
 </tbody>
 </table></div>
 <p>External adoption gates include verified CI, reproducible demos, clean installation, licensing and device validation. The reported language gaps need reproductions; they are not all verified defects. Do not change visibility or publish packages without an owner decision. Automatic server placement, a native graphical renderer and full compiler self-hosting remain separate future directions.</p>
+<h2 id="roadmap--frame-1-4-0-prepared-december-25-2026">Frame 1.4.0 · prepared December 25, 2026</h2>
+<p>Everything merged since 1.3.0. It adds to the language and the tools and removes nothing. Use <a href="#compatibility">the upgrade notes</a> to rebuild client, server and TypeScript outputs together. No Frame source migration is required.</p>
+<h3 id="roadmap--the-language">The language</h3>
+<ul>
+<li><code>Float</code> numbers, <code>if</code> as a value, <code>else if</code> in views, and text in more places, including quoted text inside an interpolation.</li>
+<li><a href="#language">Optional values</a>, branches in actions, and a server call inside a branch with the action carrying on after it.</li>
+<li>Copy a record with changes, look up by key, and everyday text and list functions.</li>
+<li>A position in keyed loops and in <code>map</code>.</li>
+<li><a href="#language--sort-in-a-language">Sorting text in a language</a>, the same on the server and in every browser. Accents and case always count.</li>
+<li><a href="#language--showing-dates-and-moments">Dates and times</a>: <code>Date</code>, <code>Instant</code>, <code>TimeOfDay</code>, <code>DateTime</code> and <code>Duration</code>, with zone conversion and duration arithmetic.</li>
+</ul>
+<h3 id="roadmap--controls">Controls</h3>
+<ul>
+<li><code>Select</code>, <code>Link</code> and <code>Image</code>.</li>
+<li><code>Time</code>, with styles, written patterns and relative times such as &quot;3 minutes ago&quot;. A zone name a browser does not know no longer stops the page.</li>
+<li><code>TextField</code> kinds for a <a href="#language--dates-and-numbers-in-a-field">date, a time or a number</a>, and <code>sensitive: true</code>.</li>
+<li><a href="#language--a-field-that-is-off-or-wrong"><code>enabled:</code> on every field and <code>error:</code> on a field</a>, tied to it for assistive technology.</li>
+<li><a href="#language--heading-levels">Heading levels</a> for <code>Title</code>.</li>
+</ul>
+<h3 id="roadmap--tools">Tools</h3>
+<ul>
+<li>A check reports up to twelve independent problems, and carries on after text it cannot read.</li>
+<li>Frame tests can <a href="#testing--dates-and-the-present-moment">set the present moment and the reader's zone</a>, check <code>Time</code> text, and carry dates in their data.</li>
+<li>The development tools hide card and code fields and anything <a href="#implementation--what-the-development-tools-hide">marked sensitive</a>, and can <a href="#implementation--hide-every-value">hide every value</a>.</li>
+<li><code>frame build --shared-runtime</code> lets several React modules <a href="#cli--share-the-runtime-between-modules">share one runtime</a>.</li>
+<li>Direct covers gated buttons and edits of several fields. It stays an opt-in experiment, with the <a href="#source-benchmarks-react-measurements-direct-2-0-readme-md">evidence recorded</a>.</li>
+</ul>
+<h3 id="roadmap--fixes-and-size">Fixes and size</h3>
+<ul>
+<li>Overlapping optimistic writes to one field now roll back correctly.</li>
+<li>Records from a host may carry fields the program does not declare.</li>
+<li>Generated modules are about 17% smaller as built: the tightest budgeted module went from 50,609 to about 41,800 bytes of gzip. A program keeps each <code>Time</code> wording once. See the <a href="#source-benchmarks-react-measurements-runtime-2-0-readme-md">record</a>.</li>
+</ul>
+<h3 id="roadmap--project">Project</h3>
+<ul>
+<li>Hosted CI on every pull request, with the <a href="#implementation--release-gates">release gates</a> written down.</li>
+<li>Licensed under PolyForm Noncommercial 1.0.0.</li>
+</ul>
+<h3 id="roadmap--not-in-this-release">Not in this release</h3>
+<p><a href="#device">Device checks</a> on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. A <code>Table</code> and several smaller pieces are in the backlog.</p>
 <h2 id="roadmap--frame-1-3-0-stable-december-23-2026">Frame 1.3.0 stable · December 23, 2026</h2>
 <p>This release promotes the verified RC3 compiler and runtime unchanged. Use <a href="#compatibility">the upgrade instructions</a> to rebuild client, server and TypeScript outputs together. No Frame source migration is required.</p>
 <ul>
@@ -5220,8 +5271,8 @@ npm run profile</code></pre></div><p>Install Chrome locally or set <code>TIDEPRE
 <li>[ ] Triage device findings for compatible patch releases and rerun the relevant checks.</li>
 </ul>
 <p>Automatic server placement, a public package registry, a native graphical renderer and full compiler self-hosting remain separate future decisions.</p>
-<a class="next" href="#device">Next &nbsp; · &nbsp; Device checks <span>→</span></a></article><article id="device" hidden><p class="eyebrow">Projects &amp; release &nbsp;/&nbsp; Device checks</p><h1>Device follow-up for 1.3.0</h1>
-<p>These manual checks remain open for 1.3.0. Use a fresh Safari profile with fictional data. Record the OS, browser version, device, zoom, input source and assistive technology. Use a separate row for each environment. If a step fails, capture the smallest reproduction and the first unexpected result.</p>
+<a class="next" href="#device">Next &nbsp; · &nbsp; Device checks <span>→</span></a></article><article id="device" hidden><p class="eyebrow">Projects &amp; release &nbsp;/&nbsp; Device checks</p><h1>Device follow-up for 1.4.0</h1>
+<p>These manual checks remain open for 1.4.0. Use a fresh Safari profile with fictional data. Record the OS, browser version, device, zoom, input source and assistive technology. Use a separate row for each environment. If a step fails, capture the smallest reproduction and the first unexpected result.</p>
 <h2 id="device--slots-and-keyboard-navigation">Slots and keyboard navigation</h2>
 <ol>
 <li>In the handbook, open <strong>Arguments &amp; children</strong>. With VoiceOver, navigate the <strong>Score</strong> heading, the score, <strong>+ Add one</strong> and <strong>Again</strong>. Expect that reading order, one accessible button per action and a visible focus indicator. Activate both controls. The score should advance to 2 pts.</li>
@@ -10466,7 +10517,74 @@ Frame is a typed UI language targeting React. Read [README](README.md), [release
 
 At minimum run relevant checks; compiler/runtime changes require `cd frame &amp;&amp; npm test`, `npm run test:node` and `node tools/verify-rc.mjs`; editor changes use `cd editors/vscode &amp;&amp; npm ci &amp;&amp; npm test`; Relay changes use `cd Relay &amp;&amp; npm ci &amp;&amp; npm test`. Use the release record for full browser, host and release checks. Rebuild affected standalone HTML outputs and confirm the generated artifacts match source. Treat measurements as evidence, not universal speed guarantees. Never claim CI or manual hardware coverage until observed.
 
-Maintain the 1.x compatibility contract unless an approved major-release decision says otherwise. Keep public issues and PRs free of credentials and private user data.</code></pre></div></article><article id="source-examples-checkout-frame" hidden><p class="eyebrow">Archive file</p><h1>examples/Checkout.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Breakdown(seats: Int, subtotal: Int, tax: Int) {
+Maintain the 1.x compatibility contract unless an approved major-release decision says otherwise. Keep public issues and PRs free of credentials and private user data.</code></pre></div></article><article id="source-benchmarks-react-measurements-direct-2-0-readme-md" hidden><p class="eyebrow">Archive file</p><h1>benchmarks/react/measurements/direct-2.0/README.md</h1><div class="block"><div class="codebar"><span>md</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code># Direct after gated buttons and edits of several fields
+
+[Raw sizes](sizes.json) · [Raw timings](gate.json) · [Gate](../../Gate.frame) · [Memoized React](../../GateMemo.tsx) · [Compiler guide](../../../../frame/docs/direct.md)
+
+Recorded on 25 December 2026 from the development tree after 1.3.0, with React 19.3.1. Sizes are bytes of one minified bundle that includes React and React DOM. They do not depend on the machine. Reproduce them with `node direct-sizes.mjs`.
+
+The [timings](#update-and-hydration-time) come from a shared two-core machine with variable load, as the [1.3.0-rc.3 report](../1.3.0-rc.3/README.md#direct-counter) did for the counter. Read them as a direction, and repeat them on quiet hardware before relying on a figure.
+
+## One component on the page
+
+| Component | Build | Minified | Gzip | Brotli |
+| --- | --- | ---: | ---: | ---: |
+| React alone | | 222,091 | 68,869 | 59,263 |
+| Counter | Direct | 224,832 | 69,869 | 60,156 |
+| Counter | Regular | 240,376 | 76,175 | 65,970 |
+| Score | Direct | 225,610 | 69,972 | 60,227 |
+| Score | Regular | 241,806 | 76,470 | 66,111 |
+| Gate | Direct | 226,130 | 69,956 | 60,271 |
+| Gate | Regular | 242,182 | 76,518 | 66,103 |
+
+Alone, Direct adds about 1.0 to 1.1 KB of gzip to React, and the regular build adds 7.3 to 7.6 KB. Direct saves 6.3 to 6.6 KB.
+
+## Beside a component that needs the regular renderer
+
+Issues uses keyed rows, so it always takes the regular build. These bundles hold Issues and one more component.
+
+| Bundle | Build of the second component | Minified | Gzip | Brotli |
+| --- | --- | ---: | ---: | ---: |
+| Issues only | | 244,372 | 77,711 | 67,245 |
+| Issues and Counter | Direct | 247,100 | 78,188 | 67,678 |
+| Issues and Counter | Regular | 262,297 | 78,508 | 67,767 |
+| Issues and Gate | Direct | 248,398 | 78,309 | 67,783 |
+| Issues and Gate | Regular | 264,103 | 78,807 | 67,895 |
+
+Once Frame's runtime is on the page for another component, Direct saves 0.3 to 0.5 KB of gzip and about 0.1 KB of Brotli. The saving that matters is for a page whose only Frame components all qualify.
+
+The minified column shows something else. Each standalone regular module carries its own copy of the runtime, about 15 to 16 KB. Compression hides the repeat, but the browser still parses it. The Vite plugin shares the runtime between modules, so this applies to modules built one at a time with the CLI.
+
+## Update and hydration time
+
+The same Frame source is built with and without `--direct`. Memoized React is written by hand, with handlers and the Close button created once. Reproduce with `node direct-gate.mjs`.
+
+- **A press.** Each of six fresh pages rotates the three builds through six warm-up and 24 timed batches of 400 cycles. A cycle is three presses: sell the last item, which closes the gate, restock, which reopens it, and sell one. Every press changes the title and turns two buttons on or off, and every cycle checks what is shown.
+- **Hydration.** Each build hydrates server markup for 300 copies on a fresh page, nine times, in rotating order. Direct hydrates the ordinary Frame markup. The time runs from the call to React's commit. Each run checks that no node was replaced, that React reported no mismatch, and that a hydrated copy still works.
+
+| Measure | Direct | Regular | Memoized React |
+| --- | ---: | ---: | ---: |
+| One press · µs | **5.25** | 12.04 | 11.19 |
+| Hydrate 300 copies · ms | 15.5 | 26.6 | **13.1** |
+
+Bold marks the smallest, with no claim of statistical significance. A press favored Direct in 6 of six rounds against the regular build and 6 of six against memoized React. Hydration favored Direct in 9 of nine runs against the regular build and 3 of nine against memoized React. A second full run on the same machine gave the same order for both measures.
+
+These use synthetic presses and measure neither painting nor a real device. Chromium 159.0.8154.112, Node 22.24.0.
+
+## What the evidence supports
+
+- Direct updates a small qualifying component in less than half the time of the regular build, and hydrates it in a little over half the time. Both are already small: the difference is about seven microseconds a press and about 0.04 ms a component.
+- Direct saves about 6.5 KB of gzip only when every Frame component on the page qualifies. Beside any other Frame component the saving is under 0.5 KB.
+- So Direct stays an opt-in experiment for the CLI. It is not offered through Vite, where the runtime is already shared, and it is not a default. Revisit this if a real page shows hundreds of qualifying components, or a page made only of them.
+
+## Behavior
+
+`npm run test:direct` passed in Chromium:
+
+- Server markup is identical for Direct and regular builds in 24 comparisons, including a button that starts disabled.
+- Both builds hydrate the same server markup with no mismatch and no replaced node.
+- A button that was disabled when the page loaded works after the page enables it. A press sent by a script to a disabled button does nothing in either build.
+- Eight scripted presses and a 60-press random walk leave both builds showing the same text and button states.</code></pre></div></article><article id="source-examples-checkout-frame" hidden><p class="eyebrow">Archive file</p><h1>examples/Checkout.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Breakdown(seats: Int, subtotal: Int, tax: Int) {
     view {
         Text(&quot;{seats} seats&quot;)
         Text(&quot;Subtotal: {subtotal}&quot;)

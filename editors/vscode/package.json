@@ -3,7 +3,7 @@
   "displayName": "Frame Language",
   "description": "Frame language tools with React and TypeScript navigation, prop rename, auto-imports and automatic project types.",
   "publisher": "frame-local",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "license": "PolyForm-Noncommercial-1.0.0",
   "private": true,
   "engines": {

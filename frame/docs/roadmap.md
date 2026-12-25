@@ -16,6 +16,50 @@ Continue these tracks in parallel where dependencies allow. Preserve the 1.x com
 
 External adoption gates include verified CI, reproducible demos, clean installation, licensing and device validation. The reported language gaps need reproductions; they are not all verified defects. Do not change visibility or publish packages without an owner decision. Automatic server placement, a native graphical renderer and full compiler self-hosting remain separate future directions.
 
+## Frame 1.4.0 · prepared December 25, 2026
+
+Everything merged since 1.3.0. It adds to the language and the tools and removes nothing. Use [the upgrade notes](compatibility.md) to rebuild client, server and TypeScript outputs together. No Frame source migration is required.
+
+### The language
+
+- `Float` numbers, `if` as a value, `else if` in views, and text in more places, including quoted text inside an interpolation.
+- [Optional values](language.md), branches in actions, and a server call inside a branch with the action carrying on after it.
+- Copy a record with changes, look up by key, and everyday text and list functions.
+- A position in keyed loops and in `map`.
+- [Sorting text in a language](language.md#sort-in-a-language), the same on the server and in every browser. Accents and case always count.
+- [Dates and times](language.md#showing-dates-and-moments): `Date`, `Instant`, `TimeOfDay`, `DateTime` and `Duration`, with zone conversion and duration arithmetic.
+
+### Controls
+
+- `Select`, `Link` and `Image`.
+- `Time`, with styles, written patterns and relative times such as "3 minutes ago". A zone name a browser does not know no longer stops the page.
+- `TextField` kinds for a [date, a time or a number](language.md#dates-and-numbers-in-a-field), and `sensitive: true`.
+- [`enabled:` on every field and `error:` on a field](language.md#a-field-that-is-off-or-wrong), tied to it for assistive technology.
+- [Heading levels](language.md#heading-levels) for `Title`.
+
+### Tools
+
+- A check reports up to twelve independent problems, and carries on after text it cannot read.
+- Frame tests can [set the present moment and the reader's zone](testing.md#dates-and-the-present-moment), check `Time` text, and carry dates in their data.
+- The development tools hide card and code fields and anything [marked sensitive](implementation.md#what-the-development-tools-hide), and can [hide every value](implementation.md#hide-every-value).
+- `frame build --shared-runtime` lets several React modules [share one runtime](cli.md#share-the-runtime-between-modules).
+- Direct covers gated buttons and edits of several fields. It stays an opt-in experiment, with the [evidence recorded](../../benchmarks/react/measurements/direct-2.0/README.md).
+
+### Fixes and size
+
+- Overlapping optimistic writes to one field now roll back correctly.
+- Records from a host may carry fields the program does not declare.
+- Generated modules are about 17% smaller as built: the tightest budgeted module went from 50,609 to about 41,800 bytes of gzip. A program keeps each `Time` wording once. See the [record](../../benchmarks/react/measurements/runtime-2.0/README.md).
+
+### Project
+
+- Hosted CI on every pull request, with the [release gates](implementation.md#release-gates) written down.
+- Licensed under PolyForm Noncommercial 1.0.0.
+
+### Not in this release
+
+[Device checks](device.md) on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. A `Table` and several smaller pieces are in the backlog.
+
 ## Frame 1.3.0 stable · December 23, 2026
 
 This release promotes the verified RC3 compiler and runtime unchanged. Use [the upgrade instructions](compatibility.md) to rebuild client, server and TypeScript outputs together. No Frame source migration is required.
