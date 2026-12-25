@@ -1369,12 +1369,12 @@ component Example(start: Int = 2) {
 <td>Whole units of a <code>Duration</code> as an <code>Int</code>, rounded toward zero. More than an <code>Int</code> holds is a runtime error.</td>
 </tr>
 <tr>
-<td><code>addDuration(instant, duration)</code></td>
-<td>A new <code>Instant</code>.</td>
+<td><code>addDuration(value, duration)</code></td>
+<td>The same kind of value, later by that much. Takes an <code>Instant</code>, a <code>DateTime</code> or a <code>TimeOfDay</code>.</td>
 </tr>
 <tr>
 <td><code>durationBetween(from, to)</code></td>
-<td>A <code>Duration</code>, negative when <code>to</code> is earlier.</td>
+<td>A <code>Duration</code> between two values of the same kind, negative when <code>to</code> is earlier.</td>
 </tr>
 </tbody>
 </table></div>
@@ -1384,9 +1384,16 @@ component Example(start: Int = 2) {
 <li>When clocks go forward, an hour never happens. A time inside it moves on by the size of the gap, so 02:30 becomes 03:30.</li>
 <li>When clocks go back, an hour happens twice. The earlier of the two is taken.</li>
 </ul>
-<p>Write a <code>Duration</code> as a whole number and a unit with no space: <code>250ms</code>, <code>30s</code>, <code>90min</code> or <code>2h</code>. Durations add and subtract with <code>+</code> and <code>-</code>, and compare with <code>&lt;</code>, <code>&gt;</code> and <code>==</code>. They do not multiply, so build a counted one with <code>duration(0, count * 15, 0)</code>. The older <code>addSeconds</code>, <code>addMinutes</code>, <code>addHours</code> and <code>secondsBetween</code> still take and give an <code>Int</code>.</p>
+<p>Write a <code>Duration</code> as a whole number and a unit with no space: <code>250ms</code>, <code>30s</code>, <code>90min</code> or <code>2h</code>. Durations add and subtract with <code>+</code> and <code>-</code>, and compare with <code>&lt;</code>, <code>&gt;</code> and <code>==</code>. Multiply or divide one by an <code>Int</code> to scale it, as in <code>count * 15min</code>. Divide one by another to count how many fit, as in <code>2h / 15min</code>, which is 8. Both divisions round toward zero. A result too long to hold exactly is a runtime error. The older <code>addSeconds</code>, <code>addMinutes</code>, <code>addHours</code> and <code>secondsBetween</code> still take and give an <code>Int</code>.</p>
 <p>In these names, &quot;time&quot; always means the reading on a clock, as in <code>timeOf</code> and <code>TimeOfDay</code>. A length of time is always a &quot;duration&quot;.</p>
-<p>All three compare and work as <code>sortBy</code> keys. A <code>TimeOfDay</code> and a <code>DateTime</code> take no arithmetic.</p>
+<p>All three compare and work as <code>sortBy</code> keys.</p>
+<p><code>addDuration</code> does three different sums, by what it is given:</p>
+<ul>
+<li>An <code>Instant</code> moves by exactly that much real time.</li>
+<li>A <code>DateTime</code> moves by the clock alone, since it has no zone. Half past one plus 90 minutes is three o'clock on every date. To take a clock change into account, place it in a zone with <code>instantIn</code> first.</li>
+<li>A <code>TimeOfDay</code> goes round the clock face, so 22:00 plus four hours is 02:00.</li>
+</ul>
+<p>A <code>DateTime</code> and a <code>TimeOfDay</code> hold whole seconds, so a fraction of a second in the duration is dropped. Neither takes <code>+</code> or <code>-</code>.</p>
 <h3 id="language--showing-dates-and-moments">Showing dates and moments</h3>
 <p><code>Time</code> writes a <code>Date</code>, an <code>Instant</code>, a <code>TimeOfDay</code> or a <code>DateTime</code> for a reader. Only an <code>Instant</code> depends on a zone. The other three read the same everywhere, take no <code>zone</code>, and can be written by a server component. A <code>TimeOfDay</code> takes only <code>time</code>, and a <code>Date</code> only <code>date</code>.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Order(placed: Instant, clinicZone: String) {
@@ -11133,7 +11140,7 @@ Error generating stack: `+a.message+`
 </script>
 <script type="module">const {React,createRoot}=FrameVendor
 const Score = (()=>{
-const timeBuiltins = {}, timeValue = () => {}
+const timeBuiltins = {}, timeValue = () => {}, durationMaths = timeValue
 // An optional type is stored as ?<T>, which no program can spell. Values are
 // either null or a plain T. Show people the T? that they wrote.
 function showType(text) {
@@ -12616,6 +12623,8 @@ function toInt(x) {
   return x | 0
 }
 function scalarBinary(op, a, b, compare, float) {
+  // Duration rules ship with the time module.
+  if (typeof float === 'string') return durationMaths(op, a, b, float)
   if (float)
     switch (op) {
       case '+':
@@ -15169,7 +15178,7 @@ function configure(options={}) {return createReactHost(React,program,options).Ap
 
 return configure})()()
 const Step = (()=>{
-const timeBuiltins = {}, timeValue = () => {}
+const timeBuiltins = {}, timeValue = () => {}, durationMaths = timeValue
 // An optional type is stored as ?<T>, which no program can spell. Values are
 // either null or a plain T. Show people the T? that they wrote.
 function showType(text) {
@@ -15263,6 +15272,8 @@ function toInt(x) {
   return x | 0
 }
 function scalarBinary(op, a, b, compare, float) {
+  // Duration rules ship with the time module.
+  if (typeof float === 'string') return durationMaths(op, a, b, float)
   if (float)
     switch (op) {
       case '+':
@@ -16529,7 +16540,7 @@ function configure(options={}) {return createLocalComponent(React,program,{"deri
 
 return configure})()()
 const Counter = (()=>{
-const timeBuiltins = {}, timeValue = () => {}
+const timeBuiltins = {}, timeValue = () => {}, durationMaths = timeValue
 // An optional type is stored as ?<T>, which no program can spell. Values are
 // either null or a plain T. Show people the T? that they wrote.
 function showType(text) {
@@ -16623,6 +16634,8 @@ function toInt(x) {
   return x | 0
 }
 function scalarBinary(op, a, b, compare, float) {
+  // Duration rules ship with the time module.
+  if (typeof float === 'string') return durationMaths(op, a, b, float)
   if (float)
     switch (op) {
       case '+':
@@ -17889,7 +17902,7 @@ function configure(options={}) {return createLocalComponent(React,program,{"deri
 
 return configure})()()
 const editor = (()=>{
-const timeBuiltins = {}, timeValue = () => {}
+const timeBuiltins = {}, timeValue = () => {}, durationMaths = timeValue
 // An optional type is stored as ?<T>, which no program can spell. Values are
 // either null or a plain T. Show people the T? that they wrote.
 function showType(text) {
@@ -17983,6 +17996,8 @@ function toInt(x) {
   return x | 0
 }
 function scalarBinary(op, a, b, compare, float) {
+  // Duration rules ship with the time module.
+  if (typeof float === 'string') return durationMaths(op, a, b, float)
   if (float)
     switch (op) {
       case '+':

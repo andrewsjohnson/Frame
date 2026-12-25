@@ -67,7 +67,7 @@ function inlineRuntime(side, plan, sorts, controls, time) {
     return body
   }
   // The scalar rules import the time module, or a stand-in for it.
-  const stub = 'const timeBuiltins = {}, timeValue = () => {}\n'
+  const stub = 'const timeBuiltins = {}, timeValue = () => {}, durationMaths = timeValue\n'
   if (time) files.splice(files.indexOf('scalar'), 0, 'time')
   // Only programs that sort in a language need the code that reads its table.
   // A live preview receives its program later, so it always has the code.

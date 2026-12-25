@@ -868,7 +868,7 @@ Error generating stack: `+a.message+`
 const {React,createRoot}=FrameVendor
 const Studio=(()=>{
 
-const timeBuiltins = {}, timeValue = () => {}
+const timeBuiltins = {}, timeValue = () => {}, durationMaths = timeValue
 // An optional type is stored as ?<T>, which no program can spell. Values are
 // either null or a plain T. Show people the T? that they wrote.
 function showType(text) {
@@ -2351,6 +2351,8 @@ function toInt(x) {
   return x | 0
 }
 function scalarBinary(op, a, b, compare, float) {
+  // Duration rules ship with the time module.
+  if (typeof float === 'string') return durationMaths(op, a, b, float)
   if (float)
     switch (op) {
       case '+':

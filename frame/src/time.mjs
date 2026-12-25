@@ -1,7 +1,7 @@
 // Calendar dates and exact moments travel as ISO text in one spelling each, so
 // they cross the server boundary unchanged and sort in time order.
 // Generated apps include this module only when they use one of the types.
-export const { timeBuiltins, timeValue } = (() => {
+export const { timeBuiltins, timeValue, durationMaths } = (() => {
   const day = 86400000
   const firstMoment = -62135596800000
   const lastMoment = 253402300799999
@@ -204,5 +204,14 @@ export const { timeBuiltins, timeValue } = (() => {
       : typeof v === 'string'
         ? (parsers[type](v) ?? undefined)
         : undefined
-  return { timeBuiltins: functions, timeValue: value }
+  // A Duration is whole milliseconds. Its sums and scalings stay whole and
+  // exact, and two of them divide to an Int. Both divisions round toward zero.
+  function maths(op, a, b, kind) {
+    if (op === '/' && !b) throw Error('Division by zero')
+    const n = op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : Math.trunc(a / b)
+    if (kind === 'count' ? n !== (n | 0) : !Number.isSafeInteger(n))
+      throw Error(kind === 'count' ? 'More than an Int can hold' : 'Duration is too long')
+    return n || 0
+  }
+  return { timeBuiltins: functions, timeValue: value, durationMaths: maths }
 })()

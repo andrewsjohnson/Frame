@@ -1,4 +1,4 @@
-import { timeBuiltins, timeValue } from './time.mjs'
+import { durationMaths, timeBuiltins, timeValue } from './time.mjs'
 
 // Both evaluators use the same scalar semantics. The general evaluator
 // additionally supplies structural equality for records, lists and variants.
@@ -12,15 +12,8 @@ function toInt(x) {
   return x | 0
 }
 export function scalarBinary(op, a, b, compare, float) {
-  // A Duration is whole milliseconds. Its sums and scalings stay whole and
-  // exact, and two of them divide to an Int.
-  if ((float === 'span' || float === 'count') && '+-*/'.includes(op)) {
-    if (op === '/' && !b) throw Error('Division by zero')
-    const n = op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : Math.trunc(a / b)
-    if (float === 'count' ? n !== (n | 0) : !Number.isSafeInteger(n))
-      throw Error(float === 'count' ? 'More than an Int can hold' : 'Duration is too long')
-    return n || 0
-  }
+  // Duration rules ship with the time module.
+  if (typeof float === 'string') return durationMaths(op, a, b, float)
   if (float)
     switch (op) {
       case '+':
