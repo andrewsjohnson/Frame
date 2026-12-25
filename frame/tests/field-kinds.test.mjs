@@ -56,6 +56,8 @@ test('a field can be a date, a time, both, a whole number or a decimal', () => {
 
 // React with just enough in it to read what the field draws.
 const React = {
+  Fragment: 'fragment',
+  useId: () => 'id',
   createElement: (type, props, ...children) => ({ type, props, children }),
   useState: (start) => [start, () => {}],
   useRef: (current) => ({ current }),
@@ -64,7 +66,9 @@ const React = {
 }
 const draw = (p) => {
   const TextInput = createTextInput(React)
-  return TextInput({ p: { label: 'x', value: { value: '' }, ...p }, bind() {}, attrs: {} }).props
+  // The field is the first thing drawn. A message about it would follow.
+  return TextInput({ p: { label: 'x', value: { value: '' }, ...p }, bind() {}, attrs: {} }).children[0]
+    .props
 }
 
 test('each kind asks the browser for the right control or keys', () => {

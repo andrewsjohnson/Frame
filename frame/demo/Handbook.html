@@ -1851,19 +1851,36 @@ component Notebook() {
 <td>An HTML autocomplete value, such as <code>&quot;name&quot;</code> or <code>&quot;new-password&quot;</code>. Email, password, tel and url kinds have a default. Other fields turn autofill off. A field that asks for a password, a sign-in code or a payment card is hidden in the development tools, as a password field is.</td>
 </tr>
 <tr>
-<td><code>lines: Int</code></td>
-<td>Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits.</td>
+<td><code>enabled: Bool</code></td>
+<td><code>false</code> turns the field off. It cannot be changed or focused, and it is not sent with a form.</td>
 </tr>
 <tr>
-<td><code>showLabel: Bool</code></td>
-<td>Show the label above the field. It stays visible while people type. Defaults to false.</td>
-</tr>
-<tr>
-<td><code>sensitive: Bool</code></td>
-<td><code>true</code> hides what is typed from the <a href="#implementation--what-the-development-tools-hide">development tools</a>, for a value such as an access key or a member number. It changes nothing on the page. Write <code>true</code> or <code>false</code>, not a computed value.</td>
+<td><code>error: String?</code></td>
+<td>What is wrong with this field, or <code>none</code>. The text is shown after the field and read out with it, and the field is marked invalid while there is one.</td>
 </tr>
 </tbody>
 </table></div>
+<h4 id="language--a-field-that-is-off-or-wrong">A field that is off or wrong</h4>
+<p>Lock a form while it saves, and put each message on the field it is about.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Signup() {
+    state name = &quot;&quot;
+    state saving = false
+    let problem: String? = if length(trim(name)) &lt; 2 { &quot;Enter your full name&quot; } else { none }
+
+    action save() {
+        edit {
+            saving = true
+        }
+    }
+
+    view {
+        TextField(&quot;Name&quot;, bind name, showLabel: true, enabled: !saving, error: problem)
+        Button(&quot;Save&quot;, onPress: save, enabled: problem == none &amp;&amp; !saving)
+    }
+}</code></pre></div><p>An error on the field is tied to it, so a screen reader reads the message when the field is reached and says that the field is invalid. <code>ErrorText</code> beside a field is only text near it. Use <code>ErrorText</code> for a message about the whole form, which is announced when it appears. A field's own error is not announced on its own, so that it does not interrupt someone who is still typing.
+| <code>lines: Int</code> | Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
+| <code>showLabel: Bool</code> | Show the label above the field. It stays visible while people type. Defaults to false. |
+| <code>sensitive: Bool</code> | <code>true</code> hides what is typed from the <a href="#implementation--what-the-development-tools-hide">development tools</a>, for a value such as an access key or a member number. It changes nothing on the page. Write <code>true</code> or <code>false</code>, not a computed value. |</p>
 <h4 id="language--dates-and-numbers-in-a-field">Dates and numbers in a field</h4>
 <p>A field holds text, and the program reads it. For a date, a time or both, the browser shows its own picker and gives complete text or none: while a person is still choosing, the bound value is empty.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Visit() {
@@ -2079,11 +2096,11 @@ component Lookup() {
 </tr>
 <tr>
 <td><code>Slider(&quot;Step&quot;, bind step, 1..10)</code></td>
-<td>Bind Int state.</td>
+<td>Bind Int state. <code>enabled: false</code> turns it off.</td>
 </tr>
 <tr>
 <td><code>Toggle(&quot;Visible&quot;, bind visible)</code></td>
-<td>Bind Bool state.</td>
+<td>Bind Bool state. <code>enabled: false</code> turns it off.</td>
 </tr>
 <tr>
 <td><code>Select(&quot;Size&quot;, bind size, [&quot;S&quot;, &quot;M&quot;, &quot;L&quot;])</code></td>
@@ -2099,7 +2116,7 @@ component Lookup() {
 </tr>
 <tr>
 <td><code>Palette(&quot;Ink&quot;, bind ink)</code></td>
-<td>Bind Color state.</td>
+<td>Bind Color state. <code>enabled: false</code> turns it off.</td>
 </tr>
 <tr>
 <td><code>Plot(paths, ink: ink, height: 88px)</code></td>
@@ -2166,6 +2183,10 @@ component Assign(people: List&lt;Person&gt;) {
 <tr>
 <td><code>enabled: Bool</code></td>
 <td>Defaults to true.</td>
+</tr>
+<tr>
+<td><code>error: String?</code></td>
+<td>What is wrong with the choice, or <code>none</code>. Shown after it and read out with it, as for a <a href="#language--a-field-that-is-off-or-wrong">text field</a>.</td>
 </tr>
 <tr>
 <td><code>showLabel: Bool</code></td>
@@ -4447,7 +4468,11 @@ node bin/frame.mjs catalog tests/Quick.test.frame</code></pre></div><p>The last 
 </tr>
 <tr>
 <td><code>expect disabled Button(&quot;Reset&quot;)</code></td>
-<td>Require exactly one matching button and check its state. <code>enabled</code> works too.</td>
+<td>Require exactly one matching control and check its state. <code>enabled</code> works too. This covers <code>Button</code>, <code>Select</code>, <code>TextField</code>, <code>Toggle</code>, <code>Slider</code> and <code>Palette</code>. A step cannot press, enter into or choose from a control that is off.</td>
+</tr>
+<tr>
+<td><code>expect ErrorText(&quot;Enter your full name&quot;)</code></td>
+<td>Find error text, including a field's own <code>error:</code>.</td>
 </tr>
 <tr>
 <td><code>expect calls api.search == 1</code></td>
@@ -14635,6 +14660,8 @@ function createTextInput(React) {
       session.current = null
     }
     const paragraphs = p.lines != null
+    const errorId = React.useId()
+    const invalid = !!p.error
     const input = h(p.commitOnBlur || paragraphs ? 'textarea' : 'input', {
       ref: field,
       ...(paragraphs
@@ -14651,6 +14678,9 @@ function createTextInput(React) {
       autoComplete: p.autofill ?? autofill[p.kind] ?? 'off',
       maxLength: 65536,
       required: p.required ?? false,
+      disabled: p.enabled === false,
+      'aria-invalid': invalid || undefined,
+      'aria-describedby': invalid ? errorId : undefined,
       onChange: (e) => {
         if (p.commitOnBlur)
           setDraft(paragraphs ? e.currentTarget.value : e.currentTarget.value.replace(/[\r\n]+/g, ' '))
@@ -14671,7 +14701,15 @@ function createTextInput(React) {
         }
       }
     })
-    return p.showLabel ? h('label', { className: 'frame-field' }, h('span', {}, p.label), input) : input
+    const control = p.showLabel
+      ? h('label', { className: 'frame-field' }, h('span', {}, p.label), input)
+      : input
+    return h(
+      React.Fragment,
+      null,
+      control,
+      invalid && h('span', { id: errorId, className: 'frame-errortext frame-field-error' }, p.error)
+    )
   }
 }
 
@@ -14921,6 +14959,7 @@ function createReactHost(React, ir, defaults = {}) {
                 gesture.current = null
               },
               'aria-label': p.label,
+              disabled: p.enabled === false,
               min: p.range[0],
               max: p.range[1],
               step: 1,
@@ -14936,12 +14975,13 @@ function createReactHost(React, ir, defaults = {}) {
             p.label,
             h('input', {
               type: 'checkbox',
+              disabled: p.enabled === false,
               checked: p.value.value,
               onChange: (e) => bind(e.target.checked)
             })
           )
         case 'Select':
-          return drawSelect(h, p, attrs, key, bind)
+          return drawSelectField(React, p, attrs, key, bind)
         case 'Link':
           return drawLink(h, v, { key, ...attrs }, config.Link, (child) =>
             draw(child, owner, base, design, true)
@@ -14970,12 +15010,14 @@ function createReactHost(React, ir, defaults = {}) {
                   outlineOffset: 3
                 },
                 'aria-pressed': p.value.value === ink,
+                disabled: p.enabled === false,
                 onClick: () => bind(ink)
               })
             ),
             h('input', {
               type: 'color',
               'aria-label': 'Custom ' + p.label,
+              disabled: p.enabled === false,
               value: p.value.value,
               onChange: (e) => bind(e.target.value)
             })
@@ -16247,6 +16289,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           h('input', {
             type: 'range',
             'aria-label': p.label,
+            disabled: p.enabled === false,
             min: p.range[0],
             max: p.range[1],
             step: 1,
@@ -16262,6 +16305,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           p.label,
           h('input', {
             type: 'checkbox',
+            disabled: p.enabled === false,
             ...(direct ? { defaultChecked: p.value, ref: cell.attachInput } : { checked: p.value }),
             onChange: cell.change
           })
@@ -17518,6 +17562,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           h('input', {
             type: 'range',
             'aria-label': p.label,
+            disabled: p.enabled === false,
             min: p.range[0],
             max: p.range[1],
             step: 1,
@@ -17533,6 +17578,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           p.label,
           h('input', {
             type: 'checkbox',
+            disabled: p.enabled === false,
             ...(direct ? { defaultChecked: p.value, ref: cell.attachInput } : { checked: p.value }),
             onChange: cell.change
           })
@@ -19371,6 +19417,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           h('input', {
             type: 'range',
             'aria-label': p.label,
+            disabled: p.enabled === false,
             min: p.range[0],
             max: p.range[1],
             step: 1,
@@ -19386,6 +19433,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           p.label,
           h('input', {
             type: 'checkbox',
+            disabled: p.enabled === false,
             ...(direct ? { defaultChecked: p.value, ref: cell.attachInput } : { checked: p.value }),
             onChange: cell.change
           })
