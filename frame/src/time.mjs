@@ -169,8 +169,24 @@ export const { timeBuiltins, timeValue } = (() => {
     inMinutes: (duration) => whole(duration, 60000),
     inSeconds: (duration) => whole(duration, 1000),
     inMilliseconds: (duration) => whole(duration, 1),
-    addDuration: (instant, duration) => later(instant, duration),
-    durationBetween: (from, to) => Date.parse(to) - Date.parse(from)
+    addDuration: (value, duration) => {
+      if (value.endsWith('Z')) return later(value, duration)
+      // The other two hold whole seconds and read a clock with no zone, so the
+      // sum is plain clock arithmetic and a fraction of a second is dropped.
+      const seconds = Math.trunc(duration / 1000)
+      if (value.length === 19) return moment(Date.parse(value + 'Z') + seconds * 1000).slice(0, 19)
+      // A time of day goes round the clock face.
+      const [h, m, s] = clockParts(value)
+      const at = (((h * 3600 + m * 60 + s + seconds) % 86400) + 86400) % 86400
+      return `${two(Math.floor(at / 3600))}:${two(Math.floor(at / 60) % 60)}:${two(at % 60)}`
+    },
+    durationBetween: (from, to) => {
+      const ms = (value) =>
+        value.length === 8
+          ? Date.parse('1970-01-01T' + value + 'Z')
+          : Date.parse(value.endsWith('Z') ? value : value + 'Z')
+      return ms(to) - ms(from)
+    }
   }
 
   // Other spellings of the same moment, such as an offset, become the one above.

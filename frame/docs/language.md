@@ -130,8 +130,8 @@ component Visit(booked: Instant, clinicZone: String) {
 | `instantIn(dateTime, zone)` | `Instant?`, the moment when the clock in that zone reads that time. |
 | `duration(hours, minutes, seconds)` | A `Duration` from numbers. |
 | `inHours`, `inMinutes`, `inSeconds`, `inMilliseconds` | Whole units of a `Duration` as an `Int`, rounded toward zero. More than an `Int` holds is a runtime error. |
-| `addDuration(instant, duration)` | A new `Instant`. |
-| `durationBetween(from, to)` | A `Duration`, negative when `to` is earlier. |
+| `addDuration(value, duration)` | The same kind of value, later by that much. Takes an `Instant`, a `DateTime` or a `TimeOfDay`. |
+| `durationBetween(from, to)` | A `Duration` between two values of the same kind, negative when `to` is earlier. |
 
 A zone is a name such as `"America/New_York"`. `dateTimeIn` and `instantIn` are each named for what they give back, and both give `none` for a zone name the host does not know.
 
@@ -140,11 +140,19 @@ Twice a year a zone's clocks change, and `instantIn` settles both cases the same
 - When clocks go forward, an hour never happens. A time inside it moves on by the size of the gap, so 02:30 becomes 03:30.
 - When clocks go back, an hour happens twice. The earlier of the two is taken.
 
-Write a `Duration` as a whole number and a unit with no space: `250ms`, `30s`, `90min` or `2h`. Durations add and subtract with `+` and `-`, and compare with `<`, `>` and `==`. They do not multiply, so build a counted one with `duration(0, count * 15, 0)`. The older `addSeconds`, `addMinutes`, `addHours` and `secondsBetween` still take and give an `Int`.
+Write a `Duration` as a whole number and a unit with no space: `250ms`, `30s`, `90min` or `2h`. Durations add and subtract with `+` and `-`, and compare with `<`, `>` and `==`. Multiply or divide one by an `Int` to scale it, as in `count * 15min`. Divide one by another to count how many fit, as in `2h / 15min`, which is 8. Both divisions round toward zero. A result too long to hold exactly is a runtime error. The older `addSeconds`, `addMinutes`, `addHours` and `secondsBetween` still take and give an `Int`.
 
 In these names, "time" always means the reading on a clock, as in `timeOf` and `TimeOfDay`. A length of time is always a "duration".
 
-All three compare and work as `sortBy` keys. A `TimeOfDay` and a `DateTime` take no arithmetic.
+All three compare and work as `sortBy` keys.
+
+`addDuration` does three different sums, by what it is given:
+
+- An `Instant` moves by exactly that much real time.
+- A `DateTime` moves by the clock alone, since it has no zone. Half past one plus 90 minutes is three o'clock on every date. To take a clock change into account, place it in a zone with `instantIn` first.
+- A `TimeOfDay` goes round the clock face, so 22:00 plus four hours is 02:00.
+
+A `DateTime` and a `TimeOfDay` hold whole seconds, so a fraction of a second in the duration is dropped. Neither takes `+` or `-`.
 
 ### Showing dates and moments
 

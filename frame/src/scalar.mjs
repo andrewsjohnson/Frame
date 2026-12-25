@@ -12,6 +12,15 @@ function toInt(x) {
   return x | 0
 }
 export function scalarBinary(op, a, b, compare, float) {
+  // A Duration is whole milliseconds. Its sums and scalings stay whole and
+  // exact, and two of them divide to an Int.
+  if ((float === 'span' || float === 'count') && '+-*/'.includes(op)) {
+    if (op === '/' && !b) throw Error('Division by zero')
+    const n = op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : Math.trunc(a / b)
+    if (float === 'count' ? n !== (n | 0) : !Number.isSafeInteger(n))
+      throw Error(float === 'count' ? 'More than an Int can hold' : 'Duration is too long')
+    return n || 0
+  }
   if (float)
     switch (op) {
       case '+':
