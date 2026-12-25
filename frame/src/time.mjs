@@ -44,6 +44,82 @@ export const { timeBuiltins, timeValue } = (() => {
   }
   const later = (instant, ms) => moment(Date.parse(instant) + ms)
 
+  // A time of day is HH:mm:ss, and a date and time without a zone joins a date
+  // to one with a T. Neither names a moment until it is placed in a zone.
+  const two = (n) => String(n).padStart(2, '0')
+  function parseTimeOfDay(text) {
+    const x = /^(\d\d):(\d\d)(?::(\d\d))?$/.exec(text)
+    return x && x[1] < 24 && x[2] < 60 && (x[3] ?? 0) < 60 ? `${x[1]}:${x[2]}:${x[3] ?? '00'}` : null
+  }
+  function parseDateTime(text) {
+    const [date, time, ...more] = text.split('T')
+    const clock = time === undefined || more.length ? null : parseTimeOfDay(time)
+    return parseDate(date) && clock ? date + 'T' + clock : null
+  }
+  const clockParts = (time) => time.split(':').map(Number)
+  // Whole milliseconds, within what a number holds exactly.
+  const most = 9007199254740991
+  function span(ms) {
+    if (!(Math.abs(ms) <= most)) throw Error('Duration is too long')
+    return ms
+  }
+  function whole(duration, unit) {
+    const n = Math.trunc(duration / unit)
+    if (n !== (n | 0)) throw Error('More than an Int can hold')
+    return n
+  }
+
+  // The host supplies the rules of each zone, and nothing else. One reader per
+  // zone is kept, since building one costs far more than using it.
+  const readers = new Map()
+  function reader(zone) {
+    if (readers.has(zone)) return readers.get(zone)
+    let made = null
+    try {
+      made = new Intl.DateTimeFormat('en-US', {
+        calendar: 'gregory',
+        numberingSystem: 'latn',
+        timeZone: zone,
+        hourCycle: 'h23',
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: 'numeric',
+        second: 'numeric'
+      })
+    } catch {}
+    if (readers.size >= 64) readers.clear()
+    readers.set(zone, made)
+    return made
+  }
+  // The clock on the wall in a zone at a moment, counted as if it were UTC.
+  function wall(read, ms) {
+    const at = {}
+    for (const { type, value } of read.formatToParts(ms)) at[type] = +value
+    return utc(at.year, at.month, at.day) + ((at.hour % 24) * 3600 + at.minute * 60 + at.second) * 1000
+  }
+  function inZone(instant, zone) {
+    const read = reader(zone)
+    if (!read) return null
+    const ms = Date.parse(instant)
+    return new Date(wall(read, ms - (((ms % 1000) + 1000) % 1000))).toISOString().slice(0, 19)
+  }
+  function atZone(dateTime, zone) {
+    const read = reader(zone)
+    if (!read) return null
+    const local = Date.parse(dateTime + 'Z')
+    const offset = (ms) => wall(read, ms) - ms
+    // A zone has one offset before a change and another after it. Try both.
+    const before = offset(local - 86400000)
+    const after = offset(local + 86400000)
+    const fits = [before, after].filter((o) => offset(local - o) === o).map((o) => local - o)
+    // When clocks go back the time happens twice, and the earlier one is taken.
+    // When they go forward it never happens, and the time moves on by the gap.
+    const ms = fits.length ? Math.min(...fits) : local - before
+    return ms >= firstMoment && ms <= lastMoment ? moment(ms) : null
+  }
+
   const functions = {
     date: (y, m, d) => {
       if (y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > monthLength(y, m))
@@ -70,11 +146,46 @@ export const { timeBuiltins, timeValue } = (() => {
       const seconds = Math.trunc((Date.parse(to) - Date.parse(from)) / 1000)
       if (seconds !== (seconds | 0)) throw Error('More seconds than an Int can hold')
       return seconds
-    }
+    },
+    timeOfDay: (h, m, s) => {
+      if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59)
+        throw Error(`No such time of day: hour ${h}, minute ${m}, second ${s}`)
+      return `${two(h)}:${two(m)}:${two(s)}`
+    },
+    toTimeOfDay: parseTimeOfDay,
+    timeOfDayText: (time) => time,
+    hour: (time) => clockParts(time)[0],
+    minute: (time) => clockParts(time)[1],
+    second: (time) => clockParts(time)[2],
+    dateTime: (date, time) => date + 'T' + time,
+    toDateTime: parseDateTime,
+    dateTimeText: (dateTime) => dateTime,
+    dateOf: (dateTime) => dateTime.slice(0, 10),
+    timeOf: (dateTime) => dateTime.slice(11),
+    inZone,
+    atZone,
+    duration: (h, m, s) => span((h * 60 + m) * 60000 + s * 1000),
+    inHours: (duration) => whole(duration, 3600000),
+    inMinutes: (duration) => whole(duration, 60000),
+    inSeconds: (duration) => whole(duration, 1000),
+    addTime: (instant, duration) => later(instant, duration),
+    timeBetween: (from, to) => Date.parse(to) - Date.parse(from)
   }
 
   // Other spellings of the same moment, such as an offset, become the one above.
+  const parsers = {
+    Date: parseDate,
+    Instant: parseInstant,
+    TimeOfDay: parseTimeOfDay,
+    DateTime: parseDateTime
+  }
   const value = (type, v) =>
-    typeof v === 'string' ? ((type === 'Date' ? parseDate(v) : parseInstant(v)) ?? undefined) : undefined
+    type === 'Duration'
+      ? Number.isInteger(v) && Math.abs(v) <= most
+        ? v
+        : undefined
+      : typeof v === 'string'
+        ? (parsers[type](v) ?? undefined)
+        : undefined
   return { timeBuiltins: functions, timeValue: value }
 })()

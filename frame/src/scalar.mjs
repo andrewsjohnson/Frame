@@ -114,7 +114,7 @@ export function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
   if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
-  if (t === 'Date' || t === 'Instant') return timeValue(t, v)
+  if (['Date', 'Instant', 'TimeOfDay', 'DateTime', 'Duration'].includes(t)) return timeValue(t, v)
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
 }

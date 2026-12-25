@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { complete, compile, diagnostics, compileProject, projectFileIR } from '../src/index.mjs'
 
 const textFunctions =
-  'contains endsWith length lower replace split startsWith toDate toFloat toInstant toInt trim upper'.split(
+  'contains endsWith length lower replace split startsWith toDate toDateTime toFloat toInstant toInt toTimeOfDay trim upper'.split(
     ' '
   )
 
@@ -51,13 +51,16 @@ test('server action snippets create data-only contracts and preserve existing de
       'Bool',
       'Color',
       'Date',
+      'DateTime',
+      'Duration',
       'Float',
       'Instant',
       'Int',
       'Item',
       'Length',
       'List',
-      'String'
+      'String',
+      'TimeOfDay'
     ])
   assert.equal(at('client ^').item('action'), undefined)
   assert.deepEqual(at(head.replace('save(){', 'save() !{Se^')).names, ['Server'])
@@ -114,7 +117,7 @@ test('only an awaiting handler sees a mutation, separate from storage, reads and
   assert.deepEqual(
     at('component App(server:String){state title=server action save(){edit{title=server}} view{Text(ti^')
       .names,
-    ['title']
+    ['title', 'timeBetween', 'timeOf', 'timeOfDay', 'timeOfDayText']
   )
 })
 

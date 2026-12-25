@@ -272,6 +272,9 @@ export function scan(source, offset = 0, unreadable = null) {
   tokens.push({ at: offset + i, k: 'end', v: '<end>' })
   return tokens
 }
+// Whole milliseconds in each unit a duration can be written in.
+const spans = { ms: 1, s: 1000, min: 60000, h: 3600000 }
+
 const precedence = new Map([
   ['..', 1],
   ['||', 2],
@@ -668,7 +671,14 @@ export class Parser {
     if (t.k === 'int') {
       if (+t.v > 2147483647) fail(t, 'Integer literal exceeds 2147483647')
       this.i++
-      const length = this.t.at === at + t.v.length && this.eat('px')
+      const joined = this.t.at === at + t.v.length
+      const length = joined && this.eat('px')
+      // 90min is a length of time. The unit follows the number with no space.
+      const unit = joined && !length && this.t.k === 'id' && spans[this.t.v]
+      if (unit) {
+        this.i++
+        return { k: 'literal', at, type: 'Duration', value: +t.v * unit }
+      }
       return { k: 'literal', at, type: length ? 'Length' : 'Int', value: +t.v }
     }
     if (t.k === 'float') {

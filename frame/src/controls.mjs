@@ -80,13 +80,22 @@ export function settleControl(v, args, equal) {
   if (v.name === 'Link') args.to = webAddress(args.to)
   if (v.name === 'Image') args.src = webAddress(args.src, true)
   if (v.name === 'Time') {
-    const dayOnly = args.value.length === 10
-    const zone = dayOnly ? 'UTC' : (args.zone ?? null)
+    // Only an Instant, which ends in Z, reads differently from zone to zone.
+    const fixed = !args.value.endsWith('Z')
+    const zone = fixed ? 'UTC' : (args.zone ?? null)
     if (zone !== null && !isTimeZone(zone))
       throw new FrameError('R0604', 'Unknown time zone ' + zone, v.at)
     args.format = v.clock
     // Relative wording depends on the present moment, so only a browser writes it.
-    args.text = zone === null || v.clock.units ? null : formatTime(Date.parse(args.value), zone, v.clock)
+    // A time of day is read on any one day, and a date and time as written.
+    const ms = Date.parse(
+      args.value.length === 8
+        ? '1970-01-01T' + args.value + 'Z'
+        : fixed
+          ? args.value + (args.value.length === 19 ? 'Z' : '')
+          : args.value
+    )
+    args.text = zone === null || v.clock.units ? null : formatTime(ms, zone, v.clock)
     for (const name of ['locale', 'date', 'time', 'pattern', 'relative']) delete args[name]
   }
   if (v.name !== 'Select') return

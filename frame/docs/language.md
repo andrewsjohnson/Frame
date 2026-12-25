@@ -87,9 +87,66 @@ component Due() {
 | `addSeconds`, `addMinutes`, `addHours` | A new `Instant`. |
 | `secondsBetween(from, to)` | Whole seconds. More than about 68 years does not fit an `Int`. |
 
+### Times of day, local times and durations
+
+Three more types cover what a `Date` and an `Instant` cannot.
+
+| Type | Holds | Example |
+| --- | --- | --- |
+| `TimeOfDay` | A clock reading with no date, such as opening hours or a daily dose | `09:30:00` |
+| `DateTime` | A date and a time with no zone, such as an appointment slot before you know where it is | `2026-12-24T09:30:00` |
+| `Duration` | A length of time | `90min` |
+
+A `DateTime` is not a moment. The same slot is a different moment in New York and in Paris. Place it in a zone to get an `Instant`, and read an `Instant` in a zone to get a `DateTime`.
+
+```frame
+component Visit(booked: Instant, clinicZone: String) {
+    let opens = timeOfDay(8, 0, 0)
+    let length = 1h + 30min
+
+    view {
+        Column {
+            if let local = inZone(booked, clinicZone) {
+                Text("Starts {timeOfDayText(timeOf(local))}")
+                if timeOf(local) < opens { Text("Before opening") }
+            }
+            Text("Lasts {inMinutes(length)} minutes")
+            Text("Ends {instantText(addTime(booked, length))}")
+        }
+    }
+}
+```
+
+| Function | Result |
+| --- | --- |
+| `timeOfDay(hour, minute, second)` | A `TimeOfDay`. A time that does not exist is a runtime error. |
+| `toTimeOfDay(text)` | `TimeOfDay?` from `09:30` or `09:30:00`. |
+| `hour`, `minute`, `second` | Parts of a `TimeOfDay`. |
+| `dateTime(date, time)` | A `DateTime`. |
+| `toDateTime(text)` | `DateTime?` from `2026-12-24T09:30` with no `Z` and no offset. |
+| `dateOf`, `timeOf` | The `Date` and the `TimeOfDay` of a `DateTime`. |
+| `timeOfDayText`, `dateTimeText` | ISO text. |
+| `inZone(instant, zone)` | `DateTime?`, what the clock on the wall reads in that zone. Fractions of a second are dropped. |
+| `atZone(dateTime, zone)` | `Instant?`, the moment when the clock in that zone reads that time. |
+| `duration(hours, minutes, seconds)` | A `Duration` from numbers. |
+| `inHours`, `inMinutes`, `inSeconds` | Whole units of a `Duration` as an `Int`, rounded toward zero. |
+| `addTime(instant, duration)` | A new `Instant`. |
+| `timeBetween(from, to)` | A `Duration`, negative when `to` is earlier. |
+
+A zone is a name such as `"America/New_York"`. `inZone` and `atZone` give `none` for a name the host does not know.
+
+Twice a year a zone's clocks change, and `atZone` settles both cases the same way every time:
+
+- When clocks go forward, an hour never happens. A time inside it moves on by the size of the gap, so 02:30 becomes 03:30.
+- When clocks go back, an hour happens twice. The earlier of the two is taken.
+
+Write a `Duration` as a whole number and a unit with no space: `250ms`, `30s`, `90min` or `2h`. Durations add and subtract with `+` and `-`, and compare with `<`, `>` and `==`. They do not multiply, so build a counted one with `duration(0, count * 15, 0)`. The older `addSeconds`, `addMinutes`, `addHours` and `secondsBetween` still take and give an `Int`.
+
+All three compare and work as `sortBy` keys. A `TimeOfDay` and a `DateTime` take no arithmetic.
+
 ### Showing dates and moments
 
-`Time` writes a `Date` or an `Instant` for a reader.
+`Time` writes a `Date`, an `Instant`, a `TimeOfDay` or a `DateTime` for a reader. Only an `Instant` depends on a zone. The other three read the same everywhere, take no `zone`, and can be written by a server component. A `TimeOfDay` takes only `time`, and a `Date` only `date`.
 
 ```frame
 component Order(placed: Instant, clinicZone: String) {
@@ -145,9 +202,10 @@ A relative time counts from the present moment, so only the browser writes it. T
 
 `locale`, `date`, `time`, `pattern` and `relative` are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. The host supplies only the zone rules, so a zone has to be known to both the server and the browser. An unknown zone in quotes is a compile error, and one that arrives while running is a runtime error. Prefer long-established names such as `Europe/Paris` over offsets such as `+05:30`, which older browsers reject. A program with its own `Time` component keeps it.
 
-Years run from 0001 to 9999. Server and browser hold both types as ISO text, and TypeScript sees `string`. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with `perform clock.instant()`.
+Years run from 0001 to 9999. Server and browser hold a `Date`, an `Instant`, a `TimeOfDay` and a `DateTime` as ISO text, and TypeScript sees `string`. A `Duration` is a whole number of milliseconds, and TypeScript sees `number`. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with `perform clock.instant()`.
 
-A program that declares its own `Date` or `Instant` type keeps it, and a function of yours with one of these names takes precedence over the built-in. Reading a date back out of a zone, a time of day on its own and a duration type are not built in yet.
+A program that declares its own type with one of these five names keeps it, and a function of yours with the name of a built-in takes precedence over it.
+
 
 ### Text and list functions
 

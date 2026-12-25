@@ -134,3 +134,165 @@ component A() {
 }`
   assert.match(code(source), /^E2001 clock.instant/)
 })
+
+test('a time of day, and a date and time without a zone, are checked text', () => {
+  assert.equal(time.timeOfDay(9, 30, 0), '09:30:00')
+  assert.equal(time.toTimeOfDay('09:30'), '09:30:00')
+  assert.equal(time.toTimeOfDay('23:59:59'), '23:59:59')
+  for (const bad of ['24:00', '9:30', '09:60', '09:30:60', '09:30:00Z', 'noon'])
+    assert.equal(time.toTimeOfDay(bad), null, bad)
+  assert.throws(() => time.timeOfDay(24, 0, 0), /No such time of day/)
+  const half = time.timeOfDay(17, 5, 9)
+  assert.deepEqual([time.hour(half), time.minute(half), time.second(half)], [17, 5, 9])
+  const slot = time.dateTime(time.date(2026, 12, 24), time.timeOfDay(9, 30, 0))
+  assert.equal(slot, '2026-12-24T09:30:00')
+  assert.deepEqual([time.dateOf(slot), time.timeOf(slot)], ['2026-12-24', '09:30:00'])
+  assert.equal(time.toDateTime('2026-12-24T09:30'), slot)
+  // With a zone it would be a moment, which is another type.
+  for (const bad of [
+    '2026-12-24T09:30:00Z',
+    '2026-12-24T09:30:00+01:00',
+    '2026-02-30T09:30',
+    '2026-12-24',
+    '2026-12-24 09:30'
+  ])
+    assert.equal(time.toDateTime(bad), null, bad)
+  // Both compare and sort in time order.
+  assert.equal(
+    text(`let times = [timeOfDay(17, 0, 0), timeOfDay(8, 30, 0), timeOfDay(12, 0, 0)]
+  view { Text(times.sortBy(t => t).map(t => timeOfDayText(t)).join(" ")) }`),
+    '08:30:00 12:00:00 17:00:00'
+  )
+  assert.equal(text('view { Text("{timeOfDay(8, 0, 0) < timeOfDay(17, 30, 0)}") }'), 'true')
+  assert.match(code(wrap('let t = timeOfDay(1, 2, 3) view { Text("{t}") }')), /^E0304.*\n?.*/)
+  assert.match(
+    code(wrap('let t = timeOfDay(1, 2, 3) + timeOfDay(1, 2, 3) view { }')),
+    /^E0301 Arithmetic/
+  )
+})
+
+test('a duration is written with a unit, adds up, and moves a moment', () => {
+  assert.equal(text('view { Text("{inSeconds(90min)}") }'), '5400')
+  assert.equal(text('view { Text("{inMinutes(1h + 30min - 30s)}") }'), '89')
+  assert.equal(text('view { Text("{inHours(duration(2, 59, 59))}") }'), '2')
+  assert.equal(text('view { Text("{1h == 60min} {90min > 1h} {250ms < 1s}") }'), 'true true true')
+  assert.equal(time.addTime('2026-01-01T00:00:00.000Z', 5400000), '2026-01-01T01:30:00.000Z')
+  assert.equal(time.timeBetween('2026-01-01T00:00:00.000Z', '2025-12-31T23:59:59.500Z'), -500)
+  // Far more than an Int of seconds holds, and still exact.
+  assert.equal(time.timeBetween('0001-01-01T00:00:00.000Z', '9999-12-31T23:59:59.999Z'), 315537897599999)
+  assert.throws(() => time.inSeconds(315537897599999), /Int can hold/)
+  assert.match(code(wrap('let d = 1h * 2 view { }')), /^E0301/)
+  // In state it takes += and -=, and it can be negative.
+  const m = mount(
+    compile(`component A() {
+    state total = 0s
+    state waits: List<Duration> = []
+    let back = -total
+    action add() { edit { total += 5min waits = waits.append(total) } }
+    action cut() { edit { total -= 90s } }
+    view { Text("{inSeconds(total)} {inSeconds(back)} {waits.sortBy(w => w).map(w => "{inMinutes(w)}").join(",")}") }
+}`)
+  )
+  for (const action of ['add', 'add', 'cut']) m.dispatch(action)
+  assert.equal(m.getSnapshot().view[0].args.text, '510 -510 5,10')
+  m.dispose()
+  assert.match(code(wrap('state t = 0s action a() { edit { t *= 2 } } view { }')), /^E0301/)
+  assert.match(code(wrap('view { Text("{90min}") }')), /^E0304/)
+  // The existing delays still read the same units.
+  assert.equal(
+    code(
+      'source api.search(term: String) -> List<String>\ncomponent A() { state term = "" resource r = api.search(term).debounce(300ms).latest() view { } }'
+    ),
+    'ok'
+  )
+})
+
+test('a moment is read in a zone, and a local time is placed in one', () => {
+  const ny = 'America/New_York'
+  assert.equal(time.inZone('2026-03-08T06:59:59.000Z', ny), '2026-03-08T01:59:59')
+  assert.equal(time.inZone('2026-03-08T07:00:00.750Z', ny), '2026-03-08T03:00:00')
+  assert.equal(time.inZone('2026-03-08T07:00:00.000Z', 'Asia/Kathmandu'), '2026-03-08T12:45:00')
+  assert.equal(time.atZone('2026-06-01T09:30:00', ny), '2026-06-01T13:30:00.000Z')
+  // Clocks went from 02:00 to 03:00, so 02:30 never happened. It moves on by the gap.
+  assert.equal(time.atZone('2026-03-08T02:30:00', ny), '2026-03-08T07:30:00.000Z')
+  assert.equal(time.inZone('2026-03-08T07:30:00.000Z', ny), '2026-03-08T03:30:00')
+  // Clocks went from 02:00 back to 01:00, so 01:30 happened twice. The earlier one is taken.
+  assert.equal(time.atZone('2026-11-01T01:30:00', ny), '2026-11-01T05:30:00.000Z')
+  // A half-hour change.
+  assert.equal(time.atZone('2026-10-04T02:15:00', 'Australia/Lord_Howe'), '2026-10-03T15:45:00.000Z')
+  assert.equal(time.inZone('2026-01-01T00:00:00.000Z', 'Mars/Base'), null)
+  assert.equal(time.atZone('2026-01-01T00:00:00', 'Mars/Base'), null)
+  assert.equal(
+    text(`let slot = dateTime(date(2026, 6, 1), timeOfDay(9, 30, 0))
+  view { if let at = atZone(slot, "America/New_York") { Text(instantText(at)) } else { Text("none") } }`),
+    '2026-06-01T13:30:00.000Z'
+  )
+})
+
+test('placing a local time in a zone agrees with the zone for every kind of hour', () => {
+  const zones = [
+    'America/New_York',
+    'Europe/London',
+    'Australia/Lord_Howe',
+    'Asia/Kathmandu',
+    'Pacific/Apia',
+    'America/St_Johns',
+    'Africa/Casablanca',
+    'UTC'
+  ]
+  let seed = 3
+  const next = (n) => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) % n
+  for (let i = 0; i < 4000; i++) {
+    const zone = zones[next(zones.length)]
+    // Whole seconds between 1975 and 2040.
+    const ms = (157766400 + next(2051222400)) * 1000
+    const instant = new Date(ms).toISOString()
+    const local = time.inZone(instant, zone)
+    const host = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: zone,
+      dateStyle: 'short',
+      timeStyle: 'medium'
+    })
+      .format(ms)
+      .replace(' ', 'T')
+    assert.equal(local, host, zone + ' ' + instant)
+    const back = Date.parse(time.atZone(local, zone))
+    // Either the same moment, or the earlier of two that share this local time.
+    assert.ok(back <= ms && ms - back <= 2 * 3600000, zone + ' ' + instant)
+    assert.equal(time.inZone(new Date(back).toISOString(), zone), local)
+  }
+  // A local time that never happened lands just after the gap, at a real time.
+  for (const [zone, gap] of [
+    ['America/New_York', '2026-03-08T02:'],
+    ['Europe/London', '2026-03-29T01:']
+  ])
+    for (let minute = 0; minute < 60; minute += 7) {
+      const moved = time.inZone(time.atZone(gap + String(minute).padStart(2, '0') + ':00', zone), zone)
+      assert.equal(time.minute(time.timeOf(moved)), minute)
+      assert.equal(time.hour(time.timeOf(moved)), +gap.slice(11, 13) + 1)
+    }
+})
+
+test('the new types cross to a host as checked text and a whole number', () => {
+  const ir = compile(
+    'record V { opens: TimeOfDay, slot: DateTime, wait: Duration? } component A(v: V) { view { } }'
+  )
+  const value = normalize(ir, 'V', { opens: '09:30', slot: '2026-12-24T09:30', wait: 5400000 })
+  assert.deepEqual({ ...value }, { opens: '09:30:00', slot: '2026-12-24T09:30:00', wait: 5400000 })
+  for (const bad of [
+    { opens: '25:00', slot: '2026-12-24T09:30', wait: null },
+    { opens: '09:30', slot: '2026-12-24T09:30Z', wait: null },
+    { opens: '09:30', slot: '2026-12-24T09:30', wait: 1.5 },
+    { opens: '09:30', slot: '2026-12-24T09:30', wait: '90min' }
+  ])
+    assert.throws(() => normalize(ir, 'V', bad), JSON.stringify(bad))
+  const types = emitDeclarations(ir)
+  assert.match(types, /readonly opens: string/)
+  assert.match(types, /readonly wait\??: number/)
+  // A project's own types with these names keep working.
+  const own = `record Duration { n: Int } record TimeOfDay { label: String }
+component A() { let d = Duration(1) let t = TimeOfDay("late") view { Text("{d.n} {t.label}") } }`
+  assert.equal(code(own), 'ok')
+  assert.match(code(own.replace('Duration(1)', '90min')), /^E0301 A written duration/)
+  assert.equal(code('fn hour(n: Int) -> String = "h{n}" component A() { view { Text(hour(1)) } }'), 'ok')
+})

@@ -394,3 +394,31 @@ test('relative times share one timer, redraw only when the words change, and sto
     Date.now = real.now
   }
 })
+
+test('a time of day and a zoneless date and time read the same everywhere', () => {
+  const text = (view) => one(view).text.replace(/\u202f/g, ' ')
+  const slot = 'dateTime(date(2026, 12, 24), timeOfDay(9, 30, 0))'
+  assert.equal(text('Time(timeOfDay(9, 5, 0))'), '9:05 AM')
+  assert.equal(text('Time(timeOfDay(17, 5, 9), time: "medium", locale: "de-DE")'), '17:05:09')
+  assert.equal(text('Time(timeOfDay(0, 0, 0), pattern: "h:mm a")'), '12:00 AM')
+  assert.equal(text(`Time(${slot})`), 'Dec 24, 2026, 9:30 AM')
+  assert.equal(
+    text(`Time(${slot}, date: "long", time: "medium", locale: "fr-FR")`),
+    '24 décembre 2026 à 09:30:00'
+  )
+  assert.equal(text(`Time(${slot}, pattern: "EEE d MMM, HH:mm")`), 'Thu 24 Dec, 09:30')
+  assert.equal(one('Time(timeOfDay(9, 5, 0))').value, '09:05:00')
+  const c = (view) => code(`component A() { view { ${view} } }`)
+  for (const view of [
+    'Time(timeOfDay(9, 5, 0), zone: "UTC")',
+    'Time(timeOfDay(9, 5, 0), date: "long")',
+    'Time(timeOfDay(9, 5, 0), pattern: "yyyy")',
+    'Time(timeOfDay(9, 5, 0), relative: true)',
+    `Time(${slot}, zone: "UTC")`,
+    `Time(${slot}, relative: true)`
+  ])
+    assert.equal(c(view), 'E0420', view)
+  assert.equal(c('Time(90min)'), 'E0301')
+  // Neither depends on a zone, so a server component can write them out.
+  assert.equal(code(`server component A() { view { Time(timeOfDay(9, 5, 0)) Time(${slot}) } }`), 'ok')
+})

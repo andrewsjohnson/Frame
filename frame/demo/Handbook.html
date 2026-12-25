@@ -1273,8 +1273,121 @@ component Example(start: Int = 2) {
 </tr>
 </tbody>
 </table></div>
+<h3 id="language--times-of-day-local-times-and-durations">Times of day, local times and durations</h3>
+<p>Three more types cover what a <code>Date</code> and an <code>Instant</code> cannot.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Holds</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TimeOfDay</code></td>
+<td>A clock reading with no date, such as opening hours or a daily dose</td>
+<td><code>09:30:00</code></td>
+</tr>
+<tr>
+<td><code>DateTime</code></td>
+<td>A date and a time with no zone, such as an appointment slot before you know where it is</td>
+<td><code>2026-12-24T09:30:00</code></td>
+</tr>
+<tr>
+<td><code>Duration</code></td>
+<td>A length of time</td>
+<td><code>90min</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>A <code>DateTime</code> is not a moment. The same slot is a different moment in New York and in Paris. Place it in a zone to get an <code>Instant</code>, and read an <code>Instant</code> in a zone to get a <code>DateTime</code>.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Visit(booked: Instant, clinicZone: String) {
+    let opens = timeOfDay(8, 0, 0)
+    let length = 1h + 30min
+
+    view {
+        Column {
+            if let local = inZone(booked, clinicZone) {
+                Text(&quot;Starts {timeOfDayText(timeOf(local))}&quot;)
+                if timeOf(local) &lt; opens { Text(&quot;Before opening&quot;) }
+            }
+            Text(&quot;Lasts {inMinutes(length)} minutes&quot;)
+            Text(&quot;Ends {instantText(addTime(booked, length))}&quot;)
+        }
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>timeOfDay(hour, minute, second)</code></td>
+<td>A <code>TimeOfDay</code>. A time that does not exist is a runtime error.</td>
+</tr>
+<tr>
+<td><code>toTimeOfDay(text)</code></td>
+<td><code>TimeOfDay?</code> from <code>09:30</code> or <code>09:30:00</code>.</td>
+</tr>
+<tr>
+<td><code>hour</code>, <code>minute</code>, <code>second</code></td>
+<td>Parts of a <code>TimeOfDay</code>.</td>
+</tr>
+<tr>
+<td><code>dateTime(date, time)</code></td>
+<td>A <code>DateTime</code>.</td>
+</tr>
+<tr>
+<td><code>toDateTime(text)</code></td>
+<td><code>DateTime?</code> from <code>2026-12-24T09:30</code> with no <code>Z</code> and no offset.</td>
+</tr>
+<tr>
+<td><code>dateOf</code>, <code>timeOf</code></td>
+<td>The <code>Date</code> and the <code>TimeOfDay</code> of a <code>DateTime</code>.</td>
+</tr>
+<tr>
+<td><code>timeOfDayText</code>, <code>dateTimeText</code></td>
+<td>ISO text.</td>
+</tr>
+<tr>
+<td><code>inZone(instant, zone)</code></td>
+<td><code>DateTime?</code>, what the clock on the wall reads in that zone. Fractions of a second are dropped.</td>
+</tr>
+<tr>
+<td><code>atZone(dateTime, zone)</code></td>
+<td><code>Instant?</code>, the moment when the clock in that zone reads that time.</td>
+</tr>
+<tr>
+<td><code>duration(hours, minutes, seconds)</code></td>
+<td>A <code>Duration</code> from numbers.</td>
+</tr>
+<tr>
+<td><code>inHours</code>, <code>inMinutes</code>, <code>inSeconds</code></td>
+<td>Whole units of a <code>Duration</code> as an <code>Int</code>, rounded toward zero.</td>
+</tr>
+<tr>
+<td><code>addTime(instant, duration)</code></td>
+<td>A new <code>Instant</code>.</td>
+</tr>
+<tr>
+<td><code>timeBetween(from, to)</code></td>
+<td>A <code>Duration</code>, negative when <code>to</code> is earlier.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A zone is a name such as <code>&quot;America/New_York&quot;</code>. <code>inZone</code> and <code>atZone</code> give <code>none</code> for a name the host does not know.</p>
+<p>Twice a year a zone's clocks change, and <code>atZone</code> settles both cases the same way every time:</p>
+<ul>
+<li>When clocks go forward, an hour never happens. A time inside it moves on by the size of the gap, so 02:30 becomes 03:30.</li>
+<li>When clocks go back, an hour happens twice. The earlier of the two is taken.</li>
+</ul>
+<p>Write a <code>Duration</code> as a whole number and a unit with no space: <code>250ms</code>, <code>30s</code>, <code>90min</code> or <code>2h</code>. Durations add and subtract with <code>+</code> and <code>-</code>, and compare with <code>&lt;</code>, <code>&gt;</code> and <code>==</code>. They do not multiply, so build a counted one with <code>duration(0, count * 15, 0)</code>. The older <code>addSeconds</code>, <code>addMinutes</code>, <code>addHours</code> and <code>secondsBetween</code> still take and give an <code>Int</code>.</p>
+<p>All three compare and work as <code>sortBy</code> keys. A <code>TimeOfDay</code> and a <code>DateTime</code> take no arithmetic.</p>
 <h3 id="language--showing-dates-and-moments">Showing dates and moments</h3>
-<p><code>Time</code> writes a <code>Date</code> or an <code>Instant</code> for a reader.</p>
+<p><code>Time</code> writes a <code>Date</code>, an <code>Instant</code>, a <code>TimeOfDay</code> or a <code>DateTime</code> for a reader. Only an <code>Instant</code> depends on a zone. The other three read the same everywhere, take no <code>zone</code>, and can be written by a server component. A <code>TimeOfDay</code> takes only <code>time</code>, and a <code>Date</code> only <code>date</code>.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Order(placed: Instant, clinicZone: String) {
     view {
         Column {
@@ -1381,8 +1494,8 @@ component Example(start: Int = 2) {
     }
 }</code></pre></div><p>A relative time counts from the present moment, so only the browser writes it. The server sends an empty <code>&lt;time datetime&gt;</code>, and the page fills it in and keeps it current, checking every ten seconds. It needs a client component and takes no <code>zone</code>, <code>date</code>, <code>time</code> or <code>pattern</code>. Under a minute reads &quot;now&quot;. After that it counts whole minutes, hours, days, weeks, months and years, where a day is 24 hours, a month 30 days and a year 365 days. A <code>Date</code> is compared with the reader's own calendar day, and reads &quot;yesterday&quot;, &quot;today&quot; or &quot;tomorrow&quot; when it is one of those. Frame tests cannot see relative text, so test the value itself.</p>
 <p><code>locale</code>, <code>date</code>, <code>time</code>, <code>pattern</code> and <code>relative</code> are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. The host supplies only the zone rules, so a zone has to be known to both the server and the browser. An unknown zone in quotes is a compile error, and one that arrives while running is a runtime error. Prefer long-established names such as <code>Europe/Paris</code> over offsets such as <code>+05:30</code>, which older browsers reject. A program with its own <code>Time</code> component keeps it.</p>
-<p>Years run from 0001 to 9999. Server and browser hold both types as ISO text, and TypeScript sees <code>string</code>. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with <code>perform clock.instant()</code>.</p>
-<p>A program that declares its own <code>Date</code> or <code>Instant</code> type keeps it, and a function of yours with one of these names takes precedence over the built-in. Reading a date back out of a zone, a time of day on its own and a duration type are not built in yet.</p>
+<p>Years run from 0001 to 9999. Server and browser hold a <code>Date</code>, an <code>Instant</code>, a <code>TimeOfDay</code> and a <code>DateTime</code> as ISO text, and TypeScript sees <code>string</code>. A <code>Duration</code> is a whole number of milliseconds, and TypeScript sees <code>number</code>. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with <code>perform clock.instant()</code>.</p>
+<p>A program that declares its own type with one of these five names keeps it, and a function of yours with the name of a built-in takes precedence over it.</p>
 <h3 id="language--text-and-list-functions">Text and list functions</h3>
 <p>Call these as functions or in a chain, as in <code>name.trim().length()</code>.</p>
 <div class="table"><table>
@@ -12596,7 +12709,7 @@ function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
   if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
-  if (t === 'Date' || t === 'Instant') return timeValue(t, v)
+  if (['Date', 'Instant', 'TimeOfDay', 'DateTime', 'Duration'].includes(t)) return timeValue(t, v)
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
 }
@@ -12703,7 +12816,19 @@ function collectionPlan(ir, e) {
     const name = type?.replace(/^\?<(\w+)>$/, '$1')
     // A project's own Date or Instant is inspected like any other record.
     if (ir.records?.some((r) => r.name === name)) return false
-    return ['Int', 'Float', 'String', 'Color', 'Bool', 'Length', 'Date', 'Instant'].includes(name)
+    return [
+      'Int',
+      'Float',
+      'String',
+      'Color',
+      'Bool',
+      'Length',
+      'Date',
+      'Instant',
+      'TimeOfDay',
+      'DateTime',
+      'Duration'
+    ].includes(name)
   }
   const t = e.type?.slice(5, -1)
   const fields = ir.records?.find((r) => r.name === t)?.params
@@ -15231,7 +15356,7 @@ function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
   if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
-  if (t === 'Date' || t === 'Instant') return timeValue(t, v)
+  if (['Date', 'Instant', 'TimeOfDay', 'DateTime', 'Duration'].includes(t)) return timeValue(t, v)
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
 }
@@ -16591,7 +16716,7 @@ function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
   if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
-  if (t === 'Date' || t === 'Instant') return timeValue(t, v)
+  if (['Date', 'Instant', 'TimeOfDay', 'DateTime', 'Duration'].includes(t)) return timeValue(t, v)
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
 }
@@ -17951,7 +18076,7 @@ function scalarValue(t, v) {
   if ((t === 'Int' || t === 'Length') && Number.isInteger(v) && v === (v | 0)) return v
   if (t === 'Float' && typeof v === 'number' && Number.isFinite(v)) return v
   if (t === 'Bool' && typeof v === 'boolean') return v
-  if (t === 'Date' || t === 'Instant') return timeValue(t, v)
+  if (['Date', 'Instant', 'TimeOfDay', 'DateTime', 'Duration'].includes(t)) return timeValue(t, v)
   if (t === 'String' && typeof v === 'string' && v.length <= 65536) return v
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
 }
