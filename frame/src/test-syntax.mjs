@@ -1,6 +1,20 @@
 import { Parser, FrameError, fail, unescapeString } from './parser.mjs'
 import { widgets } from './check.mjs'
+import { isTimeZone } from './controls.mjs'
+import { timeBuiltins } from './time.mjs'
 import { normalize } from './machine.mjs'
+
+// A language's own rules put spaces nobody types into a date, such as the
+// narrow one before AM. A test reads and writes each as an ordinary space.
+export const plainSpaces = (text) => text?.replace(/[\u00a0\u2009\u202f]/g, ' ')
+
+// How a test writes each kind of date and time.
+const written = {
+  Date: '"2026-03-08"',
+  Instant: '"2026-03-08T12:00:00Z"',
+  TimeOfDay: '"14:30:00"',
+  DateTime: '"2026-03-08T14:30:00"'
+}
 
 // A test imports a program, never the other way around. Reuse the Frame
 // scanner, arguments and paths, but allow only data in a test expression.
@@ -21,6 +35,12 @@ class TestParser extends Parser {
     if (t.k === 'string') return { k: 'literal', at, type: 'String', value: this.quoted() }
     if (this.eat('-')) {
       const n = this.t
+      // -90min is a length of time. The unit follows the number with no space.
+      const unit = this.ts[this.i + 1]
+      if (n.k === 'int' && unit?.at === n.at + n.v.length && ['ms', 's', 'min', 'h'].includes(unit.v)) {
+        const span = this.atom()
+        return { ...span, at, value: -span.value || 0 }
+      }
       if (n.k === 'float') {
         this.i++
         return { k: 'literal', at, type: 'Float', value: -Number(n.v) }
@@ -97,9 +117,11 @@ class TestParser extends Parser {
     this.need('(')
     let label
     if (this.t.v !== ')') {
-      if (!widgets[widget].some((p) => ['label', 'text', 'alt'].includes(p.name)))
+      // A Time has no label of its own. Its text is the date as a reader sees it.
+      if (widget !== 'Time' && !widgets[widget].some((p) => ['label', 'text', 'alt'].includes(p.name)))
         fail(this.t, widget + ' has no text label', 'E1307')
       label = this.quoted()
+      if (widget === 'Time') label = plainSpaces(label)
     }
     this.need(')')
     return { kind: 'widget', widget, mode, ...(label === undefined ? {} : { label }) }
@@ -113,11 +135,23 @@ class TestParser extends Parser {
         const site = this.t,
           name = this.name()
         const args = this.args()
+        const step = { k, at, site, name, args }
         if (this.eat('stub')) {
           this.need('react')
-          return { k, at, site, name, args, stubReact: true }
+          step.stubReact = true
         }
-        return { k, at, site, name, args }
+        // The present moment and the reader's zone, which a browser would
+        // supply. Either may come first.
+        for (;;) {
+          const key = this.t.v === 'at' ? 'now' : this.t.v === 'in' ? 'zone' : null
+          if (!key || this.ts[this.i + 1]?.k !== 'string') break
+          if (step[key] !== undefined)
+            fail(this.t, 'Give a test one ' + (key === 'now' ? 'moment' : 'zone'), 'E1312')
+          this.i++
+          step[key + 'At'] = { at: this.t.at }
+          step[key] = this.quoted()
+        }
+        return step
       }
       case 'let': {
         const handleAt = this.t,
@@ -261,6 +295,8 @@ function dataChecker(ir, { id, label }) {
     if (type.startsWith('?<'))
       return v.k === 'ctor' && v.name === 'none' && !v.args ? null : read(v, type.slice(2, -1))
     if (v.k === 'literal' && v.type === type) return v.value
+    // A date or a time is written as text, as a server would send it.
+    if (v.k === 'literal' && v.type === 'String' && Object.hasOwn(written, type)) return v.value
     const base = type.split('<')[0],
       arg = type.slice(base.length + 1, -1)
     if (base === 'List' && v.k === 'list') return v.items.map((item) => read(item, arg))
@@ -277,7 +313,12 @@ function dataChecker(ir, { id, label }) {
         return { tag: variant.name, values: Object.values(args({ ...v, args: v.args ?? [] }, params)) }
       }
     }
-    if (!rec && !sum && !['List', 'Int', 'Float', 'Bool', 'String', 'Color', 'Length'].includes(base))
+    if (
+      !rec &&
+      !sum &&
+      !['List', 'Int', 'Float', 'Bool', 'String', 'Color', 'Length', 'Duration'].includes(base) &&
+      !Object.hasOwn(written, base)
+    )
       fail(v, 'Tests need data values, found ' + label(type), 'E1311')
     const found = v.k === 'literal' ? v.type : v.k === 'list' ? 'List' : v.name
     fail(v, 'Expected ' + label(type) + ', found ' + found, 'E1310')
@@ -287,7 +328,13 @@ function dataChecker(ir, { id, label }) {
     try {
       return normalize(ir, type, value)
     } catch {
-      fail(v, 'Invalid ' + label(type) + ' data', 'E1310')
+      const base = type.replace(/^\?<|>$/g, '')
+      fail(
+        v,
+        'Invalid ' + label(type) + ' data',
+        'E1310',
+        Object.hasOwn(written, base) ? 'Write it as ' + written[base] + '.' : undefined
+      )
     }
   }
   return { args, checked }
@@ -313,12 +360,23 @@ export function checkTests(text, ir) {
           component = ir.components.find((c) => c.name === names.id(step.name))
           if (!component || component.react || component.placement === 'server')
             fail(step.site, 'Expected a Frame client component, found ' + step.name, 'E1303')
+          if (step.now !== undefined && timeBuiltins.toInstant(step.now) === null)
+            fail(step.nowAt, 'Expected a moment such as "2026-03-08T12:00:00Z" after at', 'E1312')
+          if (step.zone !== undefined && !isTimeZone(step.zone))
+            fail(
+              step.zoneAt,
+              'Unknown time zone ' + step.zone,
+              'E1312',
+              'Use a name such as "America/New_York", an offset such as "+05:30", or "UTC".'
+            )
           return {
             k,
             at,
             name: component.name,
             args: args(step, component.params),
-            ...(step.stubReact && { stubReact: true })
+            ...(step.stubReact && { stubReact: true }),
+            ...(step.now !== undefined && { now: timeBuiltins.toInstant(step.now) }),
+            ...(step.zone !== undefined && { zone: step.zone })
           }
         }
         case 'take': {

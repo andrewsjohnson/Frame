@@ -55,7 +55,12 @@ const scalar = new Map([
   ['Length', '1px'],
   ['String', '""'],
   ['Color', '#000000'],
-  ['Bool', 'true']
+  ['Bool', 'true'],
+  ['Date', '"2026-01-01"'],
+  ['Instant', '"2026-01-01T00:00:00Z"'],
+  ['TimeOfDay', '"09:00:00"'],
+  ['DateTime', '"2026-01-01T09:00:00"'],
+  ['Duration', '30s']
 ])
 function sample(type) {
   if (type?.startsWith('?<')) return 'none'
@@ -275,7 +280,10 @@ export function completeTests(source, offset, { ir, explicit = false } = {}) {
           if (remaining.has(p.name)) add(p.name, 'argument', p.type, p.name + ': ', null, 2)
       if ((!current && !named) || (key && current.endsWith(':'))) literal(param?.type)
     } else if (Object.hasOwn(widgets, site.name)) {
-      const arg = widgets[site.name].find((p) => p.name === 'label' || p.name === 'text')
+      // A Time is found by the words a reader sees, though it takes no text.
+      const arg =
+        widgets[site.name].find((p) => p.name === 'label' || p.name === 'text') ??
+        (site.name === 'Time' ? { name: 'text' } : undefined)
       if (arg) {
         result.signature = site.name + '(' + arg.name + ': String)'
         result.parameter = arg.name

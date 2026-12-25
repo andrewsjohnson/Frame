@@ -52,7 +52,7 @@ export const isTimeZone = (zone) => fixedOffset(zone) !== null || clockIn(zone) 
 
 // For a named zone the host supplies only the clock reading, as numbers. The
 // wording comes from the format written into the program.
-export function formatTime(ms, zone, format) {
+function readClock(ms, zone) {
   const read = {}
   const fixed = fixedOffset(zone)
   if (fixed === null) for (const { type, value } of clockIn(zone).formatToParts(ms)) read[type] = +value
@@ -65,8 +65,12 @@ export function formatTime(ms, zone, format) {
     read.minute = at.getUTCMinutes()
     read.second = at.getUTCSeconds()
   }
-  const { year, month, day, minute, second } = read
-  const hour = read.hour % 24
+  read.hour %= 24
+  return read
+}
+
+export function formatTime(ms, zone, format) {
+  const { year, month, day, hour, minute, second } = readClock(ms, zone)
   const hours = { h11: hour % 12, h12: hour % 12 || 12, h23: hour, h24: hour || 24 }
   return format.parts
     .map((part) => {
@@ -211,8 +215,9 @@ const readerZone = () => {
   return reader
 }
 // How long ago, or how far ahead, in the words read from the language's rules.
-// A day is 24 hours, a week 7 days, a month 30 days and a year 365 days.
-export function relativeText(value, now, words) {
+// A day is 24 hours, a week 7 days, a month 30 days and a year 365 days. A
+// browser counts a Date from its own calendar day. A test names the zone.
+export function relativeText(value, now, words, zone) {
   const count = (n, unit, past) => {
     const { forms, pick } = words.units[unit][past ? 0 : 1]
     const [before, after] = forms[parseInt(pick[n < pick.length ? n : 100 + (n % 100)], 36)]
@@ -232,11 +237,14 @@ export function relativeText(value, now, words) {
           : count(Math.floor(days / 365), 5, past)
   if (value.length === 10) {
     // A date is compared with the reader's own calendar day.
-    const today = new Date(now)
+    const here = new Date(now)
+    const today = zone
+      ? readClock(now, zone)
+      : { year: here.getFullYear(), month: here.getMonth() + 1, day: here.getDate() }
     const [y, m, d] = value.split('-').map(Number)
     const days = Math.round(
       (new Date(0).setUTCFullYear(y, m - 1, d) -
-        new Date(0).setUTCFullYear(today.getFullYear(), today.getMonth(), today.getDate())) /
+        new Date(0).setUTCFullYear(today.year, today.month - 1, today.day)) /
         86400000
     )
     return Math.abs(days) < 2 ? words.days[days + 1] : spans(Math.abs(days), days < 0)
@@ -248,6 +256,14 @@ export function relativeText(value, now, words) {
   if (seconds < 3600) return count(Math.floor(seconds / 60), 0, past)
   if (seconds < 86400) return count(Math.floor(seconds / 3600), 1, past)
   return spans(Math.floor(seconds / 86400), past)
+}
+
+// What a reader in a zone sees at a moment, for a Time whose words only a
+// browser writes. Tests use it with their own clock and zone.
+export function readerText(args, now, zone) {
+  return args.format.units
+    ? relativeText(args.value, now, args.format, zone)
+    : formatTime(Date.parse(args.value), zone, args.format)
 }
 
 // One timer serves every relative time on the page, and stops with the last one.

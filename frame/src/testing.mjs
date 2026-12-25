@@ -1,7 +1,8 @@
 import { FrameError } from './parser.mjs'
 import { mount, equal } from './machine.mjs'
 import { createResourceCache } from './pool.mjs'
-import { checkTests } from './test-syntax.mjs'
+import { checkTests, plainSpaces } from './test-syntax.mjs'
+import { readerText } from './controls.mjs'
 export { parseTests, checkTests } from './test-syntax.mjs'
 
 // Yield one turn so every promise continuation (including shared reads and
@@ -18,12 +19,13 @@ function settle() {
     port2.postMessage(0)
   })
 }
-function clock() {
+function clock(start = 0) {
   const queue = new Map()
-  let now = 0,
+  let now = start,
     serial = 0
   return {
     now: () => now,
+    elapsed: () => now - start,
     setTimeout(run, ms = 0) {
       const id = ++serial
       queue.set(id, { id, run, at: now + ms })
@@ -55,9 +57,19 @@ function show(value) {
   const s = value === null ? 'none' : String(JSON.stringify(value))
   return s.length > 210 ? s.slice(0, 207) + '…' : s
 }
-function describe(node) {
+// Some words on a Time are written only by a browser, from the present moment
+// and the reader's zone. A test supplies both, so it sees what a reader would.
+const readerWords = (node, reader) =>
+  node.kind === 'Time' && node.args.text === null
+    ? readerText(node.args, reader.now(), reader.zone)
+    : node.args.text
+function describe(node, reader) {
   const { kind, args } = node
-  const label = args.text ?? args.label ?? args.alt ?? (kind === 'Spinner' ? 'Loading…' : undefined)
+  const label =
+    (kind === 'Time' ? plainSpaces(readerWords(node, reader)) : args.text) ??
+    args.label ??
+    args.alt ??
+    (kind === 'Spinner' ? 'Loading…' : undefined)
   return {
     kind,
     label,
@@ -117,7 +129,7 @@ function tree(ir, options) {
           const m = child ?? create(v.kind, v.args, path)
           visit(m.getSnapshot().view, m, path)
         } else {
-          const item = { node: v, owner, ...describe(v) }
+          const item = { node: v, owner, ...describe(v, options.reader) }
           widgets.push(item)
           const start = widgets.length
           visit(v.children, owner, base)
@@ -153,7 +165,10 @@ function tree(ir, options) {
             return { kind, id, key, args: {}, recorded: true, children: copy(sub.view, path) }
           }
           const { onPress, onSubmit, ...args } = v.args
-          if (args.value) args.value = { value: args.value.value }
+          // A field's value is a live binding. A Time's is the moment itself.
+          if (args.value && typeof args.value === 'object') args.value = { value: args.value.value }
+          // Record the words this run saw, so a replay never asks its own clock.
+          if (kind === 'Time') args.text = readerWords(v, options.reader)
           return {
             kind,
             id,
@@ -183,6 +198,10 @@ function tree(ir, options) {
       return widgets
     },
     refresh,
+    // Relative words change as time passes, with no change in the program.
+    touch() {
+      dirty = true
+    },
     dispose() {
       for (const m of instances.values()) m.dispose()
       instances.clear()
@@ -191,7 +210,10 @@ function tree(ir, options) {
 }
 
 async function runCase(ir, item, trace, signal) {
-  const time = clock(),
+  // A case starts at the Unix epoch, read in UTC, unless its mount says otherwise.
+  const opening = item.steps.find((s) => s.k === 'mount')
+  const reader = { zone: opening?.zone ?? 'UTC', now: () => time.now() }
+  const time = clock(opening?.now ? Date.parse(opening.now) : 0),
     calls = [],
     handles = new Map(),
     mutations = [],
@@ -224,9 +246,10 @@ async function runCase(ir, item, trace, signal) {
         .filter((s) => !!s.mutation === write && s.placement !== 'server')
         .map((d) => [d.name, adapter(d)])
     )
-  // Every case starts at the Unix epoch with an independent seed.
+  // Every case starts with an independent seed.
   let seed = 1
   const app = tree(ir, {
+    reader,
     capabilities: {
       time: time.now,
       random: () => {
@@ -420,17 +443,22 @@ async function runCase(ir, item, trace, signal) {
           throw Error('Unknown test instruction')
       }
       await time.advance(s.k === 'advance' ? s.ms : 0, app.refresh)
+      // The moment has moved, so the words that count from it have too.
+      if (s.k === 'advance') {
+        app.touch()
+        app.refresh()
+      }
       if (hostError) throw hostError
       if (trace)
         steps.push({
           at: s.at,
           k: s.k,
-          elapsed: time.now(),
+          elapsed: time.elapsed(),
           mutations: mutations.slice(mark),
           ...(['mount', 'press', 'enter', 'choose', 'resolve', 'reject', 'advance'].includes(s.k)
             ? { view: app.capture() }
             : {}),
-          widgets: app.widgets.slice(0, 60).map((w) => describe(w.node))
+          widgets: app.widgets.slice(0, 60).map((w) => describe(w.node, reader))
         })
     }
     const pending = calls.find((c) => !c.done && !c.signal.aborted)
@@ -455,7 +483,7 @@ async function runCase(ir, item, trace, signal) {
     at: item.at,
     ok: !error,
     assertions,
-    elapsed: time.now(),
+    elapsed: time.elapsed(),
     ...(error ? { error } : {}),
     ...(trace ? { steps } : {})
   }
