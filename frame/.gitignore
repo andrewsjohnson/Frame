@@ -10,3 +10,4 @@ examples/*/app/frame/
 *.tsbuildinfo
 playground/dist/
 examples/functions/lib/
+tests/.shared-*

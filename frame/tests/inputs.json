@@ -188,5 +188,17 @@
   },
   "types10.test.mjs": {
     "inputs": ["bin/frame.mjs"]
+  },
+  "shared-runtime.test.mjs": {
+    "inputs": ["src", "bin/frame.mjs", "tools", "vendor/typescript", "package.json", "examples", "tests/fixtures/Seats.frame"]
+  },
+  "hide-values.test.mjs": {
+    "inputs": ["src", "vite/index.mjs"]
+  },
+  "time-plan.test.mjs": {
+    "inputs": ["src"]
+  },
+  "test-time.test.mjs": {
+    "inputs": ["src"]
   }
 }

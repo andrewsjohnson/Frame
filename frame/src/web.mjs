@@ -7,6 +7,7 @@ import { functionLibrary, splitProgram } from './graph.mjs'
 import { emitImportChecks, emitJSDeclarations, emitRSCDeclarations } from './declarations.mjs'
 import { checkHosts, checkReactEntry } from './interop.mjs'
 import { mappedModule } from './source-map.mjs'
+import { frameVersion } from './version.mjs'
 
 function load(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -131,6 +132,12 @@ function inlineRuntime(side, plan, sorts, controls, time) {
 // The Vite plugin resolves these imports from the same SDK as the compiler.
 // Share code across entries, keeping bindings and mutable program state local.
 export const runtimePrefix = 'virtual:frame-language/runtime/'
+// A CLI build can import the runtime from the installed package instead of
+// carrying a copy. Any bundler then keeps one copy for all such modules. The
+// module and the package must be the same release, so the module checks.
+export const packageRuntime = 'frame-language/runtime/'
+const sharedRuntime = (options) =>
+  options?.vite ?? (options?.sharedRuntime ? { prefix: packageRuntime } : undefined)
 function runtime(ir, side = 'standard', shared, plan) {
   const imports = [],
     bindings = []
@@ -176,12 +183,28 @@ function runtime(ir, side = 'standard', shared, plan) {
   }
   if (shared) {
     function use(file, names) {
-      imports.push('import {' + names + '} from "' + runtimePrefix + file + '.mjs"')
+      imports.push('import {' + names + '} from "' + (shared.prefix ?? runtimePrefix) + file + '.mjs"')
     }
-    use('design', side === 'local' ? 'emitLocalCSS' : 'emitCSS')
-    use('resources', 'jsonSource,querySource')
-    use('pool', 'createResourceCache')
-    if (side === 'local') {
+    if (shared.prefix) {
+      use('version', 'frameVersion')
+      bindings.push(
+        'if (frameVersion !== ' +
+          JSON.stringify(frameVersion) +
+          ') throw Error("This module was built with Frame ' +
+          frameVersion +
+          ' and found the runtime of Frame " + frameVersion + ". Build it again with the installed version.")'
+      )
+    }
+    if (side !== 'server') {
+      use('design', side === 'local' ? 'emitLocalCSS' : 'emitCSS')
+      use('resources', 'jsonSource,querySource')
+      use('pool', 'createResourceCache')
+    }
+    if (side === 'server') {
+      use('server', 'createServerPage')
+      if (ir.client.sources.some((d) => d.mutation)) use('actions', 'createServerActions')
+    } else if (side === 'client') use('island', 'createIsland')
+    else if (side === 'local') {
       use('local-react', 'createLocalComponent')
       if (plan.labels) use('local-labels', 'localLabels')
       if (plan.rows) use('local-rows', 'localRows')
@@ -257,7 +280,7 @@ function localFactory(plan, options) {
 function reactModule(original, options, directive) {
   const ir = clientProgram(original)
   checkReactEntry(ir)
-  const shared = options?.vite
+  const shared = sharedRuntime(options)
   if (shared?.dev) {
     const module = `import * as React from "react"
 ${runtime(ir, 'vite', shared)}
@@ -456,9 +479,10 @@ export function emitRSC(ir, options) {
       'Mark the page server component or use --target react-client.'
     )
   const types = emitRSCDeclarations(graph)
+  const shared = options?.sharedRuntime ? { prefix: packageRuntime } : undefined
   const serverText = `import * as React from "react"
 ${roots.length ? 'import DefaultIsland from "./Frame.client.mjs"' : 'const DefaultIsland = null'}
-${runtime(graph, 'server')}
+${runtime(graph, 'server', shared)}
 ${client.sources.some((d) => d.mutation) ? 'export function bindActions(options) { return createServerActions(program.client,options) }' : ''}
 export function configure({Island=DefaultIsland,...options}={}) {
   return createServerPage(React,program,Island,options)
@@ -468,7 +492,7 @@ export default configure()
   const clientText = roots.length
     ? `'use client'
 import * as React from "react"
-${runtime(client, 'client')}
+${runtime(client, 'client', shared)}
 export {jsonSource,querySource,createResourceCache}
 export const cssText=emitCSS(program)
 export function configure(options={}) {

@@ -2,38 +2,44 @@
 
 [Raw timings](repeat.json) · [Script](../../runtime-repeat.mjs) · [Issue #44](https://github.com/andrewsjohnson/Frame/issues/44)
 
-Recorded on 25 December 2026 from the development tree after 1.3.0, with React 19.3.1, Chromium 159.0.8154.112 and Node 22.24.0. Sizes do not depend on the machine. Timings come from a shared two-core machine with variable load. Four full runs gave the same picture, and one is kept here. Read the timings as a direction, and repeat them on quiet hardware before relying on a figure.
+Recorded on 25 December 2026 from the development tree after 1.3.0, with React 19.3.1, Chromium 159.0.8154.112 and Node 22.24.0. Sizes do not depend on the machine. Timings come from a shared two-core machine with variable load, and one run is kept here. Read the timings as a direction, and repeat them on quiet hardware before relying on a figure.
 
 ## One copy of the runtime for each module
 
-A module built alone with the CLI holds its own copy of the runtime. The Vite plugin shares one copy between modules. To see what the copies cost, the same components are built both ways, and each page is loaded and mounted for the first time. React is already on the page and warm, so the time is Frame's code alone. Six small components are used: Counter, Score, Gate, Quote, ChildCounter and ConditionalCounter. Reproduce with `npm run runtime:repeat`.
+A module built alone with the CLI holds its own copy of the runtime. A module built with `--shared-runtime` imports it from the `frame-language` package, as the Vite plugin's modules do, so a bundler keeps one copy. To see what the copies cost, the same components are built both ways, and each page is loaded and mounted for the first time. React is already on the page and warm, so the time is Frame's code alone. Reproduce with `npm run runtime:repeat`.
 
-Each of eight fresh pages takes six samples of each build, in alternating order. A sample evaluates the code as new text, so nothing compiled earlier is reused, then mounts every component once. The table gives the median of 48 samples. "Slow CPU" is Chromium's four times slowdown.
+Two sets of six are used. The small set takes the smaller renderer: Counter, Score, Gate, Quote, ChildCounter and ConditionalCounter. The full set needs the full runtime: the Tasks, Dice, Models, Styles, Gallery and Components examples.
 
-| Modules | Minified, apart | Minified, shared | Gzip, apart | Gzip, shared |
-| ---: | ---: | ---: | ---: | ---: |
-| 1 | 19,058 | 23,712 | 8,059 | 10,019 |
-| 2 | 38,426 | 26,622 | 9,183 | 10,625 |
-| 4 | 78,939 | 34,203 | 11,457 | 11,992 |
-| 6 | 116,418 | 38,752 | 13,276 | 12,856 |
+Each of eight fresh pages takes six samples of each build, in alternating order. A sample evaluates the code as new text, so nothing compiled earlier is reused, then mounts every component once. The tables give the median of 48 samples. "Slow CPU" is Chromium's four times slowdown. Sizes are Frame's code without React.
 
-| Modules | Load and first mount, apart · ms | Shared · ms | Slow CPU, apart · ms | Slow CPU, shared · ms |
-| ---: | ---: | ---: | ---: | ---: |
-| 1 | 2.1 | 2.3 | 9.9 | 11.1 |
-| 2 | 4.05 | 2.9 | 17.6 | 12.7 |
-| 4 | 7.45 | 3.7 | 33.45 | 17.0 |
-| 6 | 10.95 | 4.85 | 50.05 | 20.75 |
+### Small components
 
-- A module on its own is better built alone. Its copy of the runtime is trimmed to what it uses, so it is 4.7 KB smaller and no slower.
-- Each further module built alone adds about 1.75 ms, and about 8 ms on the slow CPU. Each further module that shares the runtime adds about 0.5 ms and 2 ms. So every copy after the first costs about 1.25 ms, or 6 ms on the slow CPU, once, when the page first shows its components.
-- Most of that is the first mount, not the load. The browser compiles each copy's functions when they first run, and each copy starts cold.
-- Compression hides the repeat. Six modules are 13.3 KB of gzip apart and 12.9 KB shared.
+| Modules | Minified, alone | Shared | Gzip, alone | Shared | Load and first mount, alone · ms | Shared | Slow CPU, alone · ms | Shared |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 19,045 | 23,999 | 8,047 | 10,158 | 2.4 | 2.6 | 10.55 | 11.05 |
+| 2 | 38,413 | 27,058 | 9,171 | 10,771 | 3.9 | 3.0 | 17.5 | 13.0 |
+| 4 | 78,926 | 34,944 | 11,446 | 12,135 | 7.7 | 3.85 | 33.95 | 17.6 |
+| 6 | 116,405 | 39,803 | 13,265 | 12,999 | 11.0 | 4.85 | 48.85 | 21.0 |
 
-These components use the smaller renderer. A component that needs the full runtime carries a larger copy, so its repeat costs more. That case is not measured here.
+### Components that need the full runtime
+
+| Modules | Minified, alone | Shared | Gzip, alone | Shared | Load and first mount, alone · ms | Shared | Slow CPU, alone · ms | Shared |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 84,049 | 97,451 | 30,479 | 36,291 | 7.35 | 7.8 | 33.0 | 35.1 |
+| 2 | 150,981 | 100,110 | 56,982 | 36,794 | 11.3 | 8.05 | 51.45 | 36.9 |
+| 4 | 310,774 | 131,371 | 113,768 | 42,112 | 45.4 | 33.05 | 155.2 | 107.05 |
+| 6 | 456,033 | 148,098 | 168,956 | 44,754 | 109.8 | 75.8 | 350.9 | 238.1 |
+
+- A module on its own is better built alone. Its copy of the runtime is trimmed to what it uses, so it is smaller (5 KB minified for a small one, 13 KB for a full one) and no slower.
+- From the second module on, sharing wins. Each further small module costs about 1.2 ms more alone than shared, and about 5.5 ms on the slow CPU. Each further full module costs about 7 ms more, and about 23 ms on the slow CPU. That is paid once, when the page first shows its components.
+- For small modules compression hides the repeat. For full ones it does not: six are 169 KB of gzip alone and 45 KB shared, because a copy is larger than the distance gzip looks back.
+- The later full examples do more work when they mount, which is why the totals grow faster than the count. The difference between the two builds is the part that matters here.
+
+An earlier run of the small set, with the shared build made through the Vite plugin's path, gave the same picture over four runs.
 
 ### What this supports
 
-Two or three modules on a page do not justify a change: the cost is a few milliseconds, once. A page with many separately built modules does pay for it, at about 6 ms each on a slow phone, and an app with a module on every route ships the runtime again with each one. That is the case for letting CLI builds share one runtime, as an option, with building alone left as the default.
+One module on a page should be built alone, and that stays the default. A page with two or more separately built modules, or an app with a module on every route, should share the runtime. `frame build --shared-runtime` does that for the `react`, `react-client` and `rsc` targets.
 
 ## One copy of each `Time` wording in a program
 

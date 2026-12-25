@@ -51,3 +51,20 @@ Start with `frame build App.frame --target html -o index.html`. Use `--force` on
 | `ir` | Internal compiler representation for inspection |
 
 Use `--source-map` with `react`, `react-client` or `rsc` for source locations. Terminal, C and scalar WebAssembly targets remain experimental. See [compatibility](compatibility.md) for the stable surface.
+
+### Share the runtime between modules
+
+A React module built with the commands above carries its own copy of Frame's runtime, trimmed to what it uses. That is the best build for one module. When a page holds two or more separately built modules, or an app has one on every route, each copy is loaded and compiled again. Add `--shared-runtime` to import the runtime from the installed `frame-language` package instead:
+
+```sh
+frame build Cart.frame --target react-client --shared-runtime -o Cart.mjs
+frame build Page.frame --target rsc --shared-runtime -o generated
+```
+
+The module then holds only your program. Your bundler resolves `frame-language/runtime/…` from `node_modules` and keeps one copy for every such module. It works with `react`, `react-client` and `rsc`, and with `--source-map`. It does not combine with `--direct`, whose modules carry almost no runtime.
+
+- Install the same `frame-language` in the app that bundles the modules. A module checks the version when it loads, and stops with a message naming both versions if they differ. Build again after every upgrade.
+- The paths under `frame-language/runtime/` are for generated modules. Do not import them from your own code. Their names and contents can change in any release.
+- Behavior is the same either way. Only where the runtime comes from changes.
+
+The [measurements](../../benchmarks/react/measurements/runtime-2.0/README.md) show the difference. Six components that need the full runtime were 456 KB minified built alone and 148 KB sharing it.

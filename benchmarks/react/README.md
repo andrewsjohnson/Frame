@@ -24,7 +24,7 @@ The [compiler guide](../../frame/docs/direct.md) walks through [Score.frame](Sco
 
 ## The repeated runtime
 
-`npm run runtime:repeat` builds the same small components alone and with a shared runtime, then times the load and first mount of each page. It writes `runtime-repeat.json`. Read the [recorded results](measurements/runtime-2.0/README.md), which also cover shared `Time` wording and the size of generated modules. Use `node runtime-repeat.mjs --smoke` for a quick check that both builds mount.
+`npm run runtime:repeat` builds the same components alone and with `--shared-runtime`, then times the load and first mount of each page. It writes `runtime-repeat.json`. Read the [recorded results](measurements/runtime-2.0/README.md), which also cover shared `Time` wording and the size of generated modules. Use `node runtime-repeat.mjs --smoke` for a quick check that both builds mount.
 
 ## Run
 
