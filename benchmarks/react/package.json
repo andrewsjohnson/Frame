@@ -7,6 +7,7 @@
     "test": "node --test budgets.test.mjs verify-rc3.test.mjs && npm run check && node verify.mjs && node verify-fields.mjs && node verify-bindings.mjs && node verify-rows.mjs && node verify-profile.mjs && npm run test:direct && node run.mjs --smoke && node apps.mjs --smoke && node apps.mjs --form --smoke && node apps.mjs --rows --series --smoke",
     "direct": "node direct.mjs",
     "direct:gate": "node direct-gate.mjs",
+    "runtime:repeat": "node runtime-repeat.mjs",
     "test:direct": "node direct-ssr.mjs && node verify-direct-hydration.mjs && node verify-direct-gate.mjs",
     "advanced": "node advanced.mjs",
     "bench": "node run.mjs",

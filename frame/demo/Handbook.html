@@ -1502,7 +1502,7 @@ component Example(start: Int = 2) {
         }
     }
 }</code></pre></div><p>A relative time counts from the present moment, so only the browser writes it. The server sends an empty <code>&lt;time datetime&gt;</code>, and the page fills it in and keeps it current, checking every ten seconds. It needs a client component and takes no <code>zone</code>, <code>date</code>, <code>time</code> or <code>pattern</code>. Under a minute reads &quot;now&quot;. After that it counts whole minutes, hours, days, weeks, months and years, where a day is 24 hours, a month 30 days and a year 365 days. A <code>Date</code> is compared with the reader's own calendar day, and reads &quot;yesterday&quot;, &quot;today&quot; or &quot;tomorrow&quot; when it is one of those. A Frame test sets its own present moment and reader's zone, so it can check these words. See <a href="#testing--dates-and-the-present-moment">Dates and the present moment</a>.</p>
-<p><code>locale</code>, <code>date</code>, <code>time</code>, <code>pattern</code> and <code>relative</code> are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. For a named zone the host supplies the rules, and nothing else. An unknown zone in quotes is a compile error. A name that arrives while running and that the host does not know never stops the page: <code>Time</code> writes the moment in UTC and adds &quot;UTC&quot;, as in &quot;Mar 8, 2026, 7:05 AM UTC&quot;. That can happen when a browser has older zone data than the server, so the server's text and the browser's can differ for that one name. <code>UTC</code> and offsets do not depend on the host at all. A program with its own <code>Time</code> component keeps it.</p>
+<p><code>locale</code>, <code>date</code>, <code>time</code>, <code>pattern</code> and <code>relative</code> are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. A program holds each set of words once, however many <code>Time</code> controls use it. For a named zone the host supplies the rules, and nothing else. An unknown zone in quotes is a compile error. A name that arrives while running and that the host does not know never stops the page: <code>Time</code> writes the moment in UTC and adds &quot;UTC&quot;, as in &quot;Mar 8, 2026, 7:05 AM UTC&quot;. That can happen when a browser has older zone data than the server, so the server's text and the browser's can differ for that one name. <code>UTC</code> and offsets do not depend on the host at all. A program with its own <code>Time</code> component keeps it.</p>
 <p>Years run from 0001 to 9999. Server and browser hold a <code>Date</code>, an <code>Instant</code>, a <code>TimeOfDay</code> and a <code>DateTime</code> as ISO text, and TypeScript sees <code>string</code>. A <code>Duration</code> is a whole number of milliseconds, and TypeScript sees <code>number</code>. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with <code>perform clock.instant()</code>.</p>
 <p>A program that declares its own type with one of these five names keeps it, and a function of yours with the name of a built-in takes precedence over it.</p>
 <h3 id="language--text-and-list-functions">Text and list functions</h3>
@@ -5355,7 +5355,7 @@ export function invalidateCatalog(client, scope) {
 </tr>
 </tbody>
 </table></div>
-<p><code>verify-rc</code> also holds each generated module to 50 KiB of gzip.</p>
+<p><code>verify-rc</code> also holds each generated module to 50 KiB of gzip. A generated module carries the runtime without its comment lines, which a test compares with the original token by token. The <a href="#source-benchmarks-react-measurements-runtime-2-0-readme-md">recorded sizes</a> show what that leaves to spare.</p>
 <p>Three things are outside CI and are checked by hand before a release:</p>
 <ul>
 <li>The <a href="#device">device checklist</a>: Safari on Apple hardware, a screen reader, a native input method and high zoom.</li>
@@ -10920,7 +10920,74 @@ console.log(
     null,
     2
   )
-)</code></pre></div></article></main><aside id="outline" aria-label="On this page"></aside></div>
+)</code></pre></div></article><article id="source-benchmarks-react-measurements-runtime-2-0-readme-md" hidden><p class="eyebrow">Archive file</p><h1>benchmarks/react/measurements/runtime-2.0/README.md</h1><div class="block"><div class="codebar"><span>md</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code># The repeated runtime, shared wording and module size
+
+[Raw timings](repeat.json) · [Script](../../runtime-repeat.mjs) · [Issue #44](https://github.com/andrewsjohnson/Frame/issues/44)
+
+Recorded on 25 December 2026 from the development tree after 1.3.0, with React 19.3.1, Chromium 159.0.8154.112 and Node 22.24.0. Sizes do not depend on the machine. Timings come from a shared two-core machine with variable load. Four full runs gave the same picture, and one is kept here. Read the timings as a direction, and repeat them on quiet hardware before relying on a figure.
+
+## One copy of the runtime for each module
+
+A module built alone with the CLI holds its own copy of the runtime. The Vite plugin shares one copy between modules. To see what the copies cost, the same components are built both ways, and each page is loaded and mounted for the first time. React is already on the page and warm, so the time is Frame's code alone. Six small components are used: Counter, Score, Gate, Quote, ChildCounter and ConditionalCounter. Reproduce with `npm run runtime:repeat`.
+
+Each of eight fresh pages takes six samples of each build, in alternating order. A sample evaluates the code as new text, so nothing compiled earlier is reused, then mounts every component once. The table gives the median of 48 samples. &quot;Slow CPU&quot; is Chromium's four times slowdown.
+
+| Modules | Minified, apart | Minified, shared | Gzip, apart | Gzip, shared |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 19,058 | 23,712 | 8,059 | 10,019 |
+| 2 | 38,426 | 26,622 | 9,183 | 10,625 |
+| 4 | 78,939 | 34,203 | 11,457 | 11,992 |
+| 6 | 116,418 | 38,752 | 13,276 | 12,856 |
+
+| Modules | Load and first mount, apart · ms | Shared · ms | Slow CPU, apart · ms | Slow CPU, shared · ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 2.1 | 2.3 | 9.9 | 11.1 |
+| 2 | 4.05 | 2.9 | 17.6 | 12.7 |
+| 4 | 7.45 | 3.7 | 33.45 | 17.0 |
+| 6 | 10.95 | 4.85 | 50.05 | 20.75 |
+
+- A module on its own is better built alone. Its copy of the runtime is trimmed to what it uses, so it is 4.7 KB smaller and no slower.
+- Each further module built alone adds about 1.75 ms, and about 8 ms on the slow CPU. Each further module that shares the runtime adds about 0.5 ms and 2 ms. So every copy after the first costs about 1.25 ms, or 6 ms on the slow CPU, once, when the page first shows its components.
+- Most of that is the first mount, not the load. The browser compiles each copy's functions when they first run, and each copy starts cold.
+- Compression hides the repeat. Six modules are 13.3 KB of gzip apart and 12.9 KB shared.
+
+These components use the smaller renderer. A component that needs the full runtime carries a larger copy, so its repeat costs more. That case is not measured here.
+
+### What this supports
+
+Two or three modules on a page do not justify a change: the cost is a few milliseconds, once. A page with many separately built modules does pay for it, at about 6 ms each on a slow phone, and an app with a module on every route ships the runtime again with each one. That is the case for letting CLI builds share one runtime, as an option, with building alone left as the default.
+
+## One copy of each `Time` wording in a program
+
+Every `Time` used to carry its own wording: about 1.4 KB for a relative time, and the month names for each styled one. A program now keeps each wording once, and each `Time` holds its place in that list. The program below has a relative time, a long date and a pattern, repeated.
+
+| Uses of each | Program text before | After | Module gzip before | After, wording only |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 4,039 | 2,300 | 53,281 | 53,352 |
+| 5 | 16,175 | 7,480 | 54,047 | 54,029 |
+| 20 | 62,140 | 27,360 | 56,484 | 56,295 |
+
+&quot;Program text&quot; is the checked component data in the module, in characters. Each repeat used to add about 3,000 characters and now adds about 1,300, none of it wording. Compression already hid most of the repeat, so the saving in gzip is small. A single use costs 71 bytes more.
+
+## Comment lines left out of generated modules
+
+The runtime is written to be read, and about an eighth of its text is comment lines. They were copied into every generated module. They are now left out. Only a line that holds nothing but a comment is removed, and [a test](../../../../frame/tests/runtime-comments.test.mjs) compares the remaining code with the original, token by token, for every runtime file.
+
+| Module | Bytes before | After | Gzip before | After | Limit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Tidepress Studio, React | 178,124 | 158,315 | 50,395 | 41,497 | 51,200 |
+| Tidepress page, browser | 178,816 | 158,853 | 50,609 | 41,650 | 51,200 |
+| Tidepress page, server | 171,522 | 152,832 | 48,144 | 39,804 | 51,200 |
+| A program with three `Time` controls | 174,912 | 150,787 | 53,281 | 42,540 | |
+
+The three Tidepress modules are the ones `verify-rc` holds to 50 KiB of gzip. The tightest had 591 bytes to spare and now has about 9.5 KB. A bundler that minifies already dropped the comments, so a minified app is the same size as before. A module served as built is about 17% smaller.
+
+| Demo page | Bytes before | After | Gzip before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Handbook | 1,356,114 | 1,308,801 | 456,678 | 436,058 |
+| Tidepress | 540,289 | 520,492 | 220,075 | 211,230 |
+| Playground | 1,121,207 | 1,120,391 | 512,885 | 512,558 |
+| Relay | 418,264 | 418,273 | 155,267 | 155,273 |</code></pre></div></article></main><aside id="outline" aria-label="On this page"></aside></div>
 <dialog aria-label="Search the handbook"><div class="query"><input type="search" placeholder="Search the handbook" aria-label="Search the handbook"><button id="close">Close</button></div><div id="results"></div></dialog>
 <!--react 19.2.3
 MIT License
@@ -11224,8 +11291,6 @@ Error generating stack: `+a.message+`
 <script type="module">const {React,createRoot}=FrameVendor
 const Score = (()=>{
 const timeBuiltins = {}, timeValue = () => {}, durationMaths = timeValue
-// An optional type is stored as ?<T>, which no program can spell. Values are
-// either null or a plain T. Show people the T? that they wrote.
 function showType(text) {
   let shown = text
   for (let at; (at = shown.lastIndexOf('?<')) >= 0;) {
@@ -11239,7 +11304,6 @@ function showType(text) {
   }
   return shown
 }
-// All offsets refer to UTF-16 positions in the original source, including within interpolations.
 class FrameError extends Error {
   constructor(code, message, at = 0, hint = '') {
     super(typeof message === 'string' ? showType(message) : message)
@@ -11263,8 +11327,6 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-// One compile can report several independent problems. The first is thrown and
-// carries the rest, so a caller that shows one error keeps working.
 const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
@@ -11278,7 +11340,6 @@ function collectErrors() {
       return found.length >= maxErrors
     },
     add(error) {
-      // This problem follows from another one that is already listed.
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
@@ -11303,7 +11364,6 @@ function fail(node, message, code = 'E0100', hint = '') {
   throw new FrameError(code, message, node.at, hint)
 }
 
-// Deterministic demo library. Geometry is independent of ink and of the canvas.
 function trace(count, seed = 4021) {
   if (count < 1 || count > 512) throw Error('trace expects 1 to 512 paths')
   const phase = seed === 4021 ? 0 : seed % 13
@@ -11371,7 +11431,6 @@ function paint(canvas, paths, ink, paper) {
     g.moveTo(a[0], a[1])
     for (let j = 2; j < a.length; j += 2) g.lineTo(a[j], a[j + 1])
     if (paper) {
-      // A single pigment printed on a flat ground. Keep the open spaces.
       g.strokeStyle = ink
       g.lineWidth = p.width * 0.74
       g.globalAlpha = 0.24 + p.opacity * 0.69
@@ -11396,8 +11455,6 @@ function paint(canvas, paths, ink, paper) {
   g.restore()
 }
 
-// One cache per mounted tree by default. A host can explicitly share an
-// instance. Neither request handles nor live cache entries enter checkpoints.
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
     throw RangeError('Resource cache limit must be 1–4096')
@@ -11407,9 +11464,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     flights = new Map(),
     watchers = new Map()
   let serial = 0
-  // Rotate just the affected source/provider at invalidation. A resource
-  // planned before a React commit can then detect that its cache hit or
-  // server snapshot has expired without subscribing during render.
   function generation(source, provider) {
     if (typeof provider !== 'function') return null
     let providers = generations.get(source)
@@ -11421,8 +11475,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     const source = decl.value.name
     const owner = generation(source, provider)
     if (owner === null) return null
-    // The checker orders source args and the host normalizes all record fields.
-    // Use the complete serialized key so a digest collision cannot alias reads.
     return JSON.stringify([source, owner, decl.contract, args])
   }
   function observe(fn) {
@@ -11435,7 +11487,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       throw TypeError('Expected a source provider')
     const providers = generations.get(source)
     if (provider && !providers?.has(provider)) return
-    // Match complete fields only, across all contracts and argument variants.
     const fields = provider ? [source, providers.get(provider)] : [source]
     const prefix = JSON.stringify(fields).slice(0, -1) + ','
     if (provider) providers.delete(provider)
@@ -11449,8 +11500,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       retired.push(job)
     }
     for (const job of retired) job.controller.abort()
-    // Shared subscribers may have separate clocks. Reuse the outcome even
-    // if a fast provider finishes between two zero-delay callbacks.
     const wave = new Map()
     for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin)
   }
@@ -11468,12 +11517,8 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       while (entries.size > limit) entries.delete(entries.keys().next().value)
     }
   }
-  // Called at commit, never in a speculative render. A request snapshot
-  // must not replace a newer client answer or take over a pending read.
   function prime(k, policy, result) {
     const time = now()
-    // Await the outstanding answer through the normal subscription. Adopting
-    // an old value here can replace that subscription mid-notification.
     if (flights.has(k)) return
     const row = entries.get(k)
     if (row && time - row.time < row.lifetime) return peek(k, policy)
@@ -11524,7 +11569,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
           const result = ctx.validateResult(raw)
           const time = now()
           remember(k, result, time, current.lifetime)
-          // Notify settled peers. In-flight consumers receive their own promise.
           const peers = [...(watchers.get(k) ?? [])]
           if (peers.length)
             queueMicrotask(() => {
@@ -11559,8 +11603,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
 }
 
 
-// A resource belongs to exactly one mounted instance. Only the frozen data
-// ever enters a snapshot. Timers, source functions and signals stay here.
 function resourceValue(tag, ...values) {
   return Object.freeze({ tag, values: Object.freeze(values) })
 }
@@ -11584,9 +11626,6 @@ function retryDelay(ms, signal, clock = globalThis) {
   })
 }
 
-// The pool remembers resolved values. A depleted retry budget is delivered
-// on the rejection path so a local fallback never becomes authoritative data.
-// A plain rejection, forged tag or stale fail callback cannot enter recovery.
 const domainFailures = new WeakMap()
 async function readRecoverable(decl, read, ctx, validate, clock) {
   const budgets = new Map()
@@ -11627,8 +11666,6 @@ function resourceFailure(error, decl, recover) {
   }
 }
 
-// Export only a settled, checked machine result selected by the server.
-// Provider error messages can include internal URLs, credentials or details.
 const publicFailure = resourceValue('Failed', 'Request failed')
 function resourceSnapshot(decl, data) {
   const tag = data.value.tag
@@ -11642,8 +11679,6 @@ function resourceSnapshot(decl, data) {
   })
 }
 
-// JSON supplied by a host is an optimization, never trusted machine state.
-// Use the same result validator as a live read, including nested records.
 function hydrateResource(rows, decl, args, equal, validate) {
   if (!Array.isArray(rows)) return null
   for (const row of rows) {
@@ -11663,7 +11698,6 @@ function hydrateResource(rows, decl, args, equal, validate) {
         fallback: !!decl.recover && row.fallback === true
       }
     } catch {
-      // A malformed snapshot is a miss. Activation will start a normal read.
     }
   }
   return null
@@ -11672,8 +11706,6 @@ function hydrateResource(rows, decl, args, equal, validate) {
 function createResourceManager(options, equal, validate, publish, recover) {
   const clock = options.resourceClock ?? globalThis
   const pool = options.resourceCache ?? createResourceCache()
-  // All components in a preview branch share the same active-instance map.
-  // Other debug sessions can use the same cache without resuming this one.
   const owner = options.active ?? options
   const focusTarget = options.focusTarget ?? globalThis.window
   let listening = false,
@@ -11698,8 +11730,6 @@ function createResourceManager(options, equal, validate, publish, recover) {
       ...extra
     })
   }
-  // Planning is pure. A render or derived calculation can still reject this
-  // transaction, in which case the previous request must continue running.
   function plan(decl, args, change) {
     const old = slots.get(decl.name)
     const updating = change?.name === decl.name
@@ -11796,7 +11826,6 @@ function createResourceManager(options, equal, validate, publish, recover) {
           ? readRecoverable(decl, (attempt) => read(data.args, attempt), ctx, validate, clock)
           : read(data.args, ctx)
       if (slot.key) {
-        // A first subscriber may have completed while our debounce timer ran.
         let received = !slot.immediate && pool.peek(slot.key, decl)
         if (received?.fresh) announce(slot, 'cached')
         else {
@@ -11819,8 +11848,6 @@ function createResourceManager(options, equal, validate, publish, recover) {
       fallback = value.tag === 'Ready'
       if (fallback) slot.time = pool.now()
     }
-    // An adapter may ignore AbortSignal or finish after A → B → A.
-    // Identity of the operation, never just its arguments, decides ownership.
     if (!current(slot)) return announce(slot, 'ignored')
     slot.finished = true
     function deliver() {
@@ -11879,8 +11906,6 @@ function createResourceManager(options, equal, validate, publish, recover) {
         const row = pool.prime?.(slot.key, slot.decl, result)
         if (row) {
           slot.time = row.time
-          // Hydration must render the incoming HTML first. Reconcile an
-          // existing client answer only after the initial commit.
           if (!equal(result, row.result)) queueMicrotask(() => receive(slot, row.result, row.time))
         }
       }
@@ -11899,8 +11924,6 @@ function createResourceManager(options, equal, validate, publish, recover) {
     }
     if (slot.data.value.tag !== 'Loading' && !slot.data.refreshing) return
     slot.scheduled = true
-    // A sibling can finish and even retry before this timer runs. Adopt its
-    // live answer immediately so a delayed timer cannot restore an older one.
     if (slot.invalidation)
       slot.unsubscribe = pool.subscribe(slot.key, (result, time) => receive(slot, result, time))
     const ms = slot.immediate ? 0 : slot.decl.debounce
@@ -11932,8 +11955,6 @@ function createResourceManager(options, equal, validate, publish, recover) {
     },
     activate() {
       if (closed || active) return
-      // Catch invalidation between planning and commit. Never prime the cache
-      // from a superseded snapshot. No requests start before activation.
       for (const slot of [...slots.values()]) {
         if (slot.generation !== pool.generation?.(slot.decl.value.name, provider(slot.decl)))
           invalidateSlot(slot)
@@ -11953,13 +11974,11 @@ function createResourceManager(options, equal, validate, publish, recover) {
   }
 }
 
-// Only the host supplies a URL. Frame source supplies typed query arguments.
 function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
   return async (args, { signal }) => {
     const url = new URL(endpoint, globalThis.location?.href)
     if (!['http:', 'https:'].includes(url.protocol)) throw Error('Expected an HTTP or HTTPS endpoint')
     for (const [name, value] of Object.entries(args)) {
-      // A missing optional argument has no spelling in a URL, so leave it out.
       if (value === null) continue
       if (!['string', 'number', 'boolean'].includes(typeof value))
         throw Error('A GET parameter must be scalar: ' + name)
@@ -11975,8 +11994,6 @@ function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
   }
 }
 
-// Optional adapter. The host owns both the QueryClient and its lifetime.
-// A disposed consumer stops accepting results without cancelling a shared read.
 function querySource(client, read, { scope, staleTime = 0 } = {}) {
   const execute = client?.query ?? client?.fetchQuery
   if (typeof execute !== 'function' || typeof read !== 'function')
@@ -11993,16 +12010,12 @@ function querySource(client, read, { scope, staleTime = 0 } = {}) {
       retry: false,
       queryFn: async ({ signal }) => {
         const raw = await read(args, { signal, source })
-        // Keep the cache free of invalid replies. Validate again on delivery
-        // because another host may have populated or edited an existing key.
         return validateResult(raw)
       }
     })
   }
 }
 
-// The runtime selects precompiled rules. Expression results never become selectors.
-// A declaration keeps its source interval so the inspector can follow a match arm.
 function styleAtom(expr, run, design) {
   const rule = design.rules[expr.index]
   let value = rule.literal
@@ -12056,8 +12069,6 @@ function styleAttributes(design, style, theme, mode) {
   return { className: classes.join(' '), style: variables, ...(mode ? { 'data-frame-mode': mode } : {}) }
 }
 
-// A stable serialization of checked code. Source ranges and accelerator
-// bytes are incidental. Checked data and all style declarations still count.
 function canonicalProgram(ir, skip = new Set()) {
   const locations = new Set([
     'at',
@@ -12092,9 +12103,6 @@ function sameBehavior(a, b) {
   }
   return code(a) === code(b)
 }
-// For linked projects, leaf captions can change while controls, callbacks,
-// effects and keys keep their identity. Walk every non-display call including
-// transitive helpers before deciding that a changed function is display-only.
 function displayArgument(node, name) {
   return node.k === 'widget' && !node.component && ['text', 'label', 'placeholder'].includes(name)
 }
@@ -12135,8 +12143,6 @@ function emitCSS(ir) {
   return palette ? frameLayout + paletteLayout + (ir.design?.css ?? '') : emitLocalCSS(ir)
 }
 
-// Web defaults live below authored styles. A host can place its own layers
-// after frame or use ordinary unlayered classes without fighting inline flex.
 const frameLayout = `@layer frameBase, frame;
 @layer frameBase {
   .frame-component,.frame-column,.frame-row{display:flex;flex-direction:column;gap:12px;min-width:0}
@@ -12166,8 +12172,6 @@ const paletteLayout = `@layer frame {
 
 
 
-// This list is shared by the declaration emitter, preview and HTML exporter.
-// Follow component calls in every arm, including content passed through slots.
 function hostRequirements(ir, onNode) {
   const components = new Map(ir.components.map((c) => [c.name, c]))
   const seen = new Set(),
@@ -12232,11 +12236,7 @@ function checkHosts(ir, components, standalone = false) {
   }
 }
 
-// A slot is an opaque view value. Frame fragments carry their caller's
-// lexical owner. React children may include opaque or cyclic objects.
 const fragmentMark = Symbol('Frame view')
-// A mounted layout may still hold its old input during a stylesheet swap.
-// Resolve indices against the rule table that produced this content.
 function frameFragment(nodes, owner, design = null) {
   return Object.freeze({ [fragmentMark]: true, nodes, owner, design })
 }
@@ -12261,8 +12261,6 @@ function checkReactEntry(ir) {
 
 
 
-// True when an expression reads the named state field itself, such as
-// `rows = put(rows, id)`. A lambda parameter or match binding can shadow it.
 function readsOwnField(x, field, bound) {
   if (!x || typeof x !== 'object') return false
   if (Array.isArray(x)) return x.some((child) => readsOwnField(child, field, bound))
@@ -12276,11 +12274,6 @@ function readsOwnField(x, field, bound) {
   return false
 }
 
-// Both production renderers evaluate a write against its invocation-time
-// values. The manager owns ordering, cancellation, validation and rollback.
-// The rest of an action after its write is one confirmation. finish evaluates
-// that part and reports each edit it reaches. Without branches there is at most
-// one, which is all that a local renderer sends.
 function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, path) {
   const decl = ir.sources.find((s) => s.mutation && s.name === step.value.name)
   const proposed = path ? path.proposed : a.steps.find((s) => s.k === 'optimistic')
@@ -12294,8 +12287,6 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, pa
     for (const x of block?.changes ?? []) {
       const field = x.target.path[0]
       const value = run(x.value, { ...env, ...result })
-      // A direct assignment of the checked reply has already crossed the
-      // type boundary. A transformed value must still pass the field check.
       result[field] =
         checked !== undefined && checked === value && types[field] === decl.result
           ? checked
@@ -12304,9 +12295,6 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, pa
     return result
   }
   const optimistic = proposed ? patch(proposed, capture) : undefined
-  // A proposal derived from the field's previous value, such as an edited
-  // list, can be rebuilt when an overlapping write on that field settles.
-  // Other captured values keep their invocation-time meaning.
   let replay
   const earlier = {}
   for (const x of proposed?.changes ?? []) {
@@ -12320,8 +12308,6 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, pa
     }
     earlier[field] = optimistic[field]
   }
-  // Only use this transaction's own validated optimistic value as a hint.
-  // Never reuse the latest state for a reply to an older, overlapping write.
   const direct =
     optimistic &&
     step.name &&
@@ -12358,9 +12344,6 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, pa
         for (const x of block.changes) {
           const field = x.target.path[0]
           const values = { ...env, ...result, ...locals }
-          // A final edit that adjusts its own proposal, such as a list rebuilt
-          // with the saved title, is a change to the list too. Keep it
-          // replayable. A later edit builds on what this one leaves.
           const previous = rebased[field] ?? (whole.has(field) ? undefined : replay?.[field])
           if (previous && readsOwnField(x.value, field))
             rebased[field] = (current) =>
@@ -12377,8 +12360,6 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, pa
   })
 }
 
-// Both sides check the entire named argument object. Rebuild it in declaration
-// order so the handler never receives extra properties supplied by a caller.
 function actionArguments(decl, raw, check) {
   if (
     !raw ||
@@ -12391,9 +12372,6 @@ function actionArguments(decl, raw, check) {
   return Object.freeze(Object.fromEntries(decl.params.map((p) => [p.name, check(p.type, raw[p.name])])))
 }
 
-// In-memory handlers often have no need for a signal. A transport may
-// still access its context after unmount, so remember cancellation even
-// before the first read. The same signal is returned on every access.
 function writeContext(job) {
   return {
     id: job.id,
@@ -12409,14 +12387,6 @@ function writeContext(job) {
   }
 }
 
-// Keep a confirmed value and the outstanding writes for each touched field.
-// A success retires older writes on that field. A rejection removes only its
-// own contribution. Ordinary local edits always supersede earlier requests.
-// A proposal computed from the field's previous value carries a replay
-// function. Overlapping writes stay in invocation order, including confirmed
-// ones that still have an older write open below them. When one settles, the
-// changes above it are rebuilt. The visible value is always the confirmed base
-// plus every write that has not been refused, in the order they were made.
 function rebuild(base, writes) {
   let current = base
   return writes.map((write) => {
@@ -12426,7 +12396,6 @@ function rebuild(base, writes) {
       try {
         value = write.replay(current)
       } catch {
-        // Keep the earlier proposal if it cannot be rebuilt.
       }
       next = { ...write, input: current, value }
     }
@@ -12434,7 +12403,6 @@ function rebuild(base, writes) {
     return next
   })
 }
-// Never equal to a field value, so the next rebuild always runs.
 const unbuilt = Symbol()
 const shown = (base, writes) =>
   writes.reduce((value, x) => (x.value === undefined ? value : x.value), base)
@@ -12469,8 +12437,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
     let owns = !fields.size
     for (const key of fields) {
       const prior = layers.get(key)
-      // A field with one writer needs only its base and the one proposed
-      // value. Promote it to an ordered map when requests actually overlap.
       if (!prior) {
         if (!start) continue
         const base = before.state[key]
@@ -12482,7 +12448,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       if (!start && !prior.writes) {
         if (id !== prior.id) continue
         owns = true
-        // A branch that was not taken leaves its reserved field unchanged.
         const value = Object.hasOwn(patch, key) ? patch[key] : prior.value
         changes[key] = success && value !== undefined ? value : prior.base
         next.delete(key)
@@ -12493,7 +12458,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
         { id: prior.id, value: prior.value, replay: prior.replay, input: base, open: true }
       ]
       if (start) {
-        // A final-only field reserves its place without hiding older values.
         const value = Object.hasOwn(patch, key) ? patch[key] : undefined
         const input = shown(base, writes)
         writes = [...writes, { id, value, replay: job.replay?.[key], input, open: true }]
@@ -12507,7 +12471,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
         const untouched = !explicit && !rebased && write.value === undefined
         if (!success || untouched) writes = writes.filter((x) => x !== write)
         else if (explicit || !write.replay) {
-          // A whole new value replaces everything older on this field.
           base = explicit ? patch[key] : write.value
           writes = writes.slice(at + 1)
         } else {
@@ -12516,7 +12479,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
           writes = writes.map((x) => (x === write ? settled : x))
         }
         writes = rebuild(base, writes)
-        // Nothing older can change these any more.
         while (writes.length && !writes[0].open) base = writes.shift().value
       }
       if (writes.length) next.set(key, { base, writes })
@@ -12531,8 +12493,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       pending,
       error: newest && !ignored ? error : before.status[action].error
     })
-    // Install bookkeeping only once the whole replacement view validates,
-    // before the first listener can dispatch another action.
     function install() {
       layers = next
       if (start) {
@@ -12618,8 +12578,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       ) {
         error = 'No handler for ' + decl.name
       } else {
-        // Only this manager can abort the host signal. Resolve the local
-        // race directly, even for hosts that never listen or settle.
         const cancelled = new Promise((done) => {
           job.cancel = done
         })
@@ -12633,16 +12591,12 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
           job.rebased = result.rebased
           patch = result.patch
         } else if (reply?.ok === false && decl.failureType && Object.hasOwn(reply, 'failure')) {
-          // A typed refusal can only supply an error. Never reconcile,
-          // invalidate or repeat a write after a server rejection.
           const message = reject(check(decl.failureType, reply.failure))
           if (typeof message === 'string' && message.trim()) error = message.slice(0, 256)
         } else if (reply?.ok === false && typeof reply.error === 'string' && reply.error.trim())
           error = reply.error.slice(0, 256)
       }
     } catch {
-      // Transport exceptions may contain private details. Only explicit
-      // public rejection messages are visible in UI and history.
     } finally {
       job.cancel = null
     }
@@ -12666,7 +12620,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
     supersede(keys) {
       for (const key of keys) layers.delete(key)
     },
-    // Hot reload adopts only values that survive cancelling pending work.
     confirmed(state) {
       if (!layers.size) return state
       return Object.freeze({
@@ -12694,9 +12647,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
 
 
 
-// Both evaluators use the same scalar semantics. The general evaluator
-// additionally supplies structural equality for records, lists and variants.
-// Float arithmetic is IEEE 754 double precision. A result must stay finite.
 function finite(x) {
   if (!Number.isFinite(x)) throw Error('Float result is not finite')
   return x
@@ -12706,7 +12656,6 @@ function toInt(x) {
   return x | 0
 }
 function scalarBinary(op, a, b, compare, float) {
-  // Duration rules ship with the time module.
   if (typeof float === 'string') return durationMaths(op, a, b, float)
   if (float)
     switch (op) {
@@ -12825,7 +12774,6 @@ function listValue(xs) {
 function normalize(program, t, v, prior) {
   if (t.startsWith('?<'))
     return v == null ? null : normalize(program, t.slice(2, -1), v, prior ?? undefined)
-  // Prior values of this same field have already passed this validation.
   if (prior !== undefined && v === prior) return prior
   const scalar = scalarValue(t, v)
   if (scalar !== undefined) return scalar
@@ -12865,13 +12813,8 @@ function normalize(program, t, v, prior) {
     !Array.isArray(v) &&
     def.params.every((f) => Object.hasOwn(v, f.name) || f.type.startsWith('?<'))
   ) {
-    // Keep only declared fields, so a server can add a field before its clients
-    // know about it. Preserve identity only after checking every incoming field.
-    // A server can change a record even when it echoes the same ID and revision.
     let out = prior === undefined ? {} : prior
     for (const { name, type } of def.params) {
-      // An optional field can be absent. Never read an inherited member, such as
-      // toString, in its place.
       const next = normalize(program, type, Object.hasOwn(v, name) ? v[name] : undefined, prior?.[name])
       if (out === prior) {
         if (Object.is(next, prior[name])) continue
@@ -12891,7 +12834,6 @@ function normalize(program, t, v, prior) {
   throw TypeError('Expected a ' + t + ' value')
 }
 
-// Action branches hold steps of their own. Visit all of them in source order.
 function allSteps(steps) {
   return steps.flatMap((s) => (s.k === 'branch' ? [s, ...allSteps(s.yes), ...allSteps(s.no)] : [s]))
 }
@@ -12907,15 +12849,11 @@ function selectArm(node, value, env) {
 
 
 
-// Filter and sortBy can cache answers for immutable, first-order input.
-// Inspect every helper reached from the callback. In particular, a pure
-// signature alone says nothing about the implementation of a JS import.
 function collectionPlan(ir, e) {
   const callback = e.args[1].value
   if (callback.k !== 'function' && (callback.k !== 'lambda' || !callback.captures)) return null
   const scalar = (type) => {
     const name = type?.replace(/^\?<(\w+)>$/, '$1')
-    // A project's own Date or Instant is inspected like any other record.
     if (ir.records?.some((r) => r.name === name)) return false
     return [
       'Int',
@@ -12954,9 +12892,6 @@ function collectionPlan(ir, e) {
   return { captures: callback.captures ?? [], fields: fields?.map((p) => p.name) }
 }
 
-// Compare a candidate in full, even when a field happens to be unique.
-// Frame normalizes host replies into fresh objects. An identity-only index
-// would lose reuse for a whole board each time such a reply arrives.
 function collectionMatches(items, prior, fields) {
   const positions = new Array(prior.length)
   let index
@@ -12974,11 +12909,8 @@ function collectionMatches(items, prior, fields) {
   function take(i) {
     let j = i
     if (!same(i, i)) {
-      // A contiguous insertion or removal shifts the entire suffix.
       j = i + shift
       if (!shift || !same(i, j)) {
-        // Index moved inputs by identity, with the first scalar as a hint
-        // for normalized copies. A collision can only cost a cache miss.
         if (!index) {
           index = new Map()
           for (let k = 0; k < prior.length; k++) {
@@ -12997,9 +12929,6 @@ function collectionMatches(items, prior, fields) {
   return { positions, take }
 }
 
-// Keep the previous order among retained keys. Break ties by the *new*
-// input position, including after moves or reversals. Reinsert moved ties
-// along with newly evaluated keys in one stable merge.
 function mergeCollection(keys, old, moves, changed) {
   const compare = (a, b) => (keys[a] < keys[b] ? -1 : keys[a] > keys[b] ? 1 : a - b)
   if (!old) return changed.sort(compare)
@@ -13023,11 +12952,6 @@ function mergeCollection(keys, old, moves, changed) {
   return order
 }
 
-// The evaluator passes a fresh staging object for each derived field.
-// Caches enter its committed dependency record only after a successful view.
-// A narrowing filter can remember one complete result for its current
-// immutable source. Tag outputs so a downstream sort can restore its order
-// too. These tokens never link to the source array or to an older board.
 function collectionPass(ir, read, equal, enabled) {
   const plans = new WeakMap()
   const origins = new WeakMap()
@@ -13062,9 +12986,6 @@ function collectionPass(ir, read, equal, enabled) {
     if (!plan || pass.next?.has(e)) return result(fallback(...args), 'fallback', items.length)
     const captures = plan.captures.map((path) => read(env, path))
     const previous = pass.prior?.get(e)
-    // Some hosts replace a list with an equivalent checked copy. A derived
-    // field can skip that commit and still refer to the last input. Check the
-    // whole list, never just a key, before carrying over a filter's source.
     const old = previous && equal(previous.captures, captures) ? previous : null
     const sameSource =
       previous?.items === items || (!sorting && previous && !old && equal(previous.items, items))
@@ -13097,8 +13018,6 @@ function collectionPass(ir, read, equal, enabled) {
       const j = matches?.take(i)
       const before = budget.remaining()
       if (j !== undefined && old.costs[j] <= before) {
-        // Preserve Frame's expression limit. Near exhaustion, evaluate the
-        // callback normally so any failure retains its original source site.
         costs[i] = old.costs[j]
         budget.spend(costs[i])
         values[i] = old.values[j]
@@ -13119,8 +13038,6 @@ function collectionPass(ir, read, equal, enabled) {
     const next = (pass.next ??= new Map())
     const answer = listValue(output)
     if (!sorting) origins.set(answer, origin)
-    // The largest input seen by a sort may be a filtered subset. Only
-    // retain the largest when both inputs came from the same filter source.
     const complete = sorting
       ? !wide || items.length >= wide.items.length
       : output.length === items.length
@@ -13140,9 +13057,6 @@ function collectionPass(ir, read, equal, enabled) {
   }
 }
 
-// This optional observer records source sites, never the evaluated values.
-// A transaction starts at recomputation, after action arguments are resolved.
-// Repeated evaluations of a row template share one bounded counter per site.
 function createUpdateTrace(options, renderer, component) {
   let sites
   let revision = 0
@@ -13179,8 +13093,6 @@ function createUpdateTrace(options, renderer, component) {
       try {
         options.onProfile?.(event)
       } catch (error) {
-        // Instrumentation cannot roll back a committed transaction or
-        // turn a successful server reply into a failed write.
         try {
           options.onError?.(error)
         } catch {}
@@ -13207,8 +13119,6 @@ function createUpdateTrace(options, renderer, component) {
 const freeze = Object.freeze
 function equal(a, b) {
   if (a === b) return true
-  // Never walk React internals. Two independently produced Frame fragments
-  // may close over different bindings even if their visible text is equal.
   if (isFragment(a) || isFragment(b))
     return isFragment(a) && isFragment(b) && !a.nodes && !b.nodes && Object.is(a.value, b.value)
   if (
@@ -13231,8 +13141,6 @@ function read(object, path) {
     object = key?.[rowKey] ? object.find((x) => x[key.field] === key.key) : object[key]
   return object
 }
-// A row address follows its stable key, including when a stale control
-// fires after the list has moved. An absent key can never edit its successor.
 const rowKey = Symbol('row')
 function setPath(obj, [k, ...tail], v) {
   if (k?.[rowKey]) {
@@ -13252,8 +13160,6 @@ function pathName(path) {
 function binary(op, a, b, float) {
   return scalarBinary(op, a, b, equal, float)
 }
-// Lists never change in place, so an index stays valid for as long as its list.
-// Joining two lists then reads each item once instead of once per pair.
 const indexes = new WeakMap()
 function indexed(site, items, key, value) {
   let sites = indexes.get(items)
@@ -13302,9 +13208,6 @@ const lib = {
   lookup: (xs, key, value) => xs.find((x) => key(x) === value) ?? null,
   trace
 }
-// This interpreter only accepts the first-order data emitted by the local
-// verifier. Operands are already normalized primitives. Keep JS arithmetic
-// semantics until the declared Frame result is checked at the boundary.
 function checkedExpression(plan, inputs) {
   const [op, x, y, z] = plan
   if (op === 'arg') return inputs[x]
@@ -13374,8 +13277,6 @@ function engine(ir, extensions, useWasm, readHost, observer) {
     if (kernels && Object.hasOwn(kernels, f.name)) return kernels[f.name](...args)
     return evaluate(f.value, Object.fromEntries(f.params.map((p, i) => [p.name, args[i]])))
   }
-  // Mapped modules give each source offset its own generated call site.
-  // Keep the ordinary evaluator direct and preserve the deepest failing node.
   const sites = ir.frameSites
   const direct = sites
     ? (e, env, onRead) => {
@@ -13410,11 +13311,6 @@ function engine(ir, extensions, useWasm, readHost, observer) {
         return (...args) => apply(f, args)
       }
       case 'lambda': {
-        // Capture immutable roots once, tracking exact field reads even
-        // when this closure escapes or the input collection is empty.
-        // Pure record projections are common in filter, map and sortBy. Avoid
-        // building a closure environment for each item while charging the same
-        // expression budget. Keep source sites when mapping or tracing.
         const negate = e.body.k === 'unary' && e.body.op === '!'
         const ref = negate ? e.body.a : e.body
         if (
@@ -13452,7 +13348,6 @@ function engine(ir, extensions, useWasm, readHost, observer) {
       case 'with': {
         const base = run(e.base)
         const changes = e.args.map((a) => [a.name, run(a.value)])
-        // Keep the same record when nothing differs, so its row can be reused.
         return changes.every(([name, value]) => Object.is(base[name], value))
           ? base
           : freeze({ ...base, ...Object.fromEntries(changes) })
@@ -13534,8 +13429,6 @@ function engine(ir, extensions, useWasm, readHost, observer) {
         const args = e.args.map((a) => run(a.value))
         if (e.target === 'variant') return freeze({ tag: e.name, values: freeze(args) })
         if (e.target === 'builtin') {
-          // Everything after this compares keys as plain text, including the
-          // incremental path, so one place decides the order.
           if (e.locale) {
             const [items, key] = args
             const table = ir.collations[e.locale]
@@ -13543,9 +13436,6 @@ function engine(ir, extensions, useWasm, readHost, observer) {
           }
           if (e.indexed) args.push(true)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
-          // Collection operations in a callback can execute thousands of
-          // times per field. Only track the outer pipeline, after its input
-          // arguments (including any chained operations) have run.
           if (pass && ['filter', 'sortBy', 'map', 'reduce'].includes(e.name)) {
             const current = pass
             pass = undefined
@@ -13557,8 +13447,6 @@ function engine(ir, extensions, useWasm, readHost, observer) {
               pass = current
             }
           }
-          // An inline key reads only its item, so it is the same at every call.
-          // A key passed in as a parameter can differ, so compare each item.
           if (e.name === 'lookup' && e.args[1].value.k === 'lambda' && pure.lookup === lib.lookup)
             return indexed(e, ...args)
           return pure[e.name](...args)
@@ -13594,8 +13482,6 @@ function engine(ir, extensions, useWasm, readHost, observer) {
 
 const initialStatus = freeze({ pending: false, error: null })
 
-// Only the checked variant and pure helpers enter this detached evaluation.
-// No instance, state or pending request can be captured by shared recovery.
 function recoverResource(ir, decl, reason) {
   const { arm, block } = selectArm(decl.recover, reason, {})
   const { run, reset } = engine(ir, undefined, false)
@@ -13605,11 +13491,6 @@ function recoverResource(ir, decl, reason) {
   return { tag: 'Ready', values: [normalize(ir, decl.result, result)] }
 }
 
-// One instance per mounted component. Snapshots remain stable until the next commit.
-// A keyed loop can keep a row while both the original immutable record and
-// every other input the row reads are unchanged. Follow external dependencies
-// conservatively, including arguments captured by events, styles and branches.
-// Nested loops and external functions keep the full evaluation path.
 function staticInputs(nodes, ir, local) {
   const inputs = new Set()
   let allowed = true
@@ -13635,14 +13516,10 @@ function rowPlan(loop, ir) {
   if (loop.key.k !== 'ref' || loop.key.path[0] !== loop.item || loop.key.path.length > 2) return null
   const inputs = staticInputs(loop.children, ir, loop.item)
   if (!inputs) return null
-  // A row that shows its position is reusable only where it already was.
   const positioned = loop.index != null && inputs.includes(loop.index)
   return { key: loop.key.path[1], inputs: inputs.filter((name) => name !== loop.index), positioned }
 }
 
-// Fixed siblings of dynamic content can update independently. A static site
-// has a single identity per component. Never share one across loop iterations.
-// The plan only contains source references. Every mount owns its own values.
 function regionPlan(c, ir) {
   const regions = new Map()
   function visit(nodes) {
@@ -13650,7 +13527,6 @@ function regionPlan(c, ir) {
       if (node.k === 'widget') {
         const deps = staticInputs(node, ir)
         if (deps) regions.set(node, deps)
-        // Look through containers with lists, cases or other dynamic content.
         if (node.children && (!deps || deps.length)) visit(node.children)
       } else if (node.k === 'if') {
         visit(node.yes)
@@ -13675,7 +13551,6 @@ function mount(ir, options = {}) {
   let c = ir.components.find((x) => x.name === (options.name || ir.entry))
   if (!c) throw Error('No component with that name')
   if (c.react) throw new FrameError('R1002', 'A React control must be rendered by the host', c.at)
-  // Resolve permissions once per instance, without sampling during render.
   const providers = {}
   for (const action of c.actions)
     for (const step of allSteps(action.steps)) {
@@ -13752,7 +13627,6 @@ function mount(ir, options = {}) {
   reset()
   props = resolveProps(options.props || {})
   for (const a of c.actions) {
-    // Checkpoints hold the visible values and public errors, never a live request.
     const failure = options.restoreResources && options.previous?.failures?.[a.name]
     status = setPath(
       status,
@@ -13837,8 +13711,6 @@ function mount(ir, options = {}) {
   function retry(name) {
     const field = c.fields.find((x) => x.k === 'resource' && x.name === name)
     if (!field) throw Error('Unknown resource ' + name)
-    // An explicit retry after a failed background refresh keeps its last
-    // accepted value on screen. Initial failures still return to Loading.
     const data = snapshot.resources[name]
     if (field.observeStatus && data.value.tag === 'Ready')
       return updateResource(field, undefined, { revalidate: true })
@@ -13858,8 +13730,6 @@ function mount(ir, options = {}) {
   let priorRegions, pendingRegions
   function render(nodes, env, prefix = '') {
     const list = []
-    // In live mode an unrelated label inserted above a child should not
-    // change its mounting site. Count siblings of the same kind separately.
     const sites = new Map()
     nodes.forEach((v, i) => {
       const kind = v.k === 'widget' ? v.name : v.k
@@ -13877,8 +13747,6 @@ function mount(ir, options = {}) {
           v.key.path[1] === v.binding.field &&
           v.list.path.length === v.binding.source.length &&
           v.list.path.every((k, i) => k === v.binding.source[i])
-        // For a direct writable list the loop's own key check covers the source.
-        // A filtered or sorted projection must still check hidden records.
         if (v.binding && !direct) {
           const all = new Set()
           for (const x of read(env, v.binding.source)) {
@@ -14023,12 +13891,10 @@ function mount(ir, options = {}) {
         })
       )
       if (v.settles) {
-        settleControl(v, args, equal)
+        settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
         if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
       }
-      // Evaluate content where it is written. Its bindings and events keep
-      // targeting this instance even when several layouts forward the slot.
       for (const slot of v.slots ?? []) {
         const nodes = render(slot.children, env, id + '@' + slot.name + '/')
         args[slot.name] = frameFragment(freeze(nodes), slotOwner, (repaintProgram ?? ir).design)
@@ -14118,10 +13984,8 @@ function mount(ir, options = {}) {
       metrics[d.name] = { runs: item.runs, reads: [...new Set(item.deps.map((x) => x.path.join('.')))] }
     }
     rendered = 0
-    // A failed update must leave the previous rows and their bindings intact.
     let view, rows, sections
     try {
-      // One value per static site bounds retention even after long sessions.
       pendingRegions = regions?.size ? new Map(priorRegions) : null
       view = render(c.views, env)
       rows = pendingRows
@@ -14161,15 +14025,11 @@ function mount(ir, options = {}) {
     })
     const committed = snapshot
     manager.install(planned)
-    // Only record successful transactions. Mounting, derived work and prop
-    // forwarding are consequences of an event and don't create more steps.
     if (event) options.onStateChange?.(event, before, snapshot, options.instancePath)
     if (before && before.status !== status) options.onStatusChange?.()
     listeners.forEach((fn) => fn())
     if (before && options.onProfile) observer.send(committed)
   }
-  // Stage the new appearance before notifying any observers. A rejected
-  // expression cannot replace the current program or start an operation.
   let updateCaptions = false
   function prepareStyles(next, captions = false) {
     const nextComponent = next.components.find((x) => x.name === c.name)
@@ -14217,8 +14077,6 @@ function mount(ir, options = {}) {
       run = nextEngine.run
       reset = nextEngine.reset
       project = projections()
-      // Staged style/caption edits replace the typed nodes that keyed
-      // collection plans. Retain only derived values and dependencies.
       for (const [name, item] of updated)
         if (item.collections) updated.set(name, { ...item, collections: undefined })
       cache = updated
@@ -14263,8 +14121,6 @@ function mount(ir, options = {}) {
     let value
     const addr = path[1]
     if (addr?.[rowKey] && path.length > 2 && types[root].startsWith('List<')) {
-      // A keyed write replaces exactly one immutable record. Validate that
-      // record before copying the array. A stale event must resolve by key.
       const items = state[root]
       const i = items.findIndex((item) => item[addr.field] === addr.key)
       if (i < 0) throw Error('This item is no longer in the list')
@@ -14312,7 +14168,6 @@ function mount(ir, options = {}) {
     const reads = s.hostReads ?? (s.value.k === 'perform' ? [s.value] : [])
     return run(s.value, { ...start, ...locals }, undefined, reads)
   }
-  // A guard names an unwrapped value, or stops the action before later steps.
   function passes(s, start, locals) {
     const value = run(s.test, { ...start, ...locals })
     const held = s.capture || s.present ? value !== null : value
@@ -14320,8 +14175,6 @@ function mount(ir, options = {}) {
     if (held && s.capture) locals[s.capture] = value
     return held
   }
-  // Follow an action until it needs to wait, returns or ends. path holds the
-  // open branches. Each has its own names, and an outer one resumes after it.
   function advance(path, start, edit, alive = () => !disposed) {
     while (path.length) {
       if (!alive()) return { stopped: true }
@@ -14365,8 +14218,6 @@ function mount(ir, options = {}) {
     const { stopped, step, locals: names } = advance(path, start, (s, inner) => applyEdit(a, s, inner))
     if (stopped) return false
     if (!step) {
-      // This path changed only local state. Clear an older failure, but leave
-      // any write that is still outstanding.
       const { pending, error } = status[a.name]
       if (error !== null) commit(state, setPath(status, [a.name], freeze({ pending, error: null })))
       return !disposed
@@ -14377,15 +14228,12 @@ function mount(ir, options = {}) {
     return dispatchMutation(ir, a, write, { ...start, ...names }, types, mutations, reset, run, {
       proposed,
       later: path.flatMap((x) => x.steps.slice(x.next)),
-      // Everything after the write settles with it, as one confirmation.
       finish(env, reply, edit) {
         if (write.name) names[write.name] = reply
         advance(path, env, edit)
       }
     })
   }
-  // One owner per action per instance. Abort is advisory for a host. The
-  // race also releases dispatch when a host ignores its signal forever.
   function startTask(a) {
     const controller = new AbortController()
     let release
@@ -14403,7 +14251,6 @@ function mount(ir, options = {}) {
     }
     const previous = tasks.get(a.name)
     tasks.set(a.name, task)
-    // An abort listener can synchronously dispatch another action.
     previous?.stop()
     return task
   }
@@ -14440,8 +14287,6 @@ function mount(ir, options = {}) {
         if (current() && !task.signal.aborted) return validateResult(raw)
       }
     return async () => {
-      // Each case has its own finite budget for this read, even when a
-      // provider alternates different kinds of failure across attempts.
       const retries = new Map()
       for (let attempt = 1; current() && !task.signal.aborted; attempt++) {
         const marker = {}
@@ -14454,8 +14299,6 @@ function mount(ir, options = {}) {
           raw = await task.wait(provider(input, { ...context(), attempt, fail }))
         } catch (error) {
           if (!current() || task.signal.aborted) return
-          // Only the capability issued to this attempt can report a domain
-          // failure. Arbitrary exceptions never become cases or UI strings.
           if (error !== marker) throw Error('Request failed')
           let reason
           try {
@@ -14521,8 +14364,6 @@ function mount(ir, options = {}) {
         commit(state, setPath(status, [name], freeze({ pending: true, error: null })))
       }
       const path = [{ steps: a.steps, next: 0, locals }]
-      // The edits of a latest action follow its last read. Publish them with
-      // the completed status as one observable snapshot.
       let staged = state,
         event
       const edit = (s, inner) =>
@@ -14558,8 +14399,6 @@ function mount(ir, options = {}) {
         if (s.k === 'parallel' || s.value.target === 'read') {
           const group = s.k === 'parallel' ? s.reads : [s]
           const env = { ...start, ...names }
-          // Resolve every adapter and argument before starting any I/O. Each
-          // invocation validates its own reply so a bad value fails promptly.
           const launch = group.map((read) => prepareRead(read, env, name, task, current))
           if (!current()) return false
           let results
@@ -14567,8 +14406,6 @@ function mount(ir, options = {}) {
             try {
               results = await Promise.all(launch.map((startRead) => startRead()))
             } catch (error) {
-              // Observe all promises even if one provider threw synchronously.
-              // Stop waiting for siblings, including hosts that ignore abort.
               if (current()) task.stop()
               throw error
             }
@@ -14645,8 +14482,6 @@ function mount(ir, options = {}) {
   }
 }
 
-// A normal controlled React component supplied by the demo host. It receives
-// plain data and an event handler through the same contract as a user control.
 function createPaletteTabs(React) {
   const { createElement: h, useRef } = React
   const colors = { Ocean: '#68d8ed', Ember: '#ffae72', Iris: '#ceabff' }
@@ -14700,9 +14535,6 @@ function createPaletteTabs(React) {
   }
 }
 
-// Both React paths use the same controlled input, composition guard and
-// deferred draft semantics. The adapter supplies a checked Frame binding.
-// Let password managers and browsers fill the kinds that they recognize.
 const autofill = { email: 'email', password: 'current-password', tel: 'tel', url: 'url' }
 function createTextInput(React) {
   const { createElement: h, useState, useRef } = React
@@ -14712,8 +14544,6 @@ function createTextInput(React) {
     const session = useRef(null)
     const field = useRef(null)
     const shown = p.commitOnBlur && draft !== null ? draft : p.value.value
-    // Wrap editable labels on narrow screens without changing their single-line
-    // data or Enter behavior. Limit oversized inputs to a scrollable area.
     layout(() => {
       const el = field.current
       if (!el || !p.commitOnBlur || globalThis.CSS?.supports?.('field-sizing', 'content')) return
@@ -14736,7 +14566,6 @@ function createTextInput(React) {
       setDraft(null)
       session.current = null
     }
-    // A deferred field is a one-line textarea. lines asks for real paragraphs.
     const paragraphs = p.lines != null
     const input = h(p.commitOnBlur || paragraphs ? 'textarea' : 'input', {
       ref: field,
@@ -14761,14 +14590,11 @@ function createTextInput(React) {
       },
       onBlur: (e) => finish(e.currentTarget.value),
       onKeyDown: (e) => {
-        // Some input methods clear isComposing just before the acceptance key.
-        // The legacy Process code still marks that Enter as belonging to the IME.
         if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
         if (e.key === 'Escape' && p.commitOnBlur) {
           e.preventDefault()
           setDraft(null)
         }
-        // Enter starts a new line in a paragraph field. Add Ctrl or Cmd to submit.
         if (e.key === 'Enter' && (!paragraphs || e.ctrlKey || e.metaKey)) {
           e.preventDefault()
           const value = e.currentTarget.value
@@ -14790,7 +14616,6 @@ function createTextInput(React) {
 
 
 
-// React and storage are provided by the application. No global DOM or disk access on import.
 function createReactHost(React, ir, defaults = {}) {
   const { createElement: h, useState, useEffect, useLayoutEffect, useSyncExternalStore, useRef } = React
   const PaletteTabs = createPaletteTabs(React)
@@ -14847,7 +14672,6 @@ function createReactHost(React, ir, defaults = {}) {
       mounted.current = true
       return () => {
         mounted.current = false
-        // React may immediately reattach the same instance in development.
         queueMicrotask(() => {
           if (!mounted.current) instance.dispose()
         })
@@ -14865,8 +14689,6 @@ function createReactHost(React, ir, defaults = {}) {
       else console.error(e)
     }
     const root = path === ir.entry
-    // Child layout effects run before this one. A later conditional mount
-    // must start fresh, even if that path existed before hot reload.
     layout(() => {
       if (root && config.initialResources && (config.hot || config !== defaults))
         config.initialResources = undefined
@@ -14876,7 +14698,6 @@ function createReactHost(React, ir, defaults = {}) {
       }
     }, [root, config])
     const design = s.design
-    // Cached event handlers must not keep earlier full snapshots alive.
     const sheet = design
     const theme =
       design && Object.hasOwn(design.themes, host.frameTheme) ? host.frameTheme : design?.primary
@@ -14891,8 +14712,6 @@ function createReactHost(React, ir, defaults = {}) {
       )
     }
     function draw(v, owner, base, design = sheet, inline = false) {
-      // Reusing the element lets React skip reconciliation of an unchanged
-      // region. Keep context, host overrides, inspectors and replay independent.
       if (!isReusableView(v) || config.inspect || host.partProps || owner !== instance || v.recorded)
         return element(v, owner, base, design, inline)
       const prev = elements.get(v)
@@ -14915,8 +14734,6 @@ function createReactHost(React, ir, defaults = {}) {
     function element(v, owner, base, design, inline) {
       const p = v.args,
         key = viewKey(v)
-      // An inert recorded child has already run. Draw its captured tree
-      // without mounting the component or starting another provider request.
       if (v.recorded)
         return h(
           'div',
@@ -15127,8 +14944,6 @@ function createReactHost(React, ir, defaults = {}) {
       s.view.map((v) => draw(v, instance, path))
     )
   }
-  // The declarations give explicit Frame inputs precedence over optional
-  // host props. In particular a String named style is data, never DOM CSS.
   const inputNames = new Set(ir.components.find((c) => c.name === ir.entry)?.params.map((p) => p.name))
   const hostKeys = ['className', 'style', 'partProps', 'frameTheme', 'frameMode', 'components'].filter(
     (key) => !inputNames.has(key)
@@ -15146,8 +14961,6 @@ function createReactHost(React, ir, defaults = {}) {
       host: Object.fromEntries(hostKeys.map((key) => [key, props[key]]))
     })
   }
-  // Keep private hydration props out of the user input namespace. A server
-  // component can even supply a data field called key through this wrapper.
   function Boundary({ inputs, resources }) {
     const [config] = useState(() => ({
       ...defaults,
@@ -15166,15 +14979,8 @@ function childPath(path, key) {
   return path + '/' + key.length + ':' + key
 }
 
-// Build the entire visible candidate before retiring the last working preview.
-// A new React host adopts these instances on mount. Removed children leave the
-// map on unmount, so reintroducing a key later starts fresh.
 function createLivePreview(React, ir, options = {}, prior) {
   checkHosts(ir, options.components)
-  // A React host can defer, omit, or reorder its JSX. Keep typed data
-  // through the initial commit only. Never eagerly mount its children.
-  // Capture only the replay flag in stage(). Closing over prior here would
-  // keep every preceding session alive through the returned preview methods.
   const replay = !!prior?.checkpoint
   const saved = new Map(prior?.checkpoint)
   if (prior?.active && !replay) {
@@ -15222,8 +15028,6 @@ function createLivePreview(React, ir, options = {}, prior) {
     if (path !== ir.entry) staged.set(path, m)
     function visit(nodes, base = path) {
       for (const v of nodes) {
-        // The host decides whether its children actually mount. Eagerly
-        // staging a hidden child here would start effects before mount.
         if (v.react) continue
         if (v.component) stage(v.kind, v.args, childPath(base, viewKey(v)))
         else visit(v.children, v.slot ? childPath(base, viewKey(v)) : base)
@@ -15240,7 +15044,6 @@ function createLivePreview(React, ir, options = {}, prior) {
   }
   try {
     const m = stage(ir.entry, options.props || {}, ir.entry)
-    // Effects start only after every visible instance can be constructed.
     if (!options.deferActivation) for (const instance of active.values()) instance.activate()
     const { Render } = createReactHost(React, ir, config)
     return { m, Render, active, dispose, restyle }
@@ -15262,8 +15065,6 @@ function configure(options={}) {return createReactHost(React,program,options).Ap
 return configure})()()
 const Step = (()=>{
 const timeBuiltins = {}, timeValue = () => {}, durationMaths = timeValue
-// An optional type is stored as ?<T>, which no program can spell. Values are
-// either null or a plain T. Show people the T? that they wrote.
 function showType(text) {
   let shown = text
   for (let at; (at = shown.lastIndexOf('?<')) >= 0;) {
@@ -15277,7 +15078,6 @@ function showType(text) {
   }
   return shown
 }
-// All offsets refer to UTF-16 positions in the original source, including within interpolations.
 class FrameError extends Error {
   constructor(code, message, at = 0, hint = '') {
     super(typeof message === 'string' ? showType(message) : message)
@@ -15301,8 +15101,6 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-// One compile can report several independent problems. The first is thrown and
-// carries the rest, so a caller that shows one error keeps working.
 const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
@@ -15316,7 +15114,6 @@ function collectErrors() {
       return found.length >= maxErrors
     },
     add(error) {
-      // This problem follows from another one that is already listed.
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
@@ -15343,9 +15140,6 @@ function fail(node, message, code = 'E0100', hint = '') {
 
 
 
-// Both evaluators use the same scalar semantics. The general evaluator
-// additionally supplies structural equality for records, lists and variants.
-// Float arithmetic is IEEE 754 double precision. A result must stay finite.
 function finite(x) {
   if (!Number.isFinite(x)) throw Error('Float result is not finite')
   return x
@@ -15355,7 +15149,6 @@ function toInt(x) {
   return x | 0
 }
 function scalarBinary(op, a, b, compare, float) {
-  // Duration rules ship with the time module.
   if (typeof float === 'string') return durationMaths(op, a, b, float)
   if (float)
     switch (op) {
@@ -15464,8 +15257,6 @@ function scalarValue(t, v) {
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
 }
 
-// The runtime selects precompiled rules. Expression results never become selectors.
-// A declaration keeps its source interval so the inspector can follow a match arm.
 function styleAtom(expr, run, design) {
   const rule = design.rules[expr.index]
   let value = rule.literal
@@ -15519,8 +15310,6 @@ function styleAttributes(design, style, theme, mode) {
   return { className: classes.join(' '), style: variables, ...(mode ? { 'data-frame-mode': mode } : {}) }
 }
 
-// A stable serialization of checked code. Source ranges and accelerator
-// bytes are incidental. Checked data and all style declarations still count.
 function canonicalProgram(ir, skip = new Set()) {
   const locations = new Set([
     'at',
@@ -15555,9 +15344,6 @@ function sameBehavior(a, b) {
   }
   return code(a) === code(b)
 }
-// For linked projects, leaf captions can change while controls, callbacks,
-// effects and keys keep their identity. Walk every non-display call including
-// transitive helpers before deciding that a changed function is display-only.
 function displayArgument(node, name) {
   return node.k === 'widget' && !node.component && ['text', 'label', 'placeholder'].includes(name)
 }
@@ -15598,8 +15384,6 @@ function emitCSS(ir) {
   return palette ? frameLayout + paletteLayout + (ir.design?.css ?? '') : emitLocalCSS(ir)
 }
 
-// Web defaults live below authored styles. A host can place its own layers
-// after frame or use ordinary unlayered classes without fighting inline flex.
 const frameLayout = `@layer frameBase, frame;
 @layer frameBase {
   .frame-component,.frame-column,.frame-row{display:flex;flex-direction:column;gap:12px;min-width:0}
@@ -15630,9 +15414,6 @@ const paletteLayout = `@layer frame {
 
 
 
-// A local plan can only contain checked scalar expressions. The general
-// evaluator also implements collections, host calls and model bindings.
-// Keep operand order, short circuiting, the work budget and mapped failures.
 function localEngine(ir, wasm, observer) {
   const kernels = wasm && loadScalarModule(ir)
   const functions = new Map(ir.functions.map((f) => [f.name, f]))
@@ -15721,9 +15502,6 @@ function checkedScalar(type, value) {
   return result
 }
 
-// This optional observer records source sites, never the evaluated values.
-// A transaction starts at recomputation, after action arguments are resolved.
-// Repeated evaluations of a row template share one bounded counter per site.
 function createUpdateTrace(options, renderer, component) {
   let sites
   let revision = 0
@@ -15760,8 +15538,6 @@ function createUpdateTrace(options, renderer, component) {
       try {
         options.onProfile?.(event)
       } catch (error) {
-        // Instrumentation cannot roll back a committed transaction or
-        // turn a successful server reply into a failed write.
         try {
           options.onError?.(error)
         } catch {}
@@ -15770,8 +15546,6 @@ function createUpdateTrace(options, renderer, component) {
   }
 }
 
-// One cache per mounted tree by default. A host can explicitly share an
-// instance. Neither request handles nor live cache entries enter checkpoints.
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
     throw RangeError('Resource cache limit must be 1–4096')
@@ -15781,9 +15555,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     flights = new Map(),
     watchers = new Map()
   let serial = 0
-  // Rotate just the affected source/provider at invalidation. A resource
-  // planned before a React commit can then detect that its cache hit or
-  // server snapshot has expired without subscribing during render.
   function generation(source, provider) {
     if (typeof provider !== 'function') return null
     let providers = generations.get(source)
@@ -15795,8 +15566,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     const source = decl.value.name
     const owner = generation(source, provider)
     if (owner === null) return null
-    // The checker orders source args and the host normalizes all record fields.
-    // Use the complete serialized key so a digest collision cannot alias reads.
     return JSON.stringify([source, owner, decl.contract, args])
   }
   function observe(fn) {
@@ -15809,7 +15578,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       throw TypeError('Expected a source provider')
     const providers = generations.get(source)
     if (provider && !providers?.has(provider)) return
-    // Match complete fields only, across all contracts and argument variants.
     const fields = provider ? [source, providers.get(provider)] : [source]
     const prefix = JSON.stringify(fields).slice(0, -1) + ','
     if (provider) providers.delete(provider)
@@ -15823,8 +15591,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       retired.push(job)
     }
     for (const job of retired) job.controller.abort()
-    // Shared subscribers may have separate clocks. Reuse the outcome even
-    // if a fast provider finishes between two zero-delay callbacks.
     const wave = new Map()
     for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin)
   }
@@ -15842,12 +15608,8 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       while (entries.size > limit) entries.delete(entries.keys().next().value)
     }
   }
-  // Called at commit, never in a speculative render. A request snapshot
-  // must not replace a newer client answer or take over a pending read.
   function prime(k, policy, result) {
     const time = now()
-    // Await the outstanding answer through the normal subscription. Adopting
-    // an old value here can replace that subscription mid-notification.
     if (flights.has(k)) return
     const row = entries.get(k)
     if (row && time - row.time < row.lifetime) return peek(k, policy)
@@ -15898,7 +15660,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
           const result = ctx.validateResult(raw)
           const time = now()
           remember(k, result, time, current.lifetime)
-          // Notify settled peers. In-flight consumers receive their own promise.
           const peers = [...(watchers.get(k) ?? [])]
           if (peers.length)
             queueMicrotask(() => {
@@ -15937,7 +15698,6 @@ function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
     const url = new URL(endpoint, globalThis.location?.href)
     if (!['http:', 'https:'].includes(url.protocol)) throw Error('Expected an HTTP or HTTPS endpoint')
     for (const [name, value] of Object.entries(args)) {
-      // A missing optional argument has no spelling in a URL, so leave it out.
       if (value === null) continue
       if (!['string', 'number', 'boolean'].includes(typeof value))
         throw Error('A GET parameter must be scalar: ' + name)
@@ -15953,8 +15713,6 @@ function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
   }
 }
 
-// Optional adapter. The host owns both the QueryClient and its lifetime.
-// A disposed consumer stops accepting results without cancelling a shared read.
 function querySource(client, read, { scope, staleTime = 0 } = {}) {
   const execute = client?.query ?? client?.fetchQuery
   if (typeof execute !== 'function' || typeof read !== 'function')
@@ -15971,8 +15729,6 @@ function querySource(client, read, { scope, staleTime = 0 } = {}) {
       retry: false,
       queryFn: async ({ signal }) => {
         const raw = await read(args, { signal, source })
-        // Keep the cache free of invalid replies. Validate again on delivery
-        // because another host may have populated or edited an existing key.
         return validateResult(raw)
       }
     })
@@ -15986,8 +15742,6 @@ function querySource(client, read, { scope, staleTime = 0 } = {}) {
 
 
 
-// Changes are staged against scalar fields and optional server-write statuses.
-// All mutable data below belongs to one mounted instance.
 function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
   const observer = options.onProfile ? createUpdateTrace(options, 'local', c.name) : null
   const { reset, run } = localEngine(ir, options.wasm !== false, observer)
@@ -16080,8 +15834,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
       if (checked !== env[key]) commit({ ...env, [key]: checked }, bits.get(key))
     })
   }
-  // Evaluate into scratch values first. A failing later expression must not
-  // publish even the first new label, nor advance state for the next click.
   function commit(next, dirty, install, edit) {
     reset()
     observer?.begin()
@@ -16102,17 +15854,12 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
     env = next
     for (const { cell, value } of changed) {
       cell.value = value
-      // A previously dormant arm has no server snapshot. Keep its first
-      // visible text stable for React just as for the initial tree.
       if (cell.text || cell.attachSpan) cell.initial ??= value
     }
-    // Queue React's structural work before publishing changed leaf text.
-    // Observers then see the new status and label in the same checkpoint.
     if (install) for (const { cell } of changed) if (cell.yes) cell.publish()
     for (const { cell } of changed) if (!install || !cell.yes) cell.publish()
     if (stats) observer.send(stats, [...new Set(changed.map(({ cell }) => cell.v.at))])
   }
-  // Control keys are fixed at compile time. Only ranges are non-scalar.
   function sameControl(a, b) {
     if (!a) return false
     for (const key in b)
@@ -16120,9 +15867,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
         return false
     return true
   }
-  // Branch decisions and leaf updates share one transaction. Never evaluate
-  // a hidden arm. When it becomes visible, refresh even those fields that
-  // changed while it was hidden. Child scopes are temporary and per call.
   function stage(nodes, data, dirty, entering, changed, edit) {
     for (const cell of nodes) {
       if (!entering && !(cell.subtree & dirty)) continue
@@ -16154,7 +15898,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
   const direct = new Set(plan.direct)
   let cursor = 0
   function subscribe(cell) {
-    // Fixed inputs publish via refs without subscribing through React.
     let listeners
     cell.subscribe = (fn) => {
       listeners ??= new Set()
@@ -16216,8 +15959,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
       cell.children = children(child.views)
       return cell
     }
-    // Only static style atoms pass the planner. The stylesheet already
-    // contains their values, so layout just needs the last rule per slot.
     cell.appearance = v.appearance
       ? mergeStyles(
           v.appearance.map((style) => ({
@@ -16245,11 +15986,7 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
       return out
     }
     if (text) {
-      // An uneditable row caption never needs a DOM ref or a publisher.
       if (row && !mask) return cell
-      // React always receives the same initial text, including during SSR.
-      // Frame owns just this childless widget's text. Reattach after Strict
-      // Mode or a hidden tree with the latest committed value.
       let node = null
       cell.publish = () => {
         if (!node) return
@@ -16308,8 +16045,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
     for (const key of Object.keys(values)) if (values[key] !== env[key]) dirty |= bits.get(key)
     if (dirty) commit({ ...env, ...values }, dirty)
   }
-  // React filters events on buttons whose original props say disabled.
-  // Delegate these fixed commands at the component root using live state.
   function click(event) {
     const button = buttons.get(event.target)
     if (button && !event.target.disabled && button.value.enabled !== false) button.value.onPress()
@@ -16317,8 +16052,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
   return { tree, setProps, click, dispose: writes?.dispose }
 }
 
-// Two unstyled text arms share one span. Keep the alert role, inspected
-// source offset and active text subscription together on each switch.
 function shareSpan(cell) {
   let current, node
   function sync() {
@@ -16343,9 +16076,6 @@ function shareSpan(cell) {
   }
 }
 
-// Only a value can change on these controls. React owns the actual
-// input and delivers changes. Keep its live value, native reset value and
-// range readout in sync, including after failed edits and reattachment.
 function attachInput(cell) {
   const range = cell.v.name === 'Slider'
   const toggle = cell.v.name === 'Toggle'
@@ -16377,7 +16107,6 @@ function attachInput(cell) {
     const before = cell.value
     if (range || toggle) change(event)
     else cell.bind(event.currentTarget.value)
-    // A failed transaction never publishes. Restore the committed value.
     if (cell.value === before) sync()
   }
   const publish = cell.publish
@@ -16480,7 +16209,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
     })
     React.useEffect(() => {
       if (!store.dispose) return
-      // Strict Mode reattaches in the same turn. Do not cancel that mount.
       store.active = true
       return () => {
         store.active = false
@@ -16490,10 +16218,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
       }
     }, [store])
     layout(() => {
-      // Initialization already normalized this React props object. A second
-      // pass here used to copy entire lists and publish a phantom update.
-      // Record replacements only after a successful commit, including when
-      // StrictMode replays effects or React reconnects a hidden tree.
       if (store.applied === inputs) return
       store.setProps(inputs)
       store.applied = inputs
@@ -16503,9 +16227,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
       design && Object.hasOwn(design.themes, host('frameTheme')) ? host('frameTheme') : design?.primary
     const mode = host('frameMode')
     const parts = host('partProps')
-    // The local row planner excludes component calls and dynamic styles.
-    // Each template has one inherited theme and part configuration during
-    // this render. Keep the cache render-local for changing host props.
     const templates = plan.rows ? new Map() : null
     function attributes(cell, skin) {
       const { v } = cell
@@ -16536,7 +16257,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           React.Fragment,
           { key },
           cell.rows.map((row) =>
-            // Let a single child carry the key, avoiding one fiber per row.
             row.children.length === 1
               ? draw(row.children[0], row.key, skin)
               : h(
@@ -16546,13 +16266,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
                 )
           )
         )
-      // Build each arm's elements on its first render, after its expressions
-      // have been evaluated. Parent renders make fresh caches for host props.
-      // A pair of plain text alternatives can share a host span, as in
-      // React. Keep separate keys for interactive content, parts and layouts.
       if (cell.yes) {
-        // React must see the same initial arm on a parent render. The ref
-        // owns subsequent label and role changes, even after a remount.
         if (cell.attachSpan)
           return draw((cell.initial ? cell.yes : cell.no)[0], key, skin, cell.attachSpan)
         const arm = (nodes, prefix) => {
@@ -16574,7 +16288,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
         )
       const attrs = attributes(cell, skin)
       if (cell.text) {
-        // A static label never changes while mounted, so React can own its text.
         const ref = sharedRef ?? (cell.mask ? cell.attach : undefined)
         if (v.name === 'ErrorText') return h('span', { key, role: 'alert', ...attrs, ref }, cell.initial)
         return h(v.name === 'Title' ? 'h2' : 'span', { key, ...attrs, ref }, cell.initial)
@@ -16585,7 +16298,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           { key, ...attrs },
           cell.children.map((item, i) => draw(item, i, skin))
         )
-      // Fixed controls have no hooks. Give their native root the key directly.
       if (cell.attachInput || cell.attachButton) return control(cell, { ...attrs, key }, cell.value)
       return h(Control, { key, cell, attrs })
     }
@@ -16624,8 +16336,6 @@ function configure(options={}) {return createLocalComponent(React,program,{"deri
 return configure})()()
 const Counter = (()=>{
 const timeBuiltins = {}, timeValue = () => {}, durationMaths = timeValue
-// An optional type is stored as ?<T>, which no program can spell. Values are
-// either null or a plain T. Show people the T? that they wrote.
 function showType(text) {
   let shown = text
   for (let at; (at = shown.lastIndexOf('?<')) >= 0;) {
@@ -16639,7 +16349,6 @@ function showType(text) {
   }
   return shown
 }
-// All offsets refer to UTF-16 positions in the original source, including within interpolations.
 class FrameError extends Error {
   constructor(code, message, at = 0, hint = '') {
     super(typeof message === 'string' ? showType(message) : message)
@@ -16663,8 +16372,6 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-// One compile can report several independent problems. The first is thrown and
-// carries the rest, so a caller that shows one error keeps working.
 const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
@@ -16678,7 +16385,6 @@ function collectErrors() {
       return found.length >= maxErrors
     },
     add(error) {
-      // This problem follows from another one that is already listed.
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
@@ -16705,9 +16411,6 @@ function fail(node, message, code = 'E0100', hint = '') {
 
 
 
-// Both evaluators use the same scalar semantics. The general evaluator
-// additionally supplies structural equality for records, lists and variants.
-// Float arithmetic is IEEE 754 double precision. A result must stay finite.
 function finite(x) {
   if (!Number.isFinite(x)) throw Error('Float result is not finite')
   return x
@@ -16717,7 +16420,6 @@ function toInt(x) {
   return x | 0
 }
 function scalarBinary(op, a, b, compare, float) {
-  // Duration rules ship with the time module.
   if (typeof float === 'string') return durationMaths(op, a, b, float)
   if (float)
     switch (op) {
@@ -16826,8 +16528,6 @@ function scalarValue(t, v) {
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
 }
 
-// The runtime selects precompiled rules. Expression results never become selectors.
-// A declaration keeps its source interval so the inspector can follow a match arm.
 function styleAtom(expr, run, design) {
   const rule = design.rules[expr.index]
   let value = rule.literal
@@ -16881,8 +16581,6 @@ function styleAttributes(design, style, theme, mode) {
   return { className: classes.join(' '), style: variables, ...(mode ? { 'data-frame-mode': mode } : {}) }
 }
 
-// A stable serialization of checked code. Source ranges and accelerator
-// bytes are incidental. Checked data and all style declarations still count.
 function canonicalProgram(ir, skip = new Set()) {
   const locations = new Set([
     'at',
@@ -16917,9 +16615,6 @@ function sameBehavior(a, b) {
   }
   return code(a) === code(b)
 }
-// For linked projects, leaf captions can change while controls, callbacks,
-// effects and keys keep their identity. Walk every non-display call including
-// transitive helpers before deciding that a changed function is display-only.
 function displayArgument(node, name) {
   return node.k === 'widget' && !node.component && ['text', 'label', 'placeholder'].includes(name)
 }
@@ -16960,8 +16655,6 @@ function emitCSS(ir) {
   return palette ? frameLayout + paletteLayout + (ir.design?.css ?? '') : emitLocalCSS(ir)
 }
 
-// Web defaults live below authored styles. A host can place its own layers
-// after frame or use ordinary unlayered classes without fighting inline flex.
 const frameLayout = `@layer frameBase, frame;
 @layer frameBase {
   .frame-component,.frame-column,.frame-row{display:flex;flex-direction:column;gap:12px;min-width:0}
@@ -16992,9 +16685,6 @@ const paletteLayout = `@layer frame {
 
 
 
-// A local plan can only contain checked scalar expressions. The general
-// evaluator also implements collections, host calls and model bindings.
-// Keep operand order, short circuiting, the work budget and mapped failures.
 function localEngine(ir, wasm, observer) {
   const kernels = wasm && loadScalarModule(ir)
   const functions = new Map(ir.functions.map((f) => [f.name, f]))
@@ -17083,9 +16773,6 @@ function checkedScalar(type, value) {
   return result
 }
 
-// This optional observer records source sites, never the evaluated values.
-// A transaction starts at recomputation, after action arguments are resolved.
-// Repeated evaluations of a row template share one bounded counter per site.
 function createUpdateTrace(options, renderer, component) {
   let sites
   let revision = 0
@@ -17122,8 +16809,6 @@ function createUpdateTrace(options, renderer, component) {
       try {
         options.onProfile?.(event)
       } catch (error) {
-        // Instrumentation cannot roll back a committed transaction or
-        // turn a successful server reply into a failed write.
         try {
           options.onError?.(error)
         } catch {}
@@ -17132,8 +16817,6 @@ function createUpdateTrace(options, renderer, component) {
   }
 }
 
-// One cache per mounted tree by default. A host can explicitly share an
-// instance. Neither request handles nor live cache entries enter checkpoints.
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
     throw RangeError('Resource cache limit must be 1–4096')
@@ -17143,9 +16826,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     flights = new Map(),
     watchers = new Map()
   let serial = 0
-  // Rotate just the affected source/provider at invalidation. A resource
-  // planned before a React commit can then detect that its cache hit or
-  // server snapshot has expired without subscribing during render.
   function generation(source, provider) {
     if (typeof provider !== 'function') return null
     let providers = generations.get(source)
@@ -17157,8 +16837,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     const source = decl.value.name
     const owner = generation(source, provider)
     if (owner === null) return null
-    // The checker orders source args and the host normalizes all record fields.
-    // Use the complete serialized key so a digest collision cannot alias reads.
     return JSON.stringify([source, owner, decl.contract, args])
   }
   function observe(fn) {
@@ -17171,7 +16849,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       throw TypeError('Expected a source provider')
     const providers = generations.get(source)
     if (provider && !providers?.has(provider)) return
-    // Match complete fields only, across all contracts and argument variants.
     const fields = provider ? [source, providers.get(provider)] : [source]
     const prefix = JSON.stringify(fields).slice(0, -1) + ','
     if (provider) providers.delete(provider)
@@ -17185,8 +16862,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       retired.push(job)
     }
     for (const job of retired) job.controller.abort()
-    // Shared subscribers may have separate clocks. Reuse the outcome even
-    // if a fast provider finishes between two zero-delay callbacks.
     const wave = new Map()
     for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin)
   }
@@ -17204,12 +16879,8 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       while (entries.size > limit) entries.delete(entries.keys().next().value)
     }
   }
-  // Called at commit, never in a speculative render. A request snapshot
-  // must not replace a newer client answer or take over a pending read.
   function prime(k, policy, result) {
     const time = now()
-    // Await the outstanding answer through the normal subscription. Adopting
-    // an old value here can replace that subscription mid-notification.
     if (flights.has(k)) return
     const row = entries.get(k)
     if (row && time - row.time < row.lifetime) return peek(k, policy)
@@ -17260,7 +16931,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
           const result = ctx.validateResult(raw)
           const time = now()
           remember(k, result, time, current.lifetime)
-          // Notify settled peers. In-flight consumers receive their own promise.
           const peers = [...(watchers.get(k) ?? [])]
           if (peers.length)
             queueMicrotask(() => {
@@ -17299,7 +16969,6 @@ function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
     const url = new URL(endpoint, globalThis.location?.href)
     if (!['http:', 'https:'].includes(url.protocol)) throw Error('Expected an HTTP or HTTPS endpoint')
     for (const [name, value] of Object.entries(args)) {
-      // A missing optional argument has no spelling in a URL, so leave it out.
       if (value === null) continue
       if (!['string', 'number', 'boolean'].includes(typeof value))
         throw Error('A GET parameter must be scalar: ' + name)
@@ -17315,8 +16984,6 @@ function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
   }
 }
 
-// Optional adapter. The host owns both the QueryClient and its lifetime.
-// A disposed consumer stops accepting results without cancelling a shared read.
 function querySource(client, read, { scope, staleTime = 0 } = {}) {
   const execute = client?.query ?? client?.fetchQuery
   if (typeof execute !== 'function' || typeof read !== 'function')
@@ -17333,8 +17000,6 @@ function querySource(client, read, { scope, staleTime = 0 } = {}) {
       retry: false,
       queryFn: async ({ signal }) => {
         const raw = await read(args, { signal, source })
-        // Keep the cache free of invalid replies. Validate again on delivery
-        // because another host may have populated or edited an existing key.
         return validateResult(raw)
       }
     })
@@ -17348,8 +17013,6 @@ function querySource(client, read, { scope, staleTime = 0 } = {}) {
 
 
 
-// Changes are staged against scalar fields and optional server-write statuses.
-// All mutable data below belongs to one mounted instance.
 function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
   const observer = options.onProfile ? createUpdateTrace(options, 'local', c.name) : null
   const { reset, run } = localEngine(ir, options.wasm !== false, observer)
@@ -17442,8 +17105,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
       if (checked !== env[key]) commit({ ...env, [key]: checked }, bits.get(key))
     })
   }
-  // Evaluate into scratch values first. A failing later expression must not
-  // publish even the first new label, nor advance state for the next click.
   function commit(next, dirty, install, edit) {
     reset()
     observer?.begin()
@@ -17464,17 +17125,12 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
     env = next
     for (const { cell, value } of changed) {
       cell.value = value
-      // A previously dormant arm has no server snapshot. Keep its first
-      // visible text stable for React just as for the initial tree.
       if (cell.text || cell.attachSpan) cell.initial ??= value
     }
-    // Queue React's structural work before publishing changed leaf text.
-    // Observers then see the new status and label in the same checkpoint.
     if (install) for (const { cell } of changed) if (cell.yes) cell.publish()
     for (const { cell } of changed) if (!install || !cell.yes) cell.publish()
     if (stats) observer.send(stats, [...new Set(changed.map(({ cell }) => cell.v.at))])
   }
-  // Control keys are fixed at compile time. Only ranges are non-scalar.
   function sameControl(a, b) {
     if (!a) return false
     for (const key in b)
@@ -17482,9 +17138,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
         return false
     return true
   }
-  // Branch decisions and leaf updates share one transaction. Never evaluate
-  // a hidden arm. When it becomes visible, refresh even those fields that
-  // changed while it was hidden. Child scopes are temporary and per call.
   function stage(nodes, data, dirty, entering, changed, edit) {
     for (const cell of nodes) {
       if (!entering && !(cell.subtree & dirty)) continue
@@ -17516,7 +17169,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
   const direct = new Set(plan.direct)
   let cursor = 0
   function subscribe(cell) {
-    // Fixed inputs publish via refs without subscribing through React.
     let listeners
     cell.subscribe = (fn) => {
       listeners ??= new Set()
@@ -17578,8 +17230,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
       cell.children = children(child.views)
       return cell
     }
-    // Only static style atoms pass the planner. The stylesheet already
-    // contains their values, so layout just needs the last rule per slot.
     cell.appearance = v.appearance
       ? mergeStyles(
           v.appearance.map((style) => ({
@@ -17607,11 +17257,7 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
       return out
     }
     if (text) {
-      // An uneditable row caption never needs a DOM ref or a publisher.
       if (row && !mask) return cell
-      // React always receives the same initial text, including during SSR.
-      // Frame owns just this childless widget's text. Reattach after Strict
-      // Mode or a hidden tree with the latest committed value.
       let node = null
       cell.publish = () => {
         if (!node) return
@@ -17670,8 +17316,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
     for (const key of Object.keys(values)) if (values[key] !== env[key]) dirty |= bits.get(key)
     if (dirty) commit({ ...env, ...values }, dirty)
   }
-  // React filters events on buttons whose original props say disabled.
-  // Delegate these fixed commands at the component root using live state.
   function click(event) {
     const button = buttons.get(event.target)
     if (button && !event.target.disabled && button.value.enabled !== false) button.value.onPress()
@@ -17679,8 +17323,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
   return { tree, setProps, click, dispose: writes?.dispose }
 }
 
-// Two unstyled text arms share one span. Keep the alert role, inspected
-// source offset and active text subscription together on each switch.
 function shareSpan(cell) {
   let current, node
   function sync() {
@@ -17705,9 +17347,6 @@ function shareSpan(cell) {
   }
 }
 
-// Only a value can change on these controls. React owns the actual
-// input and delivers changes. Keep its live value, native reset value and
-// range readout in sync, including after failed edits and reattachment.
 function attachInput(cell) {
   const range = cell.v.name === 'Slider'
   const toggle = cell.v.name === 'Toggle'
@@ -17739,7 +17378,6 @@ function attachInput(cell) {
     const before = cell.value
     if (range || toggle) change(event)
     else cell.bind(event.currentTarget.value)
-    // A failed transaction never publishes. Restore the committed value.
     if (cell.value === before) sync()
   }
   const publish = cell.publish
@@ -17842,7 +17480,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
     })
     React.useEffect(() => {
       if (!store.dispose) return
-      // Strict Mode reattaches in the same turn. Do not cancel that mount.
       store.active = true
       return () => {
         store.active = false
@@ -17852,10 +17489,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
       }
     }, [store])
     layout(() => {
-      // Initialization already normalized this React props object. A second
-      // pass here used to copy entire lists and publish a phantom update.
-      // Record replacements only after a successful commit, including when
-      // StrictMode replays effects or React reconnects a hidden tree.
       if (store.applied === inputs) return
       store.setProps(inputs)
       store.applied = inputs
@@ -17865,9 +17498,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
       design && Object.hasOwn(design.themes, host('frameTheme')) ? host('frameTheme') : design?.primary
     const mode = host('frameMode')
     const parts = host('partProps')
-    // The local row planner excludes component calls and dynamic styles.
-    // Each template has one inherited theme and part configuration during
-    // this render. Keep the cache render-local for changing host props.
     const templates = plan.rows ? new Map() : null
     function attributes(cell, skin) {
       const { v } = cell
@@ -17898,7 +17528,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           React.Fragment,
           { key },
           cell.rows.map((row) =>
-            // Let a single child carry the key, avoiding one fiber per row.
             row.children.length === 1
               ? draw(row.children[0], row.key, skin)
               : h(
@@ -17908,13 +17537,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
                 )
           )
         )
-      // Build each arm's elements on its first render, after its expressions
-      // have been evaluated. Parent renders make fresh caches for host props.
-      // A pair of plain text alternatives can share a host span, as in
-      // React. Keep separate keys for interactive content, parts and layouts.
       if (cell.yes) {
-        // React must see the same initial arm on a parent render. The ref
-        // owns subsequent label and role changes, even after a remount.
         if (cell.attachSpan)
           return draw((cell.initial ? cell.yes : cell.no)[0], key, skin, cell.attachSpan)
         const arm = (nodes, prefix) => {
@@ -17936,7 +17559,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
         )
       const attrs = attributes(cell, skin)
       if (cell.text) {
-        // A static label never changes while mounted, so React can own its text.
         const ref = sharedRef ?? (cell.mask ? cell.attach : undefined)
         if (v.name === 'ErrorText') return h('span', { key, role: 'alert', ...attrs, ref }, cell.initial)
         return h(v.name === 'Title' ? 'h2' : 'span', { key, ...attrs, ref }, cell.initial)
@@ -17947,7 +17569,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           { key, ...attrs },
           cell.children.map((item, i) => draw(item, i, skin))
         )
-      // Fixed controls have no hooks. Give their native root the key directly.
       if (cell.attachInput || cell.attachButton) return control(cell, { ...attrs, key }, cell.value)
       return h(Control, { key, cell, attrs })
     }
@@ -17986,8 +17607,6 @@ function configure(options={}) {return createLocalComponent(React,program,{"deri
 return configure})()()
 const editor = (()=>{
 const timeBuiltins = {}, timeValue = () => {}, durationMaths = timeValue
-// An optional type is stored as ?<T>, which no program can spell. Values are
-// either null or a plain T. Show people the T? that they wrote.
 function showType(text) {
   let shown = text
   for (let at; (at = shown.lastIndexOf('?<')) >= 0;) {
@@ -18001,7 +17620,6 @@ function showType(text) {
   }
   return shown
 }
-// All offsets refer to UTF-16 positions in the original source, including within interpolations.
 class FrameError extends Error {
   constructor(code, message, at = 0, hint = '') {
     super(typeof message === 'string' ? showType(message) : message)
@@ -18025,8 +17643,6 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-// One compile can report several independent problems. The first is thrown and
-// carries the rest, so a caller that shows one error keeps working.
 const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
@@ -18040,7 +17656,6 @@ function collectErrors() {
       return found.length >= maxErrors
     },
     add(error) {
-      // This problem follows from another one that is already listed.
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
@@ -18067,9 +17682,6 @@ function fail(node, message, code = 'E0100', hint = '') {
 
 
 
-// Both evaluators use the same scalar semantics. The general evaluator
-// additionally supplies structural equality for records, lists and variants.
-// Float arithmetic is IEEE 754 double precision. A result must stay finite.
 function finite(x) {
   if (!Number.isFinite(x)) throw Error('Float result is not finite')
   return x
@@ -18079,7 +17691,6 @@ function toInt(x) {
   return x | 0
 }
 function scalarBinary(op, a, b, compare, float) {
-  // Duration rules ship with the time module.
   if (typeof float === 'string') return durationMaths(op, a, b, float)
   if (float)
     switch (op) {
@@ -18188,8 +17799,6 @@ function scalarValue(t, v) {
   if (t === 'Color' && typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase()
 }
 
-// The runtime selects precompiled rules. Expression results never become selectors.
-// A declaration keeps its source interval so the inspector can follow a match arm.
 function styleAtom(expr, run, design) {
   const rule = design.rules[expr.index]
   let value = rule.literal
@@ -18243,8 +17852,6 @@ function styleAttributes(design, style, theme, mode) {
   return { className: classes.join(' '), style: variables, ...(mode ? { 'data-frame-mode': mode } : {}) }
 }
 
-// A stable serialization of checked code. Source ranges and accelerator
-// bytes are incidental. Checked data and all style declarations still count.
 function canonicalProgram(ir, skip = new Set()) {
   const locations = new Set([
     'at',
@@ -18279,9 +17886,6 @@ function sameBehavior(a, b) {
   }
   return code(a) === code(b)
 }
-// For linked projects, leaf captions can change while controls, callbacks,
-// effects and keys keep their identity. Walk every non-display call including
-// transitive helpers before deciding that a changed function is display-only.
 function displayArgument(node, name) {
   return node.k === 'widget' && !node.component && ['text', 'label', 'placeholder'].includes(name)
 }
@@ -18322,8 +17926,6 @@ function emitCSS(ir) {
   return palette ? frameLayout + paletteLayout + (ir.design?.css ?? '') : emitLocalCSS(ir)
 }
 
-// Web defaults live below authored styles. A host can place its own layers
-// after frame or use ordinary unlayered classes without fighting inline flex.
 const frameLayout = `@layer frameBase, frame;
 @layer frameBase {
   .frame-component,.frame-column,.frame-row{display:flex;flex-direction:column;gap:12px;min-width:0}
@@ -18354,9 +17956,6 @@ const paletteLayout = `@layer frame {
 
 
 
-// A local plan can only contain checked scalar expressions. The general
-// evaluator also implements collections, host calls and model bindings.
-// Keep operand order, short circuiting, the work budget and mapped failures.
 function localEngine(ir, wasm, observer) {
   const kernels = wasm && loadScalarModule(ir)
   const functions = new Map(ir.functions.map((f) => [f.name, f]))
@@ -18445,9 +18044,6 @@ function checkedScalar(type, value) {
   return result
 }
 
-// This optional observer records source sites, never the evaluated values.
-// A transaction starts at recomputation, after action arguments are resolved.
-// Repeated evaluations of a row template share one bounded counter per site.
 function createUpdateTrace(options, renderer, component) {
   let sites
   let revision = 0
@@ -18484,8 +18080,6 @@ function createUpdateTrace(options, renderer, component) {
       try {
         options.onProfile?.(event)
       } catch (error) {
-        // Instrumentation cannot roll back a committed transaction or
-        // turn a successful server reply into a failed write.
         try {
           options.onError?.(error)
         } catch {}
@@ -18494,8 +18088,6 @@ function createUpdateTrace(options, renderer, component) {
   }
 }
 
-// One cache per mounted tree by default. A host can explicitly share an
-// instance. Neither request handles nor live cache entries enter checkpoints.
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
     throw RangeError('Resource cache limit must be 1–4096')
@@ -18505,9 +18097,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     flights = new Map(),
     watchers = new Map()
   let serial = 0
-  // Rotate just the affected source/provider at invalidation. A resource
-  // planned before a React commit can then detect that its cache hit or
-  // server snapshot has expired without subscribing during render.
   function generation(source, provider) {
     if (typeof provider !== 'function') return null
     let providers = generations.get(source)
@@ -18519,8 +18108,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
     const source = decl.value.name
     const owner = generation(source, provider)
     if (owner === null) return null
-    // The checker orders source args and the host normalizes all record fields.
-    // Use the complete serialized key so a digest collision cannot alias reads.
     return JSON.stringify([source, owner, decl.contract, args])
   }
   function observe(fn) {
@@ -18533,7 +18120,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       throw TypeError('Expected a source provider')
     const providers = generations.get(source)
     if (provider && !providers?.has(provider)) return
-    // Match complete fields only, across all contracts and argument variants.
     const fields = provider ? [source, providers.get(provider)] : [source]
     const prefix = JSON.stringify(fields).slice(0, -1) + ','
     if (provider) providers.delete(provider)
@@ -18547,8 +18133,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       retired.push(job)
     }
     for (const job of retired) job.controller.abort()
-    // Shared subscribers may have separate clocks. Reuse the outcome even
-    // if a fast provider finishes between two zero-delay callbacks.
     const wave = new Map()
     for (const fn of observers) if (readers.has(fn)) fn(source, provider, wave, origin)
   }
@@ -18566,12 +18150,8 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
       while (entries.size > limit) entries.delete(entries.keys().next().value)
     }
   }
-  // Called at commit, never in a speculative render. A request snapshot
-  // must not replace a newer client answer or take over a pending read.
   function prime(k, policy, result) {
     const time = now()
-    // Await the outstanding answer through the normal subscription. Adopting
-    // an old value here can replace that subscription mid-notification.
     if (flights.has(k)) return
     const row = entries.get(k)
     if (row && time - row.time < row.lifetime) return peek(k, policy)
@@ -18622,7 +18202,6 @@ function createResourceCache({ now = Date.now, limit = 128 } = {}) {
           const result = ctx.validateResult(raw)
           const time = now()
           remember(k, result, time, current.lifetime)
-          // Notify settled peers. In-flight consumers receive their own promise.
           const peers = [...(watchers.get(k) ?? [])]
           if (peers.length)
             queueMicrotask(() => {
@@ -18661,7 +18240,6 @@ function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
     const url = new URL(endpoint, globalThis.location?.href)
     if (!['http:', 'https:'].includes(url.protocol)) throw Error('Expected an HTTP or HTTPS endpoint')
     for (const [name, value] of Object.entries(args)) {
-      // A missing optional argument has no spelling in a URL, so leave it out.
       if (value === null) continue
       if (!['string', 'number', 'boolean'].includes(typeof value))
         throw Error('A GET parameter must be scalar: ' + name)
@@ -18677,8 +18255,6 @@ function jsonSource(endpoint, { fetch: request = globalThis.fetch } = {}) {
   }
 }
 
-// Optional adapter. The host owns both the QueryClient and its lifetime.
-// A disposed consumer stops accepting results without cancelling a shared read.
 function querySource(client, read, { scope, staleTime = 0 } = {}) {
   const execute = client?.query ?? client?.fetchQuery
   if (typeof execute !== 'function' || typeof read !== 'function')
@@ -18695,17 +18271,12 @@ function querySource(client, read, { scope, staleTime = 0 } = {}) {
       retry: false,
       queryFn: async ({ signal }) => {
         const raw = await read(args, { signal, source })
-        // Keep the cache free of invalid replies. Validate again on delivery
-        // because another host may have populated or edited an existing key.
         return validateResult(raw)
       }
     })
   }
 }
 
-// A run of initially absent, plain labels can own the gap between two
-// fixed React siblings. React always sees null for these slots. It still
-// owns every other child, including any label present in the server HTML.
 function localLabels(tree) {
   const slots = []
   let fixed = 0
@@ -18754,8 +18325,6 @@ function localLabels(tree) {
     }
   })
   return (node) => {
-    // Release only our own nodes on ref cleanup, including StrictMode and
-    // Suspense detaches. The optional stylesheet precedes the fixed children.
     if (parent) {
       for (const slot of slots) {
         slot.label.attach(null)
@@ -18781,7 +18350,6 @@ function listValue(xs) {
 function normalize(program, t, v, prior) {
   if (t.startsWith('?<'))
     return v == null ? null : normalize(program, t.slice(2, -1), v, prior ?? undefined)
-  // Prior values of this same field have already passed this validation.
   if (prior !== undefined && v === prior) return prior
   const scalar = scalarValue(t, v)
   if (scalar !== undefined) return scalar
@@ -18821,13 +18389,8 @@ function normalize(program, t, v, prior) {
     !Array.isArray(v) &&
     def.params.every((f) => Object.hasOwn(v, f.name) || f.type.startsWith('?<'))
   ) {
-    // Keep only declared fields, so a server can add a field before its clients
-    // know about it. Preserve identity only after checking every incoming field.
-    // A server can change a record even when it echoes the same ID and revision.
     let out = prior === undefined ? {} : prior
     for (const { name, type } of def.params) {
-      // An optional field can be absent. Never read an inherited member, such as
-      // toString, in its place.
       const next = normalize(program, type, Object.hasOwn(v, name) ? v[name] : undefined, prior?.[name])
       if (out === prior) {
         if (Object.is(next, prior[name])) continue
@@ -18847,7 +18410,6 @@ function normalize(program, t, v, prior) {
   throw TypeError('Expected a ' + t + ' value')
 }
 
-// Action branches hold steps of their own. Visit all of them in source order.
 function allSteps(steps) {
   return steps.flatMap((s) => (s.k === 'branch' ? [s, ...allSteps(s.yes), ...allSteps(s.no)] : [s]))
 }
@@ -18863,8 +18425,6 @@ function selectArm(node, value, env) {
 
 
 
-// True when an expression reads the named state field itself, such as
-// `rows = put(rows, id)`. A lambda parameter or match binding can shadow it.
 function readsOwnField(x, field, bound) {
   if (!x || typeof x !== 'object') return false
   if (Array.isArray(x)) return x.some((child) => readsOwnField(child, field, bound))
@@ -18878,11 +18438,6 @@ function readsOwnField(x, field, bound) {
   return false
 }
 
-// Both production renderers evaluate a write against its invocation-time
-// values. The manager owns ordering, cancellation, validation and rollback.
-// The rest of an action after its write is one confirmation. finish evaluates
-// that part and reports each edit it reaches. Without branches there is at most
-// one, which is all that a local renderer sends.
 function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, path) {
   const decl = ir.sources.find((s) => s.mutation && s.name === step.value.name)
   const proposed = path ? path.proposed : a.steps.find((s) => s.k === 'optimistic')
@@ -18896,8 +18451,6 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, pa
     for (const x of block?.changes ?? []) {
       const field = x.target.path[0]
       const value = run(x.value, { ...env, ...result })
-      // A direct assignment of the checked reply has already crossed the
-      // type boundary. A transformed value must still pass the field check.
       result[field] =
         checked !== undefined && checked === value && types[field] === decl.result
           ? checked
@@ -18906,9 +18459,6 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, pa
     return result
   }
   const optimistic = proposed ? patch(proposed, capture) : undefined
-  // A proposal derived from the field's previous value, such as an edited
-  // list, can be rebuilt when an overlapping write on that field settles.
-  // Other captured values keep their invocation-time meaning.
   let replay
   const earlier = {}
   for (const x of proposed?.changes ?? []) {
@@ -18922,8 +18472,6 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, pa
     }
     earlier[field] = optimistic[field]
   }
-  // Only use this transaction's own validated optimistic value as a hint.
-  // Never reuse the latest state for a reply to an older, overlapping write.
   const direct =
     optimistic &&
     step.name &&
@@ -18960,9 +18508,6 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, pa
         for (const x of block.changes) {
           const field = x.target.path[0]
           const values = { ...env, ...result, ...locals }
-          // A final edit that adjusts its own proposal, such as a list rebuilt
-          // with the saved title, is a change to the list too. Keep it
-          // replayable. A later edit builds on what this one leaves.
           const previous = rebased[field] ?? (whole.has(field) ? undefined : replay?.[field])
           if (previous && readsOwnField(x.value, field))
             rebased[field] = (current) =>
@@ -18979,8 +18524,6 @@ function dispatchMutation(ir, a, step, capture, types, mutations, reset, run, pa
   })
 }
 
-// Both sides check the entire named argument object. Rebuild it in declaration
-// order so the handler never receives extra properties supplied by a caller.
 function actionArguments(decl, raw, check) {
   if (
     !raw ||
@@ -18993,9 +18536,6 @@ function actionArguments(decl, raw, check) {
   return Object.freeze(Object.fromEntries(decl.params.map((p) => [p.name, check(p.type, raw[p.name])])))
 }
 
-// In-memory handlers often have no need for a signal. A transport may
-// still access its context after unmount, so remember cancellation even
-// before the first read. The same signal is returned on every access.
 function writeContext(job) {
   return {
     id: job.id,
@@ -19011,14 +18551,6 @@ function writeContext(job) {
   }
 }
 
-// Keep a confirmed value and the outstanding writes for each touched field.
-// A success retires older writes on that field. A rejection removes only its
-// own contribution. Ordinary local edits always supersede earlier requests.
-// A proposal computed from the field's previous value carries a replay
-// function. Overlapping writes stay in invocation order, including confirmed
-// ones that still have an older write open below them. When one settles, the
-// changes above it are rebuilt. The visible value is always the confirmed base
-// plus every write that has not been refused, in the order they were made.
 function rebuild(base, writes) {
   let current = base
   return writes.map((write) => {
@@ -19028,7 +18560,6 @@ function rebuild(base, writes) {
       try {
         value = write.replay(current)
       } catch {
-        // Keep the earlier proposal if it cannot be rebuilt.
       }
       next = { ...write, input: current, value }
     }
@@ -19036,7 +18567,6 @@ function rebuild(base, writes) {
     return next
   })
 }
-// Never equal to a field value, so the next rebuild always runs.
 const unbuilt = Symbol()
 const shown = (base, writes) =>
   writes.reduce((value, x) => (x.value === undefined ? value : x.value), base)
@@ -19071,8 +18601,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
     let owns = !fields.size
     for (const key of fields) {
       const prior = layers.get(key)
-      // A field with one writer needs only its base and the one proposed
-      // value. Promote it to an ordered map when requests actually overlap.
       if (!prior) {
         if (!start) continue
         const base = before.state[key]
@@ -19084,7 +18612,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       if (!start && !prior.writes) {
         if (id !== prior.id) continue
         owns = true
-        // A branch that was not taken leaves its reserved field unchanged.
         const value = Object.hasOwn(patch, key) ? patch[key] : prior.value
         changes[key] = success && value !== undefined ? value : prior.base
         next.delete(key)
@@ -19095,7 +18622,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
         { id: prior.id, value: prior.value, replay: prior.replay, input: base, open: true }
       ]
       if (start) {
-        // A final-only field reserves its place without hiding older values.
         const value = Object.hasOwn(patch, key) ? patch[key] : undefined
         const input = shown(base, writes)
         writes = [...writes, { id, value, replay: job.replay?.[key], input, open: true }]
@@ -19109,7 +18635,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
         const untouched = !explicit && !rebased && write.value === undefined
         if (!success || untouched) writes = writes.filter((x) => x !== write)
         else if (explicit || !write.replay) {
-          // A whole new value replaces everything older on this field.
           base = explicit ? patch[key] : write.value
           writes = writes.slice(at + 1)
         } else {
@@ -19118,7 +18643,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
           writes = writes.map((x) => (x === write ? settled : x))
         }
         writes = rebuild(base, writes)
-        // Nothing older can change these any more.
         while (writes.length && !writes[0].open) base = writes.shift().value
       }
       if (writes.length) next.set(key, { base, writes })
@@ -19133,8 +18657,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       pending,
       error: newest && !ignored ? error : before.status[action].error
     })
-    // Install bookkeeping only once the whole replacement view validates,
-    // before the first listener can dispatch another action.
     function install() {
       layers = next
       if (start) {
@@ -19220,8 +18742,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
       ) {
         error = 'No handler for ' + decl.name
       } else {
-        // Only this manager can abort the host signal. Resolve the local
-        // race directly, even for hosts that never listen or settle.
         const cancelled = new Promise((done) => {
           job.cancel = done
         })
@@ -19235,16 +18755,12 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
           job.rebased = result.rebased
           patch = result.patch
         } else if (reply?.ok === false && decl.failureType && Object.hasOwn(reply, 'failure')) {
-          // A typed refusal can only supply an error. Never reconcile,
-          // invalidate or repeat a write after a server rejection.
           const message = reject(check(decl.failureType, reply.failure))
           if (typeof message === 'string' && message.trim()) error = message.slice(0, 256)
         } else if (reply?.ok === false && typeof reply.error === 'string' && reply.error.trim())
           error = reply.error.slice(0, 256)
       }
     } catch {
-      // Transport exceptions may contain private details. Only explicit
-      // public rejection messages are visible in UI and history.
     } finally {
       job.cancel = null
     }
@@ -19268,7 +18784,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
     supersede(keys) {
       for (const key of keys) layers.delete(key)
     },
-    // Hot reload adopts only values that survive cancelling pending work.
     confirmed(state) {
       if (!layers.size) return state
       return Object.freeze({
@@ -19297,8 +18812,6 @@ function createMutationManager(options, { snapshot, publish, invalidate, check, 
 
 
 
-// Status objects live in the same per-mount environment as scalar fields.
-// Reuse the normal mutation protocol without constructing a full view snapshot.
 function localWrites(ir, c, options, bits, read, commit, actions, reset, run, report) {
   const fields = c.fields.filter((f) => f.k === 'state')
   const types = Object.fromEntries(fields.map((f) => [f.name, f.type]))
@@ -19353,8 +18866,6 @@ function localWrites(ir, c, options, bits, read, commit, actions, reset, run, re
 
 
 
-// Changes are staged against scalar fields and optional server-write statuses.
-// All mutable data below belongs to one mounted instance.
 function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
   const observer = options.onProfile ? createUpdateTrace(options, 'local', c.name) : null
   const { reset, run } = localEngine(ir, options.wasm !== false, observer)
@@ -19447,8 +18958,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
       if (checked !== env[key]) commit({ ...env, [key]: checked }, bits.get(key))
     })
   }
-  // Evaluate into scratch values first. A failing later expression must not
-  // publish even the first new label, nor advance state for the next click.
   function commit(next, dirty, install, edit) {
     reset()
     observer?.begin()
@@ -19469,17 +18978,12 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
     env = next
     for (const { cell, value } of changed) {
       cell.value = value
-      // A previously dormant arm has no server snapshot. Keep its first
-      // visible text stable for React just as for the initial tree.
       if (cell.text || cell.attachSpan) cell.initial ??= value
     }
-    // Queue React's structural work before publishing changed leaf text.
-    // Observers then see the new status and label in the same checkpoint.
     if (install) for (const { cell } of changed) if (cell.yes) cell.publish()
     for (const { cell } of changed) if (!install || !cell.yes) cell.publish()
     if (stats) observer.send(stats, [...new Set(changed.map(({ cell }) => cell.v.at))])
   }
-  // Control keys are fixed at compile time. Only ranges are non-scalar.
   function sameControl(a, b) {
     if (!a) return false
     for (const key in b)
@@ -19487,9 +18991,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
         return false
     return true
   }
-  // Branch decisions and leaf updates share one transaction. Never evaluate
-  // a hidden arm. When it becomes visible, refresh even those fields that
-  // changed while it was hidden. Child scopes are temporary and per call.
   function stage(nodes, data, dirty, entering, changed, edit) {
     for (const cell of nodes) {
       if (!entering && !(cell.subtree & dirty)) continue
@@ -19521,7 +19022,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
   const direct = new Set(plan.direct)
   let cursor = 0
   function subscribe(cell) {
-    // Fixed inputs publish via refs without subscribing through React.
     let listeners
     cell.subscribe = (fn) => {
       listeners ??= new Set()
@@ -19583,8 +19083,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
       cell.children = children(child.views)
       return cell
     }
-    // Only static style atoms pass the planner. The stylesheet already
-    // contains their values, so layout just needs the last rule per slot.
     cell.appearance = v.appearance
       ? mergeStyles(
           v.appearance.map((style) => ({
@@ -19612,11 +19110,7 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
       return out
     }
     if (text) {
-      // An uneditable row caption never needs a DOM ref or a publisher.
       if (row && !mask) return cell
-      // React always receives the same initial text, including during SSR.
-      // Frame owns just this childless widget's text. Reattach after Strict
-      // Mode or a hidden tree with the latest committed value.
       let node = null
       cell.publish = () => {
         if (!node) return
@@ -19675,8 +19169,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
     for (const key of Object.keys(values)) if (values[key] !== env[key]) dirty |= bits.get(key)
     if (dirty) commit({ ...env, ...values }, dirty)
   }
-  // React filters events on buttons whose original props say disabled.
-  // Delegate these fixed commands at the component root using live state.
   function click(event) {
     const button = buttons.get(event.target)
     if (button && !event.target.disabled && button.value.enabled !== false) button.value.onPress()
@@ -19684,8 +19176,6 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
   return { tree, setProps, click, dispose: writes?.dispose }
 }
 
-// Two unstyled text arms share one span. Keep the alert role, inspected
-// source offset and active text subscription together on each switch.
 function shareSpan(cell) {
   let current, node
   function sync() {
@@ -19710,9 +19200,6 @@ function shareSpan(cell) {
   }
 }
 
-// Only a value can change on these controls. React owns the actual
-// input and delivers changes. Keep its live value, native reset value and
-// range readout in sync, including after failed edits and reattachment.
 function attachInput(cell) {
   const range = cell.v.name === 'Slider'
   const toggle = cell.v.name === 'Toggle'
@@ -19744,7 +19231,6 @@ function attachInput(cell) {
     const before = cell.value
     if (range || toggle) change(event)
     else cell.bind(event.currentTarget.value)
-    // A failed transaction never publishes. Restore the committed value.
     if (cell.value === before) sync()
   }
   const publish = cell.publish
@@ -19847,7 +19333,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
     })
     React.useEffect(() => {
       if (!store.dispose) return
-      // Strict Mode reattaches in the same turn. Do not cancel that mount.
       store.active = true
       return () => {
         store.active = false
@@ -19857,10 +19342,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
       }
     }, [store])
     layout(() => {
-      // Initialization already normalized this React props object. A second
-      // pass here used to copy entire lists and publish a phantom update.
-      // Record replacements only after a successful commit, including when
-      // StrictMode replays effects or React reconnects a hidden tree.
       if (store.applied === inputs) return
       store.setProps(inputs)
       store.applied = inputs
@@ -19870,9 +19351,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
       design && Object.hasOwn(design.themes, host('frameTheme')) ? host('frameTheme') : design?.primary
     const mode = host('frameMode')
     const parts = host('partProps')
-    // The local row planner excludes component calls and dynamic styles.
-    // Each template has one inherited theme and part configuration during
-    // this render. Keep the cache render-local for changing host props.
     const templates = plan.rows ? new Map() : null
     function attributes(cell, skin) {
       const { v } = cell
@@ -19903,7 +19381,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           React.Fragment,
           { key },
           cell.rows.map((row) =>
-            // Let a single child carry the key, avoiding one fiber per row.
             row.children.length === 1
               ? draw(row.children[0], row.key, skin)
               : h(
@@ -19913,13 +19390,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
                 )
           )
         )
-      // Build each arm's elements on its first render, after its expressions
-      // have been evaluated. Parent renders make fresh caches for host props.
-      // A pair of plain text alternatives can share a host span, as in
-      // React. Keep separate keys for interactive content, parts and layouts.
       if (cell.yes) {
-        // React must see the same initial arm on a parent render. The ref
-        // owns subsequent label and role changes, even after a remount.
         if (cell.attachSpan)
           return draw((cell.initial ? cell.yes : cell.no)[0], key, skin, cell.attachSpan)
         const arm = (nodes, prefix) => {
@@ -19941,7 +19412,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
         )
       const attrs = attributes(cell, skin)
       if (cell.text) {
-        // A static label never changes while mounted, so React can own its text.
         const ref = sharedRef ?? (cell.mask ? cell.attach : undefined)
         if (v.name === 'ErrorText') return h('span', { key, role: 'alert', ...attrs, ref }, cell.initial)
         return h(v.name === 'Title' ? 'h2' : 'span', { key, ...attrs, ref }, cell.initial)
@@ -19952,7 +19422,6 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           { key, ...attrs },
           cell.children.map((item, i) => draw(item, i, skin))
         )
-      // Fixed controls have no hooks. Give their native root the key directly.
       if (cell.attachInput || cell.attachButton) return control(cell, { ...attrs, key }, cell.value)
       return h(Control, { key, cell, attrs })
     }

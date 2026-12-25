@@ -22,6 +22,10 @@ The [compiler guide](../../frame/docs/direct.md) walks through [Score.frame](Sco
 
 `npm run direct` measures [Counter.frame](Counter.frame) against its regular build and [MemoCounter.tsx](MemoCounter.tsx). It writes `direct-results.json`. Use `node direct.mjs --pack` with those results to generate an offline comparison, then `node verify-direct.mjs` to exercise it. Six fresh pages rotate three implementations. Each round has six warm-up and 24 measured batches of 400 actions per operation. The checks inside each interval verify the resulting values. Compressed sizes include the shared React libraries once per standalone bundle.
 
+## The repeated runtime
+
+`npm run runtime:repeat` builds the same small components alone and with a shared runtime, then times the load and first mount of each page. It writes `runtime-repeat.json`. Read the [recorded results](measurements/runtime-2.0/README.md), which also cover shared `Time` wording and the size of generated modules. Use `node runtime-repeat.mjs --smoke` for a quick check that both builds mount.
+
 ## Run
 
 Use Node 22 or 24. From this directory, install the pinned dependencies and run the behavior checks first.

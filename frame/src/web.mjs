@@ -11,6 +11,49 @@ import { mappedModule } from './source-map.mjs'
 function load(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8')
 }
+// The runtime is written to be read, and about an eighth of it is comment
+// lines. A generated module is not where anyone reads them, so they stay
+// behind. Only a line that holds nothing but a comment goes. A test compares
+// the code that is left with the original, token by token.
+export const runtimeFiles = [
+  'actions',
+  'catalog',
+  'collation',
+  'collections',
+  'controls',
+  'design',
+  'interop',
+  'island',
+  'local-eval',
+  'local-labels',
+  'local-react',
+  'local-rows',
+  'local-writes',
+  'machine',
+  'mutations',
+  'palette',
+  'parser',
+  'pool',
+  'react',
+  'resources',
+  'scalar',
+  'server',
+  'text-input',
+  'time',
+  'trails',
+  'update-trace',
+  'values'
+]
+export const withoutCommentLines = (text) =>
+  text
+    .split('\n')
+    .filter((line) => !/^\s*\/\//.test(line))
+    .join('\n')
+function runtimeSource(name) {
+  if (!runtimeFiles.includes(name))
+    throw Error('Add ' + name + ' to runtimeFiles, so its comments are checked')
+  return withoutCommentLines(load('./' + name + '.mjs'))
+}
 // Small offline packer for our own known ES modules. Source programs are serialized as data.
 // A type or clock name in the checked program means the time module is needed.
 // A false match from text in the program only costs its size.
@@ -59,7 +102,7 @@ function inlineRuntime(side, plan, sorts, controls, time) {
           ...(side === 'client' ? ['island'] : [])
         ]
   function part(name) {
-    const body = load('./' + name + '.mjs')
+    const body = runtimeSource(name)
     // The emitted targets read checked data. No target parses source.
     if (name === 'parser') return body.split('const forbidden =')[0]
     if (name === 'machine' && side === 'functions') return body.split('const initialStatus =')[0]
@@ -233,11 +276,11 @@ if(import.meta.hot) import.meta.hot.accept()
   if (options?.direct && !options.sourceMap && !shared) {
     const code = directModule(ir, plan, options.onDirectFallback)
     if (code) {
-      const resources = load('./resources.mjs')
+      const resources = runtimeSource('resources')
       return (
         directive +
         code +
-        load('./pool.mjs') +
+        runtimeSource('pool') +
         '\n' +
         resources.slice(resources.indexOf('export function jsonSource'))
       )
