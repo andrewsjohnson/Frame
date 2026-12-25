@@ -112,8 +112,11 @@ class TestParser extends Parser {
     const target = this.t,
       widget = this.name()
     if (!Object.hasOwn(widgets, widget)) fail(target, 'Unknown widget ' + widget, 'E1307')
-    if ((mode === 'enabled' || mode === 'disabled') && !['Button', 'Select'].includes(widget))
-      fail(site, 'Only Button and Select have an enabled state', 'E1307')
+    if (
+      (mode === 'enabled' || mode === 'disabled') &&
+      !['Button', 'Select', 'TextField', 'Toggle', 'Slider', 'Palette'].includes(widget)
+    )
+      fail(site, 'Only a control that can be turned off has an enabled state', 'E1307')
     this.need('(')
     let label
     if (this.t.v !== ')') {

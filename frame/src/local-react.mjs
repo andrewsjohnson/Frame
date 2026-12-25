@@ -469,6 +469,7 @@ export function createLocalComponent(React, ir, plan, options, helpers) {
           h('input', {
             type: 'range',
             'aria-label': p.label,
+            disabled: p.enabled === false,
             min: p.range[0],
             max: p.range[1],
             step: 1,
@@ -484,6 +485,7 @@ export function createLocalComponent(React, ir, plan, options, helpers) {
           p.label,
           h('input', {
             type: 'checkbox',
+            disabled: p.enabled === false,
             ...(direct ? { defaultChecked: p.value, ref: cell.attachInput } : { checked: p.value }),
             onChange: cell.change
           })

@@ -4147,6 +4147,8 @@ function createTextInput(React) {
       session.current = null
     }
     const paragraphs = p.lines != null
+    const errorId = React.useId()
+    const invalid = !!p.error
     const input = h(p.commitOnBlur || paragraphs ? 'textarea' : 'input', {
       ref: field,
       ...(paragraphs
@@ -4163,6 +4165,9 @@ function createTextInput(React) {
       autoComplete: p.autofill ?? autofill[p.kind] ?? 'off',
       maxLength: 65536,
       required: p.required ?? false,
+      disabled: p.enabled === false,
+      'aria-invalid': invalid || undefined,
+      'aria-describedby': invalid ? errorId : undefined,
       onChange: (e) => {
         if (p.commitOnBlur)
           setDraft(paragraphs ? e.currentTarget.value : e.currentTarget.value.replace(/[\r\n]+/g, ' '))
@@ -4183,7 +4188,15 @@ function createTextInput(React) {
         }
       }
     })
-    return p.showLabel ? h('label', { className: 'frame-field' }, h('span', {}, p.label), input) : input
+    const control = p.showLabel
+      ? h('label', { className: 'frame-field' }, h('span', {}, p.label), input)
+      : input
+    return h(
+      React.Fragment,
+      null,
+      control,
+      invalid && h('span', { id: errorId, className: 'frame-errortext frame-field-error' }, p.error)
+    )
   }
 }
 
@@ -4433,6 +4446,7 @@ function createReactHost(React, ir, defaults = {}) {
                 gesture.current = null
               },
               'aria-label': p.label,
+              disabled: p.enabled === false,
               min: p.range[0],
               max: p.range[1],
               step: 1,
@@ -4448,12 +4462,13 @@ function createReactHost(React, ir, defaults = {}) {
             p.label,
             h('input', {
               type: 'checkbox',
+              disabled: p.enabled === false,
               checked: p.value.value,
               onChange: (e) => bind(e.target.checked)
             })
           )
         case 'Select':
-          return drawSelect(h, p, attrs, key, bind)
+          return drawSelectField(React, p, attrs, key, bind)
         case 'Link':
           return drawLink(h, v, { key, ...attrs }, config.Link, (child) =>
             draw(child, owner, base, design, true)
@@ -4482,12 +4497,14 @@ function createReactHost(React, ir, defaults = {}) {
                   outlineOffset: 3
                 },
                 'aria-pressed': p.value.value === ink,
+                disabled: p.enabled === false,
                 onClick: () => bind(ink)
               })
             ),
             h('input', {
               type: 'color',
               'aria-label': 'Custom ' + p.label,
+              disabled: p.enabled === false,
               value: p.value.value,
               onChange: (e) => bind(e.target.value)
             })

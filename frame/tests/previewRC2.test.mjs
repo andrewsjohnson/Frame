@@ -31,7 +31,8 @@ test('Enter accepts a composed character without submitting, then ordinary Enter
     useSyncExternalStore: (_, get) => get(),
     useState: (v) => [v, () => {}],
     useEffect() {},
-    useRef: (current) => ({ current })
+    useRef: (current) => ({ current }),
+    useId: () => 'id'
   }
   const p = createLivePreview(react, ir)
   try {

@@ -47,7 +47,8 @@ Choose a unique quoted title and start each case with one `mount`. Supply litera
 | `expect Title("Count is 1")` | Find at least one matching widget in the rendered Frame tree, including nested components and slots. |
 | `expect Time("3 minutes ago")` | Find a `Time` by the words a reader sees. |
 | `expect absent Spinner()` | Require no spinner. Omit a widget label to match any label. |
-| `expect disabled Button("Reset")` | Require exactly one matching button and check its state. `enabled` works too. |
+| `expect disabled Button("Reset")` | Require exactly one matching control and check its state. `enabled` works too. This covers `Button`, `Select`, `TextField`, `Toggle`, `Slider` and `Palette`. A step cannot press, enter into or choose from a control that is off. |
+| `expect ErrorText("Enter your full name")` | Find error text, including a field's own `error:`. |
 | `expect calls api.search == 1` | Count actual calls started since mount, including ones later canceled. |
 | `expect state.count == 1` | Check a typed field on the mounted component. |
 | `expect save.pending == false` | Read action status. Use `expect save.error == none` or a string to check its error. |
