@@ -245,7 +245,8 @@ export function scan(source, offset = 0, unreadable = null) {
       let end = i + 1
       for (lex.lastIndex = end; end < source.length && source[end] !== '"' && !lex.test(source);)
         lex.lastIndex = ++end
-      i = bad(i, end, `Unexpected character '${source[i]}'`)
+      // Name the whole character. Half of an emoji is not text.
+      i = bad(i, end, `Unexpected character '${String.fromCodePoint(source.codePointAt(i))}'`)
       continue
     }
     const t = {

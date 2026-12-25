@@ -1667,7 +1667,7 @@ export function issueAt(error, source, ir) {
     (source
       .slice(at)
       .match(
-        /^(?:"(?:[^"\\\n]|\\.)*"|#[\da-fA-F]{6}|\d+px\b|\d+\.\d+|\w+|=>|->|==|!=|<=|>=|\+=|-=|\*=|&&|\|\||\.\.|.)/
+        /^(?:"(?:[^"\\\n]|\\.)*"|#[\da-fA-F]{6}|\d+px\b|\d+\.\d+|\w+|=>|->|==|!=|<=|>=|\+=|-=|\*=|&&|\|\||\.\.|[\ud800-\udbff][\udc00-\udfff]|.)/
       )?.[0] ??
       '')
   const issue = { code, message, hint, at, end: at + token.length }
