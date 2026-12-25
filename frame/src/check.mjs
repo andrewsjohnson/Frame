@@ -29,7 +29,8 @@ const controls = {
     'kind:String?',
     'autofill:String?',
     'lines:Int?',
-    'showLabel:Bool?'
+    'showLabel:Bool?',
+    'sensitive:Bool?'
   ],
   Button: ['label:String', 'onPress:Action', 'enabled:Bool?', 'quiet:Bool?'],
   Slider: ['label:String', 'value:Binding<Int>', 'range:Range'],
@@ -1723,6 +1724,11 @@ function validate(ir, probeAt, verifyJS, editor) {
     }
     if (lines && lines.value.k === 'literal' && (lines.value.value < 1 || lines.value.value > 50))
       fail(lines, 'lines must be from 1 to 50', 'E0416')
+    // The development tools decide what to hide from the program alone, before
+    // anyone types, so the mark cannot depend on a value.
+    const sensitive = arg('sensitive')
+    if (sensitive && (sensitive.value.k !== 'literal' || typeof sensitive.value.value !== 'boolean'))
+      fail(sensitive, 'sensitive: must be written as true or false', 'E0416')
   }
   // A fixed address is checked now. Any other one is checked as it renders.
   function checkAddress(v, name, image) {

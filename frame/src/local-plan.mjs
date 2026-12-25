@@ -277,7 +277,12 @@ export function localPlan(ir, explain) {
           (name === 'label' &&
             value.k === 'format' &&
             value.parts.every((x) => typeof x === 'string')) ||
-          (name === 'range' && value.op === '..' && value.a.k === 'literal' && value.b.k === 'literal')
+          (name === 'range' &&
+            value.op === '..' &&
+            value.a.k === 'literal' &&
+            value.b.k === 'literal') ||
+          // A mark for the development tools, which draws nothing.
+          (name === 'sensitive' && value.k === 'literal')
       )
     )
       (plan.direct ??= []).push(plan.views.length)

@@ -316,11 +316,18 @@ A branch is a pointer to its latest frame. Prior frames are shared across branch
 
 The state inspector and history never show text from a secret field. A field is secret when it is:
 
+- a `TextField` with `sensitive: true`
 - a `TextField` with `kind: "password"`
 - a `TextField` whose `autofill` asks for a password (`current-password`, `new-password`), a sign-in code (`one-time-code`) or a payment card (`cc-number`, `cc-csc`, `cc-exp`, `cc-exp-month`, `cc-exp-year`)
 - a `TextField` whose `autofill` is computed, because it could be any of these
 
-No other field is hidden. An email address, a name or a phone number stays readable.
+No other field is hidden. An email address, a name or a phone number stays readable unless you mark its field. Mark any field whose text should not appear on a shared screen or in a bug report, such as an access key or a patient's member number:
+
+```frame
+TextField("Member ID", bind member, sensitive: true)
+```
+
+The mark is for the tools only. The page shows what is typed, as it does for any field that is not a password. `sensitive: false` cannot unhide a password or a card field.
 
 The compiler follows a secret by name through the program. It hides every state field, derived value, action input, local value, loop item, model field and child input that can receive the text, along with anything computed from them. A call that receives the text has its reply and its error hidden, since a host can send the text back. Hidden values show as `••••••`, whatever their length, and an empty value still shows as empty. A list or record keeps its shape. A row key that could hold the text is hidden in step names.
 
@@ -335,6 +342,7 @@ This is a display safeguard for people building an app, not a security boundary.
 - the running app, including `debug.session` and anything the app itself draws
 - host functions, their logs, and the browser's own developer tools
 - stored data that a program writes with `store.write`
+- values that arrive from a host or a server and were never typed into a marked field
 - the message of a runtime error raised from a value
 
 Test files are written by hand and can be exported with their catalog, so use made-up values in them.
