@@ -1,5 +1,5 @@
 import { allSteps } from './values.mjs'
-import { timeFormat } from './time-format.mjs'
+import { timeFormat, patternFormat, relativeFormat } from './time-format.mjs'
 import { isTimeZone } from './controls.mjs'
 import { webAddress } from './controls.mjs'
 import { callbackEffects } from './callback-effects.mjs'
@@ -50,7 +50,15 @@ const controls = {
   Link: ['text:String', 'to:String', 'newTab:Bool?', 'current:Bool?'],
   Image: ['src:String', 'alt:String', 'contain:Bool?', 'eager:Bool?'],
   // T is a Date or an Instant.
-  Time: ['value:T', 'zone:String?', 'locale:String?', 'date:String?', 'time:String?']
+  Time: [
+    'value:T',
+    'zone:String?',
+    'locale:String?',
+    'date:String?',
+    'time:String?',
+    'pattern:String?',
+    'relative:Bool?'
+  ]
 }
 // Controls added after 1.0. A program's own declaration of the name wins.
 export const newerWidgets = new Set(['Select', 'Link', 'Image', 'Time'])
@@ -1754,22 +1762,62 @@ function validate(ir, probeAt, verifyJS, editor) {
       return text
     }
     const dayOnly = type === 'Date'
-    const date = written('date', 'medium', ['short', 'medium', 'long', 'none'])
-    const time = written(
-      'time',
-      dayOnly ? 'none' : 'short',
-      dayOnly ? ['none'] : ['short', 'medium', 'none']
-    )
-    if (date === 'none' && time === 'none')
-      fail(v, 'Time has nothing to show without a date or a time', 'E0420')
+    const locale = () => written('locale', 'en-US')
     const zone = given.get('zone')
-    if (zone) {
+    const checkZone = () => {
+      if (!zone) return
       if (dayOnly) fail(zone, 'A Date is the same day in every zone', 'E0420', 'Remove zone:.')
       const name = quoted(zone.value)
       const zoneType = read(zone.value, 'String')
       if (present(zoneType) !== 'String') expect(zone.value, zoneType, 'String')
-      if (name !== null && !isTimeZone(name))
-        fail(zone, 'Unknown time zone ' + name, 'E0420')
+      if (name !== null && !isTimeZone(name)) fail(zone, 'Unknown time zone ' + name, 'E0420')
+    }
+    const alone = (name, others, why) => {
+      for (const other of others)
+        if (given.has(other)) fail(given.get(other), name + ': ' + why + ', so remove ' + other + ':', 'E0420')
+    }
+    const relative = given.get('relative')
+    if (relative) {
+      if (relative.value.k !== 'literal' || typeof relative.value.value !== 'boolean')
+        fail(relative, 'relative: must be written as true or false', 'E0420')
+      read(relative.value, 'Bool')
+    }
+    if (relative?.value.value) {
+      alone('relative', ['zone', 'date', 'time', 'pattern'], 'counts from the present moment')
+      // The wording changes as time passes, which needs a running page.
+      if (server)
+        fail(
+          v,
+          'A server component cannot show a relative time',
+          'E0421',
+          'Show it in a client component, which keeps it up to date.'
+        )
+      v.clock = relativeFormat(locale())
+      if (!v.clock) fail(given.get('locale') ?? v, 'Time has no format for this locale', 'E0420')
+      return
+    }
+    const pattern = given.get('pattern')
+    if (pattern) {
+      alone('pattern', ['date', 'time'], 'replaces the styles')
+      checkZone()
+      const text = quoted(pattern.value)
+      if (text === null) fail(pattern, 'pattern: must be written in the program', 'E0420')
+      read(pattern.value, 'String')
+      v.clock = patternFormat(locale(), text, dayOnly)
+      if (typeof v.clock === 'string')
+        fail(v.clock.includes('locale') ? (given.get('locale') ?? v) : pattern, v.clock, 'E0420')
+    } else {
+      const date = written('date', 'medium', ['short', 'medium', 'long', 'none'])
+      const time = written(
+        'time',
+        dayOnly ? 'none' : 'short',
+        dayOnly ? ['none'] : ['short', 'medium', 'none']
+      )
+      if (date === 'none' && time === 'none')
+        fail(v, 'Time has nothing to show without a date or a time', 'E0420')
+      checkZone()
+      v.clock = timeFormat(locale(), date, time)
+      if (!v.clock) fail(given.get('locale') ?? v, 'Time has no format for this locale', 'E0420')
     }
     // Only a browser knows the reader's zone, and a server component stays there.
     if (server && !dayOnly && (!zone || isOptional(zone.value.type)))
@@ -1779,8 +1827,6 @@ function validate(ir, probeAt, verifyJS, editor) {
         'E0421',
         'Add zone:, or show it in a client component to use the zone of the reader.'
       )
-    v.clock = timeFormat(written('locale', 'en-US'), date, time)
-    if (!v.clock) fail(given.get('locale') ?? v, 'Time has no format for this locale', 'E0420')
   }
   function checkInlineBody(nodes, name) {
     for (const n of nodes) {
