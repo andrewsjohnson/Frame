@@ -1,4 +1,6 @@
 import { allSteps } from './values.mjs'
+import { timeFormat } from './time-format.mjs'
+import { isTimeZone } from './controls.mjs'
 import { webAddress } from './controls.mjs'
 import { callbackEffects } from './callback-effects.mjs'
 import { designChecker } from './style-check.mjs'
@@ -46,10 +48,12 @@ const controls = {
     'showLabel:Bool?'
   ],
   Link: ['text:String', 'to:String', 'newTab:Bool?', 'current:Bool?'],
-  Image: ['src:String', 'alt:String', 'contain:Bool?', 'eager:Bool?']
+  Image: ['src:String', 'alt:String', 'contain:Bool?', 'eager:Bool?'],
+  // T is a Date or an Instant.
+  Time: ['value:T', 'zone:String?', 'locale:String?', 'date:String?', 'time:String?']
 }
 // Controls added after 1.0. A program's own declaration of the name wins.
-export const newerWidgets = new Set(['Select', 'Link', 'Image'])
+export const newerWidgets = new Set(['Select', 'Link', 'Image', 'Time'])
 export const serverWidgets = Object.freeze([
   'Row',
   'Column',
@@ -59,7 +63,8 @@ export const serverWidgets = Object.freeze([
   'ErrorText',
   'Spinner',
   'Link',
-  'Image'
+  'Image',
+  'Time'
 ])
 export const widgets = Object.fromEntries(
   Object.entries(controls).map(([name, params]) => [
@@ -1710,6 +1715,73 @@ function validate(ir, probeAt, verifyJS, editor) {
     // An optional field can be cleared again.
     v.clearable = isOptional(bound)
   }
+  // The language and styles choose wording that is built into the program, so
+  // they are written out. The zone can be any expression.
+  function checkTime(v, read, scope, server) {
+    const params = widgets.Time
+    const given = new Map()
+    v.args.forEach((a, i) => {
+      if (!a.name) {
+        if (i) fail(a, 'Name this argument of Time', 'E1004', 'For example, zone: "Europe/Paris".')
+        a.name = 'value'
+      }
+      if (!params.some((p) => p.name === a.name))
+        fail(a, 'Unknown argument ' + a.name + ' in Time', 'E1001')
+      if (given.has(a.name)) fail(a, 'Repeated argument ' + a.name, 'E1002')
+      given.set(a.name, a)
+    })
+    const value = given.get('value')
+    if (!value) fail(v, 'Time needs a Date or an Instant', 'E1003')
+    const type = read(value.value, null)
+    if (!timeTypes.includes(type) || types.has(type))
+      fail(
+        value,
+        'Time needs a Date or an Instant, found ' + type,
+        'E0301',
+        isOptional(type) ? 'Show it inside if let, or supply a value with ??.' : ''
+      )
+    // Quoted text without interpolation, or null.
+    const quoted = (x) =>
+      x.k === 'format' && x.parts.every((p) => typeof p === 'string') ? x.parts.join('') : null
+    const written = (name, fallback, allowed) => {
+      const a = given.get(name)
+      if (!a) return fallback
+      const text = quoted(a.value)
+      if (text === null) fail(a, name + ': must be written in the program', 'E0420')
+      read(a.value, 'String')
+      if (allowed && !allowed.includes(text))
+        fail(a, name + ': is one of ' + allowed.join(', '), 'E0420')
+      return text
+    }
+    const dayOnly = type === 'Date'
+    const date = written('date', 'medium', ['short', 'medium', 'long', 'none'])
+    const time = written(
+      'time',
+      dayOnly ? 'none' : 'short',
+      dayOnly ? ['none'] : ['short', 'medium', 'none']
+    )
+    if (date === 'none' && time === 'none')
+      fail(v, 'Time has nothing to show without a date or a time', 'E0420')
+    const zone = given.get('zone')
+    if (zone) {
+      if (dayOnly) fail(zone, 'A Date is the same day in every zone', 'E0420', 'Remove zone:.')
+      const name = quoted(zone.value)
+      const zoneType = read(zone.value, 'String')
+      if (present(zoneType) !== 'String') expect(zone.value, zoneType, 'String')
+      if (name !== null && !isTimeZone(name))
+        fail(zone, 'Unknown time zone ' + name, 'E0420')
+    }
+    // Only a browser knows the reader's zone, and a server component stays there.
+    if (server && !dayOnly && (!zone || isOptional(zone.value.type)))
+      fail(
+        v,
+        'A server component needs a zone to write out an Instant',
+        'E0421',
+        'Add zone:, or show it in a client component to use the zone of the reader.'
+      )
+    v.clock = timeFormat(written('locale', 'en-US'), date, time)
+    if (!v.clock) fail(given.get('locale') ?? v, 'Time has no format for this locale', 'E0420')
+  }
   function checkInlineBody(nodes, name) {
     for (const n of nodes) {
       if (n.k === 'if') {
@@ -1719,7 +1791,7 @@ function validate(ir, probeAt, verifyJS, editor) {
       else if (n.k === 'widget' && comps.has(n.name)) continue
       else if (
         n.k === 'for' ||
-        ['Column', 'Row', 'Grid', 'Text', 'ErrorText', 'Spinner', 'Image'].includes(n.name)
+        ['Column', 'Row', 'Grid', 'Text', 'ErrorText', 'Spinner', 'Image', 'Time'].includes(n.name)
       )
         checkInlineBody(n.children ?? [], name)
       else fail(n, 'Use inline content inside ' + name, 'E1004')
@@ -1971,6 +2043,7 @@ function validate(ir, probeAt, verifyJS, editor) {
           fail(v, v.name + ' does not accept children')
         const read = (x, t) => infer(x, scope, 'view', t)
         if (v.name === 'Select') checkSelect(v, read)
+        else if (v.name === 'Time') checkTime(v, read, scope, server)
         else checkArgs(v, inputs, read)
         if (v.name === 'TextField') checkTextField(v)
         if (newerWidgets.has(v.name)) v.settles = true

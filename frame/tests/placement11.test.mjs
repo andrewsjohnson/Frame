@@ -114,6 +114,7 @@ test('server views support resources, matches, nested calls and keyed client com
     'Row',
     'Spinner',
     'Text',
+    'Time',
     'Title'
   ])
 })

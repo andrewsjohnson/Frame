@@ -4694,6 +4694,8 @@ function createReactHost(React, ir, defaults = {}) {
           )
         case 'Image':
           return drawImage(h, p, { key, ...attrs })
+        case 'Time':
+          return drawTime(h, p, { key, ...attrs }, useSyncExternalStore)
         case 'Palette':
           return h(
             'div',
