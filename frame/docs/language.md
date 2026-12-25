@@ -109,14 +109,45 @@ component Order(placed: Instant, clinicZone: String) {
 | `locale` | The language and region, `en-US` unless you write another. |
 | `date` | `"short"`, `"medium"` (the default), `"long"` or `"none"`. |
 | `time` | `"short"` (the default for an `Instant`), `"medium"`, which adds seconds, or `"none"`. |
+| `pattern` | Your own layout, such as `"EEE d MMM yyyy, HH:mm"`. It replaces `date` and `time`. |
+| `relative` | `true` writes how long ago or how far ahead, such as "3 minutes ago". |
 
 Frame never guesses a zone on the server. Without `zone`, or when it is `none`, the server sends an empty `<time datetime>` and the browser fills in the text using the reader's zone. That needs a client component, so a server component must name a zone. A `Date` takes no zone.
 
-`locale`, `date` and `time` are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. The host supplies only the zone rules, so a zone has to be known to both the server and the browser. An unknown zone in quotes is a compile error, and one that arrives while running is a runtime error. Prefer long-established names such as `Europe/Paris` over offsets such as `+05:30`, which older browsers reject. A program with its own `Time` component keeps it.
+A pattern is built from these letters. Anything that is not a letter is copied, and words go between single quotes, as in `"d MMM 'at' HH:mm"`. Two single quotes write one.
+
+| Letters | Meaning | Example |
+| --- | --- | --- |
+| `yyyy`, `yy` | Year | 2026, 26 |
+| `M`, `MM`, `MMM`, `MMMM` | Month | 3, 03, Mar, March |
+| `d`, `dd` | Day of the month | 8, 08 |
+| `EEE`, `EEEE` | Weekday | Sun, Sunday |
+| `H`, `HH` | Hour from 0 to 23 | 7, 07 |
+| `h`, `hh` | Hour from 1 to 12 | 7, 07 |
+| `m`, `mm`, `s`, `ss` | Minute and second | 5, 05 |
+| `a` | Morning or afternoon | AM |
+
+Names follow `locale`. A pattern for a `Date` cannot use the time letters.
+
+```frame
+component Posted(sent: Instant, due: Date) {
+    view {
+        Column {
+            Time(sent, relative: true)
+            Time(due, relative: true, locale: "fr-FR")
+            Time(sent, zone: "Europe/Paris", pattern: "EEEE d MMMM yyyy 'at' HH:mm")
+        }
+    }
+}
+```
+
+A relative time counts from the present moment, so only the browser writes it. The server sends an empty `<time datetime>`, and the page fills it in and keeps it current, checking every ten seconds. It needs a client component and takes no `zone`, `date`, `time` or `pattern`. Under a minute reads "now". After that it counts whole minutes, hours, days, weeks, months and years, where a day is 24 hours, a month 30 days and a year 365 days. A `Date` is compared with the reader's own calendar day, and reads "yesterday", "today" or "tomorrow" when it is one of those. Frame tests cannot see relative text, so test the value itself.
+
+`locale`, `date`, `time`, `pattern` and `relative` are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. The host supplies only the zone rules, so a zone has to be known to both the server and the browser. An unknown zone in quotes is a compile error, and one that arrives while running is a runtime error. Prefer long-established names such as `Europe/Paris` over offsets such as `+05:30`, which older browsers reject. A program with its own `Time` component keeps it.
 
 Years run from 0001 to 9999. Server and browser hold both types as ISO text, and TypeScript sees `string`. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with `perform clock.instant()`.
 
-A program that declares its own `Date` or `Instant` type keeps it, and a function of yours with one of these names takes precedence over the built-in. Relative text such as "3 minutes ago", written patterns, and reading a date back out of a zone are not built in yet.
+A program that declares its own `Date` or `Instant` type keeps it, and a function of yours with one of these names takes precedence over the built-in. Reading a date back out of a zone, a time of day on its own and a duration type are not built in yet.
 
 ### Text and list functions
 

@@ -56,7 +56,19 @@ export function formatTime(ms, zone, format) {
       if (kind === 'B') return format.months[month - 1]
       if (kind === 'P') return format.periods[hour]
       if (kind === 'y') return width ? String(year % 100).padStart(2, '0') : String(year)
-      const number = { M: month, d: day, m: minute, s: second, h: hours[format.cycle] }[kind]
+      // A written pattern names its months and weekdays itself.
+      if (kind === 'n') return width[month - 1]
+      if (kind === 'w')
+        return width[new Date(new Date(0).setUTCFullYear(year, month - 1, day)).getUTCDay()]
+      const number = {
+        M: month,
+        d: day,
+        m: minute,
+        s: second,
+        h: hours[format.cycle],
+        H: hour,
+        I: hours.h12
+      }[kind]
       return String(number).padStart(width, '0')
     })
     .join('')
@@ -73,10 +85,9 @@ export function settleControl(v, args, equal) {
     if (zone !== null && !isTimeZone(zone))
       throw new FrameError('R0604', 'Unknown time zone ' + zone, v.at)
     args.format = v.clock
-    args.text = zone === null ? null : formatTime(Date.parse(args.value), zone, v.clock)
-    delete args.locale
-    delete args.date
-    delete args.time
+    // Relative wording depends on the present moment, so only a browser writes it.
+    args.text = zone === null || v.clock.units ? null : formatTime(Date.parse(args.value), zone, v.clock)
+    for (const name of ['locale', 'date', 'time', 'pattern', 'relative']) delete args[name]
   }
   if (v.name !== 'Select') return
   const { options, key, text } = args
@@ -165,9 +176,78 @@ const readerZone = () => {
   }
   return reader
 }
+// How long ago, or how far ahead, in the words read from the language's rules.
+// A day is 24 hours, a week 7 days, a month 30 days and a year 365 days.
+export function relativeText(value, now, words) {
+  const count = (n, unit, past) => {
+    const { forms, pick } = words.units[unit][past ? 0 : 1]
+    const [before, after] = forms[parseInt(pick[n < pick.length ? n : 100 + (n % 100)], 36)]
+    // A form with one part is a word for the count, with no number in it.
+    if (after === undefined) return before
+    const digits =
+      words.group && n >= 1000 ? String(n).replace(/\B(?=(\d{3})+$)/g, words.group) : String(n)
+    return before + digits + after
+  }
+  const spans = (days, past) =>
+    days < 7
+      ? count(days, 2, past)
+      : days < 30
+        ? count(Math.floor(days / 7), 3, past)
+        : days < 365
+          ? count(Math.floor(days / 30), 4, past)
+          : count(Math.floor(days / 365), 5, past)
+  if (value.length === 10) {
+    // A date is compared with the reader's own calendar day.
+    const today = new Date(now)
+    const [y, m, d] = value.split('-').map(Number)
+    const days = Math.round(
+      (new Date(0).setUTCFullYear(y, m - 1, d) -
+        new Date(0).setUTCFullYear(today.getFullYear(), today.getMonth(), today.getDate())) /
+        86400000
+    )
+    return Math.abs(days) < 2 ? words.days[days + 1] : spans(Math.abs(days), days < 0)
+  }
+  const then = Date.parse(value)
+  const seconds = Math.floor(Math.abs(now - then) / 1000)
+  const past = then <= now
+  if (seconds < 60) return words.now
+  if (seconds < 3600) return count(Math.floor(seconds / 60), 0, past)
+  if (seconds < 86400) return count(Math.floor(seconds / 3600), 1, past)
+  return spans(Math.floor(seconds / 86400), past)
+}
+
+// One timer serves every relative time on the page, and stops with the last one.
+const waiting = new Set()
+let timer = null
+const refresh = () => waiting.forEach((notify) => notify())
+function sometimes(notify) {
+  waiting.add(notify)
+  if (waiting.size === 1) {
+    timer = setInterval(refresh, 10000)
+    globalThis.document?.addEventListener('visibilitychange', refresh)
+  }
+  return () => {
+    waiting.delete(notify)
+    if (waiting.size) return
+    clearInterval(timer)
+    globalThis.document?.removeEventListener('visibilitychange', refresh)
+  }
+}
+
 function ReaderTime({ h, store, attrs, args }) {
-  const zone = store(never, readerZone, () => null)
-  return h('time', attrs, zone && formatTime(Date.parse(args.value), zone, args.format))
+  // React draws again only when the wording itself changes.
+  const text = args.format.units
+    ? store(
+        sometimes,
+        () => relativeText(args.value, Date.now(), args.format),
+        () => null
+      )
+    : store(
+        never,
+        () => formatTime(Date.parse(args.value), readerZone(), args.format),
+        () => null
+      )
+  return h('time', attrs, text)
 }
 
 export function drawTime(h, args, attrs, store) {
