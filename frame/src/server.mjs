@@ -1,7 +1,7 @@
 import { mount, normalize, recoverResource } from './machine.mjs'
 import { resourceSnapshot, readRecoverable, resourceFailure } from './resources.mjs'
 import { emitCSS, styleAttributes } from './design.mjs'
-import { drawImage, drawLink } from './controls.mjs'
+import { drawImage, drawLink, drawTime } from './controls.mjs'
 
 // One request per page render. A key identifies a typed call, never a user
 // or a session. Neither resolved values nor in-flight work survive the request.
@@ -256,6 +256,8 @@ export function createServerPage(React, graph, Island, options = {}) {
           return drawLink(h, v, attrs, options.Link, (node) => draw(node, loading, true))
         case 'Image':
           return drawImage(h, v.args, attrs)
+        case 'Time':
+          return drawTime(h, v.args, attrs)
         case 'Row':
         case 'Grid':
         case 'Column':

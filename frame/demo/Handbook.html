@@ -1273,8 +1273,46 @@ component Example(start: Int = 2) {
 </tr>
 </tbody>
 </table></div>
+<h3 id="language--showing-dates-and-moments">Showing dates and moments</h3>
+<p><code>Time</code> writes a <code>Date</code> or an <code>Instant</code> for a reader.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Order(placed: Instant, clinicZone: String) {
+    view {
+        Column {
+            Time(placed, zone: clinicZone)
+            Time(placed)
+            Time(date(2026, 12, 24), locale: &quot;fr-FR&quot;, date: &quot;long&quot;)
+        }
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>zone</code></td>
+<td>A zone name such as <code>America/New_York</code>. The server writes the text in that zone.</td>
+</tr>
+<tr>
+<td><code>locale</code></td>
+<td>The language and region, <code>en-US</code> unless you write another.</td>
+</tr>
+<tr>
+<td><code>date</code></td>
+<td><code>&quot;short&quot;</code>, <code>&quot;medium&quot;</code> (the default), <code>&quot;long&quot;</code> or <code>&quot;none&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>time</code></td>
+<td><code>&quot;short&quot;</code> (the default for an <code>Instant</code>), <code>&quot;medium&quot;</code>, which adds seconds, or <code>&quot;none&quot;</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Frame never guesses a zone on the server. Without <code>zone</code>, or when it is <code>none</code>, the server sends an empty <code>&lt;time datetime&gt;</code> and the browser fills in the text using the reader's zone. That needs a client component, so a server component must name a zone. A <code>Date</code> takes no zone.</p>
+<p><code>locale</code>, <code>date</code> and <code>time</code> are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. The host supplies only the zone rules, so a zone has to be known to both the server and the browser. An unknown zone in quotes is a compile error, and one that arrives while running is a runtime error. Prefer long-established names such as <code>Europe/Paris</code> over offsets such as <code>+05:30</code>, which older browsers reject. A program with its own <code>Time</code> component keeps it.</p>
 <p>Years run from 0001 to 9999. Server and browser hold both types as ISO text, and TypeScript sees <code>string</code>. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with <code>perform clock.instant()</code>.</p>
-<p>A program that declares its own <code>Date</code> or <code>Instant</code> type keeps it, and a function of yours with one of these names takes precedence over the built-in. Time zones, localized formats and relative text are not built in yet.</p>
+<p>A program that declares its own <code>Date</code> or <code>Instant</code> type keeps it, and a function of yours with one of these names takes precedence over the built-in. Relative text such as &quot;3 minutes ago&quot;, written patterns, and reading a date back out of a zone are not built in yet.</p>
 <h3 id="language--text-and-list-functions">Text and list functions</h3>
 <p>Call these as functions or in a chain, as in <code>name.trim().length()</code>.</p>
 <div class="table"><table>
@@ -14638,6 +14676,8 @@ function createReactHost(React, ir, defaults = {}) {
           )
         case 'Image':
           return drawImage(h, p, { key, ...attrs })
+        case 'Time':
+          return drawTime(h, p, { key, ...attrs }, useSyncExternalStore)
         case 'Palette':
           return h(
             'div',

@@ -5,7 +5,7 @@ import { paint } from './trails.mjs'
 import { isFragment, checkHosts, checkReactEntry } from './interop.mjs'
 import { createPaletteTabs } from './palette.mjs'
 import { createTextInput } from './text-input.mjs'
-import { drawImage, drawLink, drawSelect } from './controls.mjs'
+import { drawImage, drawLink, drawSelect, drawTime } from './controls.mjs'
 
 // React and storage are provided by the application. No global DOM or disk access on import.
 export function createReactHost(React, ir, defaults = {}) {
@@ -280,6 +280,8 @@ export function createReactHost(React, ir, defaults = {}) {
           )
         case 'Image':
           return drawImage(h, p, { key, ...attrs })
+        case 'Time':
+          return drawTime(h, p, { key, ...attrs }, useSyncExternalStore)
         case 'Palette':
           return h(
             'div',
