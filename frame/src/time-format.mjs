@@ -24,7 +24,8 @@ export function timeFormat(locale, date, time) {
   const format = {}
   format.parts = []
   for (const { type, value } of formatter.formatToParts(at())) {
-    if (type === 'literal') format.parts.push(value)
+    // Every supported year is in the same era, so its name is fixed text.
+    if (type === 'literal' || type === 'era') format.parts.push(value)
     else if (type === 'year') format.parts.push(['y', value.length === 2 ? 2 : 0])
     else if (type === 'month' && !/^\d+$/.test(value)) {
       format.months = Array.from({ length: 12 }, (_, m) => part(at(m), 'month'))

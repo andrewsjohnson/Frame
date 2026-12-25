@@ -14,32 +14,39 @@ export function webAddress(address, image = false) {
   return (image ? imageSchemes : linkSchemes).includes(scheme) ? address : null
 }
 
-export function isTimeZone(zone) {
+// One clock per zone. Building one costs far more than reading it, and a list
+// can show thousands of moments. Zone names can come from data, so the set of
+// clocks is bounded.
+const clocks = new Map()
+function clockIn(zone) {
+  if (clocks.has(zone)) return clocks.get(zone)
+  let clock = null
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zone })
-    return true
-  } catch {
-    return false
-  }
+    clock = new Intl.DateTimeFormat('en-US', {
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric'
+    })
+  } catch {}
+  if (clocks.size >= 64) clocks.clear()
+  clocks.set(zone, clock)
+  return clock
 }
+
+export const isTimeZone = (zone) => clockIn(zone) !== null
 
 // The host supplies only the clock reading in a zone, as numbers. The wording
 // comes from the format written into the program.
 export function formatTime(ms, zone, format) {
   const read = {}
-  for (const { type, value } of new Intl.DateTimeFormat('en-US', {
-    calendar: 'gregory',
-    numberingSystem: 'latn',
-    timeZone: zone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric'
-  }).formatToParts(ms))
-    read[type] = +value
+  for (const { type, value } of clockIn(zone).formatToParts(ms)) read[type] = +value
   const { year, month, day, hour, minute, second } = read
   const hours = { h11: hour % 12, h12: hour % 12 || 12, h23: hour, h24: hour || 24 }
   return format.parts
@@ -147,7 +154,17 @@ export function drawImage(h, { src, alt, contain, eager }, attrs) {
 // Without a zone, the server sends the moment and no wording. The browser fills
 // it in with the reader's zone once the page is running.
 const never = () => () => {}
-const readerZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone
+// React asks for this several times for each moment it draws.
+let reader = null
+let readAt = 0
+const readerZone = () => {
+  const now = Date.now()
+  if (reader === null || now - readAt > 1000 || now < readAt) {
+    reader = new Intl.DateTimeFormat().resolvedOptions().timeZone
+    readAt = now
+  }
+  return reader
+}
 function ReaderTime({ h, store, attrs, args }) {
   const zone = store(never, readerZone, () => null)
   return h('time', attrs, zone && formatTime(Date.parse(args.value), zone, args.format))

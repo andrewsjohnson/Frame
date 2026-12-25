@@ -112,7 +112,7 @@ component Order(placed: Instant, clinicZone: String) {
 
 Frame never guesses a zone on the server. Without `zone`, or when it is `none`, the server sends an empty `<time datetime>` and the browser fills in the text using the reader's zone. That needs a client component, so a server component must name a zone. A `Date` takes no zone.
 
-`locale`, `date` and `time` are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. The host supplies only the zone rules. An unknown zone in quotes is a compile error, and one that arrives while running is a runtime error. A program with its own `Time` component keeps it.
+`locale`, `date` and `time` are written in the program. The compiler builds that language's month names and patterns into the app, so the server and every browser use the same words. The host supplies only the zone rules, so a zone has to be known to both the server and the browser. An unknown zone in quotes is a compile error, and one that arrives while running is a runtime error. Prefer long-established names such as `Europe/Paris` over offsets such as `+05:30`, which older browsers reject. A program with its own `Time` component keeps it.
 
 Years run from 0001 to 9999. Server and browser hold both types as ISO text, and TypeScript sees `string`. An instant arriving from a host with an offset is converted to UTC. Read the current moment in an action with `perform clock.instant()`.
 
