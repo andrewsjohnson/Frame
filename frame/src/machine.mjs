@@ -833,7 +833,7 @@ export function mount(ir, options = {}) {
         })
       )
       if (v.settles) {
-        settleControl(v, args, equal)
+        settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
         if (rendered > 4096) throw new FrameError('R0601', 'View exceeds 4096 nodes', v.at)
       }

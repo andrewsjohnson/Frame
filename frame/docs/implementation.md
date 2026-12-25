@@ -212,7 +212,7 @@ Hosted CI runs on every pull request and on every push to main. A pull request i
 | Relay React integration and browser smoke | `npm ci` from the lockfile, `npm test`, a fresh `Relay.html` identical to the checked-in file, then the keyboard and reflow checks in Chrome |
 | Handbook, playground and Tidepress smoke | `npm ci` from each lockfile, `npm audit` with no high finding, fresh handbook, playground and Tidepress files identical to the checked-in ones, then the browser checks |
 
-`verify-rc` also holds each generated module to 50 KiB of gzip.
+`verify-rc` also holds each generated module to 50 KiB of gzip. A generated module carries the runtime without its comment lines, which a test compares with the original token by token. The [recorded sizes](../../benchmarks/react/measurements/runtime-2.0/README.md) show what that leaves to spare.
 
 Three things are outside CI and are checked by hand before a release:
 

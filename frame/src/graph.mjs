@@ -1,6 +1,7 @@
 import { fail } from './parser.mjs'
 import { makeSheet } from './style-check.mjs'
 import { withCollations } from './collation-plan.mjs'
+import { withClocks } from './time-plan.mjs'
 
 // Follow resolved identifiers only. Calls, function values, and source
 // requests already have their canonical names after linking and lowering.
@@ -174,7 +175,7 @@ function subset(ir, used, entry) {
   const program = structuredClone(result)
   for (const c of program.components) c.owns = []
   splitDesign(ir, program)
-  return withCollations(program)
+  return withClocks(withCollations(program), ir.clocks)
 }
 
 export function splitProgram(ir) {

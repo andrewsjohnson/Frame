@@ -7,6 +7,7 @@ import { designChecker } from './style-check.mjs'
 import { checkPlacement } from './graph.mjs'
 import { linkScalars } from './wasm.mjs'
 import { sortLanguages, withCollations } from './collation-plan.mjs'
+import { withClocks } from './time-plan.mjs'
 import { collectErrors, parse, fail, FrameError } from './parser.mjs'
 
 // These signatures are shared by the checker, editor and hosts. '?' here means an optional argument.
@@ -2704,7 +2705,7 @@ function validate(ir, probeAt, verifyJS, editor) {
   else if (composition) ir.version = 7
   else if (extended) ir.version = 6
   checkPlacement(ir)
-  return withCollations(ir)
+  return withClocks(withCollations(ir))
 }
 export function compile(source, options = {}) {
   try {

@@ -99,14 +99,16 @@ export function formatTime(ms, zone, format) {
 
 // Hosts receive finished data. They never call back into the program, and an
 // address that could run code never reaches them.
-export function settleControl(v, args, equal) {
+export function settleControl(v, args, equal, clocks) {
   if (v.name === 'Link') args.to = webAddress(args.to)
   if (v.name === 'Image') args.src = webAddress(args.src, true)
   if (v.name === 'Time') {
     // Only an Instant, which ends in Z, reads differently from zone to zone.
     const fixed = !args.value.endsWith('Z')
     const zone = fixed ? 'UTC' : (args.zone ?? null)
-    args.format = v.clock
+    // The program keeps each wording once. A Time holds its place in that list.
+    const clock = typeof v.clock === 'number' ? clocks[v.clock] : v.clock
+    args.format = clock
     // Relative wording depends on the present moment, so only a browser writes it.
     // A time of day is read on any one day, and a date and time as written.
     const ms = Date.parse(
@@ -120,11 +122,11 @@ export function settleControl(v, args, equal) {
     // moment is still true in UTC, so that is written, and marked as such. A
     // page must not fail because one browser has older zone data than the server.
     args.text =
-      zone === null || v.clock.units
+      zone === null || clock.units
         ? null
         : isTimeZone(zone)
-          ? formatTime(ms, zone, v.clock)
-          : formatTime(ms, 'UTC', v.clock) + ' UTC'
+          ? formatTime(ms, zone, clock)
+          : formatTime(ms, 'UTC', clock) + ' UTC'
     for (const name of ['locale', 'date', 'time', 'pattern', 'relative']) delete args[name]
   }
   if (v.name !== 'Select') return
