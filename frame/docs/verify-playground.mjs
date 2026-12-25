@@ -146,6 +146,27 @@ try {
   // Going back restores what was typed, so the form still works.
   assert.equal(await page.getByRole('textbox', { name: 'Card', exact: true }).inputValue(), typed[1])
   console.log('secret fields stay hidden in the tools passed')
+  // A relative time is written by the browser, and a pattern with a zone by the program.
+  await page.goto('about:blank')
+  await page.goto(playground + '#Counter')
+  await field.fill(
+    `component App() {
+    state sent = toInstant("2020-03-08T07:05:00Z")
+    view {
+        if let moment = sent {
+            Time(moment, relative: true)
+            Time(moment, zone: "Asia/Tokyo", pattern: "EEE d MMM yyyy 'at' HH:mm")
+        }
+    }
+}
+`
+  )
+  await page.getByText('Sun 8 Mar 2020 at 16:05', { exact: true }).first().waitFor()
+  await page
+    .getByText(/^\d+ years ago$/)
+    .first()
+    .waitFor()
+  console.log('relative times and patterns passed')
   assert.deepEqual(errors, [])
   console.log('completion and live update passed')
 } finally {

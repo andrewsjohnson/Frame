@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { compile, createServerPage, mount, splitProgram, FrameError } from '../src/index.mjs'
 import { emitReact } from '../src/web.mjs'
-import { timeFormat } from '../src/time-format.mjs'
-import { drawTime, formatTime } from '../src/controls.mjs'
+import { patternFormat, relativeFormat, timeFormat } from '../src/time-format.mjs'
+import { drawTime, formatTime, relativeText } from '../src/controls.mjs'
 
 const one = (view, state = '') => {
   const m = mount(compile(`component A(at: Instant) { ${state} view { ${view} } }`), {
@@ -183,4 +183,214 @@ test('many moments in one zone share a clock', () => {
     Intl.DateTimeFormat = made
   }
   assert.equal(count, 501)
+})
+
+test('a written pattern places each part, with names in the chosen language', () => {
+  const text = (view) => one(view).text
+  assert.equal(
+    text(`Time(at, zone: "America/New_York", pattern: "EEE d MMM yyyy 'at' h:mm a")`),
+    'Sun 8 Mar 2026 at 3:30 AM'
+  )
+  assert.equal(text('Time(at, zone: "UTC", pattern: "yyyy-MM-dd HH:mm:ss")'), '2026-03-08 07:30:00')
+  assert.equal(text(`Time(at, zone: "Asia/Tokyo", pattern: "H 'o''clock', yy")`), "16 o'clock, 26")
+  // Beside a day, Russian writes the month in another form.
+  assert.equal(
+    text('Time(at, zone: "UTC", locale: "ru-RU", pattern: "EEEE d MMMM")'),
+    'воскресенье 8 марта'
+  )
+  assert.equal(text('Time(at, zone: "UTC", locale: "ru-RU", pattern: "MMMM yyyy")'), 'март 2026')
+  assert.equal(
+    text('Time(date(2026, 12, 24), locale: "fr-FR", pattern: "EEEE dd/MM/yy")'),
+    'jeudi 24/12/26'
+  )
+  // Without a zone the browser fills it in, as with the styles.
+  assert.equal(text('Time(at, pattern: "HH:mm")'), null)
+  // Every weekday name sits on its own day.
+  const days = patternFormat('en-US', 'EEEE', true)
+  for (let d = 1; d <= 7; d++) {
+    const ms = Date.UTC(2026, 1, d)
+    assert.equal(
+      formatTime(ms, 'UTC', days),
+      new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' }).format(ms)
+    )
+  }
+})
+
+test('a pattern or a relative time that cannot work is refused', () => {
+  const c = (view) => code(`component A(at: Instant, s: String) { view { ${view} } }`)
+  for (const view of [
+    'Time(at, pattern: "QQQ")',
+    'Time(at, pattern: "yyy")',
+    'Time(at, pattern: s)',
+    `Time(at, pattern: "'at")`,
+    'Time(at, pattern: "--")',
+    'Time(at, pattern: "yyyy", date: "long")',
+    'Time(date(2026, 1, 1), pattern: "HH")',
+    'Time(at, pattern: "yyyy", locale: "zz-ZZ")',
+    'Time(at, relative: true, zone: "UTC")',
+    'Time(at, relative: true, pattern: "yyyy")',
+    'Time(at, relative: s == "a")',
+    'Time(at, relative: true, locale: "zz-ZZ")'
+  ])
+    assert.equal(c(view), 'E0420', view)
+  for (const view of [
+    'Time(at, relative: true)',
+    'Time(at, relative: false, zone: "UTC")',
+    'Time(date(2026, 1, 1), relative: true)',
+    'Time(at, relative: true, locale: "fr-FR")'
+  ])
+    assert.equal(c(view), 'ok', view)
+  // The wording changes as time passes, and a server component is written once.
+  assert.equal(code('server component A(at: Instant) { view { Time(at, relative: true) } }'), 'E0421')
+  assert.equal(code('server component A(at: Instant) { view { Time(at, pattern: "HH") } }'), 'E0421')
+})
+
+test('relative wording matches the language rules for every count it can show', () => {
+  const locales =
+    'en-US fr-FR de-DE es-ES pt-BR it-IT nl-NL sv-SE pl-PL ru-RU uk-UA cs-CZ sl-SI lt-LT lv-LV ro-RO ar-EG he-IL ja-JP ko-KR zh-CN hi-IN tr-TR fi-FI cy-GB ga-IE'.split(
+      ' '
+    )
+  const now = Date.UTC(2026, 5, 15, 12)
+  const wrong = []
+  for (const locale of locales) {
+    const words = relativeFormat(locale)
+    const host = new Intl.RelativeTimeFormat(locale, { numeric: 'always', numberingSystem: 'latn' })
+    const check = (seconds, n, unit) => {
+      for (const sign of [-1, 1]) {
+        const built = relativeText(new Date(now + sign * seconds * 1000).toISOString(), now, words)
+        const expected = host.format(sign * n, unit)
+        if (built !== expected) wrong.push([locale, unit, sign * n, built, expected])
+      }
+    }
+    for (let n = 1; n < 60; n++) check(n * 60, n, 'minute')
+    for (let n = 1; n < 24; n++) check(n * 3600, n, 'hour')
+    for (let n = 1; n < 7; n++) check(n * 86400, n, 'day')
+    for (let n = 1; n <= 4; n++) check(n * 7 * 86400, n, 'week')
+    for (let n = 1; n <= 12; n++) check(n * 30 * 86400, n, 'month')
+    // Far more years than the table holds, to check that the words repeat.
+    for (let n = 1; n <= 7000; n += n < 400 ? 1 : 37) check(n * 365 * 86400, n, 'year')
+  }
+  assert.deepEqual(wrong.slice(0, 8), [])
+})
+
+test('relative text counts from the present, and a date from the day of the reader', () => {
+  const words = relativeFormat('en-US')
+  const now = Date.UTC(2026, 2, 8, 12)
+  const ago = (seconds) => relativeText(new Date(now - seconds * 1000).toISOString(), now, words)
+  assert.deepEqual(
+    [
+      0,
+      59,
+      60,
+      3599,
+      3600,
+      86399,
+      86400,
+      6 * 86400,
+      7 * 86400,
+      29 * 86400,
+      30 * 86400,
+      364 * 86400,
+      365 * 86400
+    ].map(ago),
+    [
+      'now',
+      'now',
+      '1 minute ago',
+      '59 minutes ago',
+      '1 hour ago',
+      '23 hours ago',
+      '1 day ago',
+      '6 days ago',
+      '1 week ago',
+      '4 weeks ago',
+      '1 month ago',
+      '12 months ago',
+      '1 year ago'
+    ]
+  )
+  assert.equal(relativeText(new Date(now + 90 * 60000).toISOString(), now, words), 'in 1 hour')
+  assert.equal(ago(2500 * 365 * 86400), '2,500 years ago')
+  const local = new Date(2026, 2, 8, 23, 30)
+  const day = (offset) => {
+    const d = new Date(2026, 2, 8 + offset)
+    const text = [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+      .map((n) => String(n).padStart(2, '0'))
+      .join('-')
+    return relativeText(text, local.getTime(), words)
+  }
+  assert.deepEqual([-400, -40, -8, -2, -1, 0, 1, 2, 10].map(day), [
+    '1 year ago',
+    '1 month ago',
+    '1 week ago',
+    '2 days ago',
+    'yesterday',
+    'today',
+    'tomorrow',
+    'in 2 days',
+    'in 1 week'
+  ])
+})
+
+test('relative times share one timer, redraw only when the words change, and stop', () => {
+  const format = relativeFormat('en-US')
+  const real = { setInterval, clearInterval, now: Date.now }
+  const timers = new Map()
+  let ids = 0
+  let clock = Date.UTC(2026, 2, 8, 12)
+  globalThis.setInterval = (run, ms) => (timers.set(++ids, { run, ms }), ids)
+  globalThis.clearInterval = (id) => timers.delete(id)
+  Date.now = () => clock
+  try {
+    const shown = []
+    const mount = (value) => {
+      const node = drawTime(h, { value, text: null, format }, { key: value })
+      let stop
+      const state = { text: undefined }
+      const store = (subscribe, client) => {
+        state.read = client
+        stop ??= subscribe(() => (state.text = client()))
+        return (state.text = client())
+      }
+      const drawn = node.type({ ...node.props, store })
+      shown.push(state)
+      assert.deepEqual([drawn.type, drawn.children], ['time', [state.text]])
+      return () => stop()
+    }
+    const stops = [
+      mount(new Date(clock - 30000).toISOString()),
+      mount(new Date(clock - 59 * 60000).toISOString())
+    ]
+    assert.deepEqual(
+      shown.map((s) => s.text),
+      ['now', '59 minutes ago']
+    )
+    assert.deepEqual(
+      [...timers.values()].map((t) => t.ms),
+      [10000]
+    )
+    clock += 30000
+    for (const { run } of timers.values()) run()
+    assert.deepEqual(
+      shown.map((s) => s.text),
+      ['1 minute ago', '59 minutes ago']
+    )
+    clock += 60000
+    for (const { run } of timers.values()) run()
+    assert.deepEqual(
+      shown.map((s) => s.text),
+      ['2 minutes ago', '1 hour ago']
+    )
+    stops[0]()
+    assert.equal(timers.size, 1)
+    stops[1]()
+    assert.equal(timers.size, 0)
+    // While React hydrates, the answer is the server's, which is no wording.
+    const node = drawTime(h, { value: '2026-03-08T11:00:00Z', text: null, format }, { key: 'k' })
+    const hydrating = node.type({ ...node.props, store: (subscribe, client, server) => server() })
+    assert.deepEqual(hydrating.children, [null])
+  } finally {
+    Object.assign(globalThis, { setInterval: real.setInterval, clearInterval: real.clearInterval })
+    Date.now = real.now
+  }
 })
