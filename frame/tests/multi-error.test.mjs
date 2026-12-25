@@ -395,3 +395,94 @@ test('parser resumes at indented peer declarations', () => {
     at
   )
 })
+
+const gaps = marked(`fn one() -> String = ^"never closed
+fn two( ^-> Int = 2
+
+component A() {
+    state name = "ok"
+    view {
+        Text(name ^§§ 1)
+        Text(1 +)
+    }
+}
+
+fn three() -> Int = 3 ^+
+fn four() -> Int = ^constructor
+`)
+
+test('text that cannot be read is reported with the problems in other declarations', (t) => {
+  everywhere(t, gaps, ['"', '->', '§', '+', 'constructor'])
+  const errors = failures(() => compile(gaps.source))
+  assert.deepEqual(
+    errors.map((e) => e.message),
+    [
+      'Unclosed string',
+      'Expected a name, found ->',
+      "Unexpected character '§'",
+      'Expected a value after +',
+      'Reserved identifier constructor'
+    ]
+  )
+})
+
+test('a declaration that holds unreadable text reports nothing else', () => {
+  // Everything after the open string on its line is lost, including a brace.
+  const source = `component A() {
+    state a = "open
+    state b = 1 +
+    view { Text(nope) Text("x" §) }
+}
+fn fine() -> Int = 1
+component B() { view { Text("b") } }
+`
+  const errors = failures(() => compile(source))
+  assert.deepEqual(
+    errors.map((e) => [e.message, e.at]),
+    [['Unclosed string', source.indexOf('"open')]]
+  )
+})
+
+test('the first problem is the one a file with unreadable text always reported', () => {
+  const source = `fn early( -> Int = 1
+fn late() -> Int = 2 @ 3
+fn last() -> String = "open
+component A() { view { Text("a") } }
+`
+  const errors = failures(() => compile(source))
+  assert.deepEqual(
+    errors.map((e) => source.slice(e.at, e.at + 2)),
+    ['@ ', '->', '"o']
+  )
+  // One run of strange characters is one problem, and so is one declaration.
+  const flood = 'fn a() -> Int = ¤¤¤ ¤ ¤¤ 1 ¤\n'.repeat(30) + 'component A() { view { Text("a") } }\n'
+  assert.equal(failures(() => compile(flood)).length, maxErrors)
+  assert.equal(
+    failures(() => compile('fn a() -> Int = ¤¤¤ ¤ ¤¤ 1 ¤\ncomponent A() { view { Text("a") } }')).length,
+    1
+  )
+})
+
+test('unreadable text in a module is reported in its own file, with its neighbours', () => {
+  const show = (files) =>
+    failures(() => compileProject(files, 'App.frame')).map((e) => [e.file, e.message])
+  const app = 'import { one } from "./lib"\ncomponent App() { view { Text("{one()}") } }\n'
+  assert.deepEqual(
+    show({
+      'App.frame': app,
+      'lib.frame': 'export fn one() -> Int = 1 @ 2\nexport fn two( -> Int = 1\n'
+    }),
+    [
+      ['lib.frame', "Unexpected character '@'"],
+      ['lib.frame', 'Expected a name, found ->']
+    ]
+  )
+  // An import has to be read before anything else can be.
+  const lib = { 'lib.frame': 'export fn one() -> Int = 1\n' }
+  assert.deepEqual(show({ 'App.frame': app.replace('"./lib"', '"./lib'), ...lib }), [
+    ['App.frame', 'Unclosed string']
+  ])
+  assert.deepEqual(show({ 'App.frame': app.replace('one }', 'one § }'), ...lib }), [
+    ['App.frame', "Unexpected character '§'"]
+  ])
+})

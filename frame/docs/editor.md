@@ -83,7 +83,7 @@ Cart.frame:8:14  E0202  Unknown name coupon
 | Where | What is reported |
 | --- | --- |
 | Syntax | One problem per top-level declaration. Checking resumes at the next declaration that starts a line |
-| Text the scanner cannot read, such as an unclosed string | The first problem in the file |
+| Text that cannot be read, such as an unclosed string or a stray character | That text, once for the declaration that holds it, and nothing else from that declaration. The first one in the file is listed first. An unclosed string ends at the end of its line |
 | Imports and exports | Each import that fails, and problems in every file that can be read |
 | Functions, parameters and fields | One problem per function, declaration signature, field and `let` |
 | Actions | One problem per `let`, condition, assignment and branch step. For a call, one in its arguments and one for a missing or wrong `recover` |

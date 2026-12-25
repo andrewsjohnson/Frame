@@ -209,23 +209,45 @@ export function* interpolations(text) {
 // JSON has no escape for a brace. "\{" and "\}" spell literal braces.
 export const unescapeString = (s) =>
   JSON.parse('"' + s.replace(/\\([^])/g, (pair, c) => (c === '{' || c === '}' ? c : pair)) + '"')
-export function scan(source, offset = 0) {
+// Text that cannot be read normally stops the scan. Given a list, the scan
+// notes the problem there, leaves a token in its place and carries on, so the
+// declarations around it can still be checked.
+export function scan(source, offset = 0, unreadable = null) {
   const tokens = [],
     memo = new Map()
   const lex =
     /(\s+|\/\/[^\n]*)|([A-Za-z_][\w]*)|([0-9]+\.[0-9]+)|([0-9]+)|(#[a-fA-F0-9]{6}\b)|("(?:[^"\\\n]|\\.)*")|(=>|->|==|!=|<=|>=|\+=|-=|\*=|&&|\|\||\?\?|\.\.|[(){}\[\]|:,.!?<>=+*%\/-])/y
+  const bad = (at, end, message) => {
+    const error = new FrameError('E0100', message, offset + at)
+    if (!unreadable) throw error
+    unreadable.push(error)
+    tokens.push({ at: offset + at, v: source.slice(at, end), k: 'unreadable' })
+    return end
+  }
   let i = 0
   while (i < source.length) {
     lex.lastIndex = i
     const m = lex.exec(source)
     if (m?.[6] || source[i] === '"') {
       const end = stringEnd(source, i, memo)
-      if (end < 0) fail({ at: offset + i }, 'Unclosed string')
+      if (end < 0) {
+        // A string ends on its own line, so the next line can be read again.
+        const line = source.indexOf('\n', i)
+        i = bad(i, line < 0 ? source.length : line, 'Unclosed string')
+        continue
+      }
       tokens.push({ at: offset + i, v: source.slice(i, end), k: 'string' })
       i = end
       continue
     }
-    if (!m) fail({ at: offset + i }, `Unexpected character '${source[i]}'`)
+    if (!m) {
+      // Several such characters in a row are one problem.
+      let end = i + 1
+      for (lex.lastIndex = end; end < source.length && source[end] !== '"' && !lex.test(source);)
+        lex.lastIndex = ++end
+      i = bad(i, end, `Unexpected character '${source[i]}'`)
+      continue
+    }
     const t = {
       at: offset + i,
       v: m[0],
@@ -243,9 +265,9 @@ export function scan(source, offset = 0) {
                   ? 'string'
                   : 'punc'
     }
-    if (t.k === 'id' && forbidden.has(t.v)) fail(t, 'Reserved identifier ' + t.v)
-    if (!m[1]) tokens.push(t)
     i = lex.lastIndex
+    if (t.k === 'id' && forbidden.has(t.v)) bad(t.at - offset, i, 'Reserved identifier ' + t.v)
+    else if (!m[1]) tokens.push(t)
   }
   tokens.push({ at: offset + i, k: 'end', v: '<end>' })
   return tokens
@@ -312,8 +334,9 @@ function lowerSteps(steps, top = false) {
 }
 const declarationStart = /^(?:component|server|client|react|style|theme|model|type|source|js|fn|record)$/
 export class Parser {
-  constructor(source, offset = 0) {
-    this.ts = scan(source, offset)
+  constructor(source, offset = 0, unreadable = null) {
+    this.ts = scan(source, offset, unreadable)
+    this.unreadable = unreadable
     this.i = 0
     this.source = source
     this.offset = offset
@@ -1296,15 +1319,29 @@ export class Parser {
         )
     }
     const errors = collectErrors()
+    // The first unreadable text is the first problem, as it was when the scan
+    // stopped there.
+    if (this.unreadable?.length) errors.add(this.unreadable[0])
+    // A declaration that holds unreadable text reports that text alone.
+    // Whatever else goes wrong inside it follows from the gap.
+    let next = 0
+    const unread = (from) => {
+      while (next < this.unreadable?.length && this.unreadable[next].at < this.ts[from].at) next++
+      const error = this.unreadable?.[next]
+      return error && error.at < this.t.at ? error : null
+    }
     while (this.t.k !== 'end' && !errors.full) {
       const start = this.i
+      let failure = null
       try {
         declaration()
       } catch (error) {
         if (!(error instanceof FrameError)) throw error
-        errors.add(error)
+        failure = error
         this.skipDeclaration(start)
       }
+      const gap = unread(start)
+      if (gap ?? failure) errors.add(gap ?? failure)
     }
     errors.finish()
     const entry = components.findLast((c) => !c.react)?.name
@@ -1324,7 +1361,7 @@ export class Parser {
 }
 export function parse(source, { module = false } = {}) {
   if (source.length > 100000) throw new FrameError('E0102', 'Source exceeds 100,000 characters')
-  return new Parser(source).program(module)
+  return new Parser(source, 0, []).program(module)
 }
 
 // Both explicit signatures and type-inferred imports use this grammar.
