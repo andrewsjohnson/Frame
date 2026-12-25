@@ -92,6 +92,60 @@ try {
   assert.equal(await park.getAttribute('href'), 'https://www.nps.gov/zion/')
   assert.equal(await park.getAttribute('rel'), 'noopener noreferrer')
   console.log('select, link and image passed')
+  // Secrets typed into the preview must not appear in any tool beside it.
+  await page.goto('about:blank')
+  await page.goto(playground + '#Counter')
+  await field.fill(
+    `component App() {
+    state password = ""
+    state card = ""
+    state kept = ""
+    state count = 0
+    let loud = password.upper()
+    action save() { edit { kept = password + card count += 1 } }
+    view {
+        TextField("Password", bind password, kind: "password")
+        TextField("Card", bind card, autofill: "cc-number")
+        Button("Save", onPress: save)
+        Text("{count} saved")
+    }
+}
+`
+  )
+  await page.waitForFunction(
+    () =>
+      document.querySelector('textarea[aria-autocomplete=list]').getAttribute('aria-invalid') === 'false'
+  )
+  const typed = ['Zq9-canary-Xk7', '4111-canary-1111']
+  await page.getByRole('textbox', { name: 'Password', exact: true }).fill(typed[0])
+  await page.getByRole('textbox', { name: 'Card', exact: true }).fill(typed[1])
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByText('1 saved', { exact: true }).first().waitFor()
+  // The fields themselves hold the text. Everything readable around them is checked.
+  const shown = () =>
+    page.evaluate(() =>
+      [
+        document.body.innerText,
+        ...[...document.querySelectorAll('[title], [aria-label]')].map(
+          (x) => x.title + ' ' + x.getAttribute('aria-label')
+        )
+      ].join('\n')
+    )
+  const tools = [/^State$/, /^Updates$/, /^Computations$/, /^History/]
+  for (const name of tools) {
+    await page.getByRole('button').filter({ hasText: name }).first().click()
+    const text = await shown()
+    // Computations lists names and counts, with no values to hide.
+    if (!name.test('Computations')) assert.match(text, /••••••/, String(name))
+    for (const secret of typed)
+      assert.ok(
+        !text.toLowerCase().includes(secret.toLowerCase()),
+        secret + ' is visible in ' + name.source
+      )
+  }
+  // Going back restores what was typed, so the form still works.
+  assert.equal(await page.getByRole('textbox', { name: 'Card', exact: true }).inputValue(), typed[1])
+  console.log('secret fields stay hidden in the tools passed')
   assert.deepEqual(errors, [])
   console.log('completion and live update passed')
 } finally {

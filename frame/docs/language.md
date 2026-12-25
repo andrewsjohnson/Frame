@@ -431,8 +431,8 @@ Only non-key fields can be edited through a row. Binding a whole row, a computed
 | `submitEnabled: Bool` | Gates the submit action. Defaults to true. |
 | `commitOnBlur: Bool` | Defaults to false for immediate updates. When true, keep a local draft, commit on Enter or focus loss, and cancel with Escape. |
 | `required: Bool` | A blank or whitespace-only value cannot submit. In deferred mode it also cancels the edit. |
-| `kind: String` | `"text"`, `"email"`, `"password"`, `"search"`, `"tel"` or `"url"`. Phones show a matching keyboard. The bound value is always a String. The development state inspector and history mask password fields and statically tracked derived values, including results and error messages of calls receiving them. This is best-effort display redaction, not a security boundary; runtime state, host adapters, logs and application-rendered text can still contain the real values. |
-| `autofill: String` | An HTML autocomplete value, such as `"name"` or `"new-password"`. Email, password, tel and url kinds have a default. Other fields turn autofill off. |
+| `kind: String` | `"text"`, `"email"`, `"password"`, `"search"`, `"tel"` or `"url"`. Phones show a matching keyboard. The bound value is always a String. The development tools hide what is typed into a password field. See [what the tools hide](implementation.md#what-the-development-tools-hide). |
+| `autofill: String` | An HTML autocomplete value, such as `"name"` or `"new-password"`. Email, password, tel and url kinds have a default. Other fields turn autofill off. A field that asks for a password, a sign-in code or a payment card is hidden in the development tools, as a password field is. |
 | `lines: Int` | Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
 | `showLabel: Bool` | Show the label above the field. It stays visible while people type. Defaults to false. |
 

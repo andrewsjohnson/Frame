@@ -160,3 +160,139 @@ client component A() {
   stop()
   debug.dispose()
 })
+
+// Each program moves secret text somewhere else in a different way. The text
+// must reach that place while running, and no debugging display may show it.
+const canary = 'Zq9-canary-Xk7'
+const forms = [
+  canary,
+  canary.toUpperCase(),
+  canary.toLowerCase(),
+  canary.slice(0, 6),
+  String(canary.length * 1000 + 7)
+]
+const cases = {
+  fn: [`fn shout(s: String) -> String = s.upper()
+component A() { state password = "" let x = shout(password) let y = "pw {password}" let n = password.length() * 1000 + 7
+ view { TextField("P", bind password, kind: "password") Text(x) } }`, []],
+  record: [`record User { name: String, pass: String }
+component A() { state password = "" state user = User("a", "") state users: List<User> = [] state log: List<String> = []
+ action save() { edit { user = User("a", password) users = users.append(User("b", password)) log = log.append(password) } }
+ action patch() { edit { user.pass = password } }
+ view { TextField("P", bind password, kind: "password") Button("s", onPress: save) } }`, ['save', 'patch']],
+  param: [`component A() { state password = "" state kept = "" state other = ""
+ action keep(v: String) { edit { kept = v } }
+ action two(v: String) { let w = v.upper() edit { other = w } }
+ view { TextField("P", bind password, kind: "password") Button("s", onPress: keep(password)) Button("t", onPress: two(password)) } }`, [['keep', canary], ['two', canary]]],
+  child: [`component Kid(title: String, onSend: Action<String>) { state seen = "" let big = title.upper()
+ action go() { edit { seen = title } }
+ view { Text(big) Button("go", onPress: go) Button("send", onPress: onSend(title)) } }
+component A() { state password = "" state got = ""
+ action take(v: String) { edit { got = v } }
+ view { TextField("P", bind password, kind: "password") Kid(title: password, onSend: take) } }`, [['take', canary]]],
+  model: [`model Vault() { state code = "" state copy = "" let loud = code.upper() action stash(v: String) { edit { copy = v } } action dup() { edit { copy = code } } }
+component A() { own vault = Vault() own spare = Vault() state password = "" let seen = vault.code let also = vault.loud
+ view { TextField("C", bind vault.code, kind: "password") TextField("P", bind password, kind: "password") Button("d", onPress: vault.dup) Button("s", onPress: spare.stash(password)) } }`, ['vault$dup', ['spare$stash', canary]]],
+  branch: [`component A() { state password = "" state a = "" state b = "" state c: String? = none state d = ""
+ action go() { if password.length() > 3 { let t = password edit { a = t } } else { edit { a = "short" } }
+   if let v = c { edit { d = v } }
+   edit { b = if password == "x" { "X" } else { password } c = password } }
+ view { TextField("P", bind password, kind: "password") Button("g", onPress: go) } }`, ['go', 'go']],
+  lists: [`component A() { state password = "" state items = ["a", "b"] state picked: List<String> = [] state idx = 0
+ let hits = items.filter(i => i.contains(password)) let mapped = items.map(i => i + password) let sorted = items.sortBy(i => i + password)
+ let joined = mapped.join(",")
+ action pick() { edit { picked = items.map(i => password + i) } }
+ view { TextField("P", bind password, kind: "password") Button("p", onPress: pick) for m in mapped key m { Text(m) } } }`, ['pick']],
+  rows: [`record Key { id: Int, value: String, note: String }
+component A() { state keys = [Key(1, "", "n")] state copy: List<Key> = [] state names: List<String> = []
+ action snap() { edit { copy = keys names = keys.map(k => k.value) } }
+ view { for k in keys key k.id { TextField("Key", bind k.value, kind: "password") } Button("s", onPress: snap) for c in copy key c.value { Text(c.note) } } }`, ['snap']],
+  match: [`type Cred = Empty | Pass(String)
+fn wrap(s: String) -> Cred = if s == "" { Empty } else { Pass(s) }
+component A() { state password = "" state out = "" state cred: Cred = Empty
+ let c = wrap(password) let shown = match c { Empty => "" Pass(p) => p }
+ action go() { edit { cred = wrap(password) } }
+ action read() { edit { out = match cred { Empty => "" Pass(p) => p } } }
+ view { TextField("P", bind password, kind: "password") Button("g", onPress: go) Button("r", onPress: read) } }`, ['go', 'read']],
+  optimistic: [`server action api.save(v: String) -> String
+client component A() { state password = "" state saved = "" state shadow = ""
+ single action save() { let sent = password try await store.write(sent) edit { saved = sent } }
+ action send() { let r = try await api.save(password) edit { shadow = r } }
+ view { TextField("P", bind password, kind: "password") Button("s", onPress: save) } }`, ['save', 'send']],
+  optim2: [`server action api.rename(id: Int, title: String) -> String
+client component A() { state password = "" state title = "" state seen = ""
+ action go() { let next = password optimistic { title = next } let accepted = try await api.rename(2, next) edit { title = accepted seen = accepted } }
+ view { TextField("P", bind password, kind: "password") Button("g", onPress: go) } }`, ['go']],
+  keycanary: [`record Tok { id: String, n: Int }
+component A() { state password = "" state toks: List<Tok> = []
+ action add() { edit { toks = toks.append(Tok(password, 1)) } }
+ view { TextField("P", bind password, kind: "password") Button("a", onPress: add) for t in toks key t.id { Slider("n", bind t.n, 0..9) } } }`, ['add', 'ROW']],
+  grand: [`component Leaf(onDone: Action<String>) { state pin = "" view { TextField("Pin", bind pin, kind: "password") Button("d", onPress: onDone(pin)) } }
+component Mid(onDone: Action<String>) { state last = "" action relay(v: String) { edit { last = v } } view { Leaf(onDone: onDone) Leaf(onDone: relay) } }
+component A() { state got = "" action take(v: String) { edit { got = v } } view { Mid(onDone: take) Text("x") } }`, [['take', canary], 'FILL']],
+  rowkid: [`record Key { id: Int, value: String }
+component Secret(value: Binding<String>, label: String) { view { TextField(label, bind value, kind: "password") } }
+component A() { state keys = [Key(1, "")] state flat = "" action snap() { edit { flat = keys.map(k => k.value).join(",") } }
+ view { for k in keys key k.id { Secret(value: bind k.value, label: "K") } Button("s", onPress: snap) } }`, ['FILL', 'snap']],
+  lambda: [`component A() { state password = "" state out = "" let f = (s: String) => s + password let z = f("a")
+ action go() { let h = (s: String) => s + password edit { out = h("b") } }
+ view { TextField("P", bind password, kind: "password") Button("g", onPress: go) } }`, ['go']],
+  autofill: [`component A() { state card = "" state otp = "" state pw2 = "" let masked = card.upper()
+ view { TextField("Card", bind card, autofill: "cc-number") TextField("Code", bind otp, autofill: "one-time-code") TextField("New", bind pw2, autofill: "new-password") } }`, []],
+  twofields: [`component Inner(value: Binding<String>) { state mirror = "" action m() { edit { mirror = value } } view { TextField("x", bind value) Button("m", onPress: m) } }
+component A() { state password = "" view { TextField("P", bind password, kind: "password") Inner(value: bind password) } }`, []],
+}
+
+const eachNode = (node, visit) => {
+  if (!node || typeof node !== 'object') return
+  visit(node)
+  for (const child of Array.isArray(node) ? node : Object.values(node)) eachNode(child, visit)
+}
+for (const [name, [source, events]] of Object.entries(cases))
+  test('secret text stays hidden as it moves: ' + name, async () => {
+    const ir = compile(source)
+    const debug = createDebugSession({}, ir, {
+      actions: new Proxy({}, { get: () => async (args) => ({ ok: true, value: Object.values(args)[0] }) }),
+      store: { read: () => undefined, write: async () => {} }
+    })
+    const stop = debug.session.m.subscribe(() => {})
+    // Fill every secret field, then every one that a child shows afterwards.
+    const fill = (kind, value) => {
+      for (const instance of debug.session.active.values())
+        eachNode(instance.getSnapshot().view, (node) => {
+          if (node.kind === kind && node.args?.value?.path) instance.bind(node.args.value.path, value)
+        })
+    }
+    fill('TextField', canary)
+    for (const event of events) {
+      if (event === 'ROW') fill('Slider', 5)
+      else if (event === 'FILL') fill('TextField', canary)
+      else await debug.session.m.dispatch(...[event].flat())
+    }
+    await new Promise((done) => setTimeout(done, 20))
+    const live = [...debug.session.active.values()].map((instance) => instance.getSnapshot())
+    const real = JSON.stringify(live.map(({ state, derived }) => [state, derived]))
+    assert.ok(forms.some((form) => real.includes(form)), 'the text never arrived: ' + real)
+    const shown = JSON.stringify([
+      debug.history,
+      debug.inspect(),
+      live.map((snapshot) => debug.inspectSnapshot(snapshot))
+    ])
+    for (const form of forms) assert.ok(!shown.includes(form), form + ' in ' + shown)
+    stop()
+    debug.dispose()
+  })
+
+test('fields for credentials, sign-in codes and cards are secret, and other fields are not', () => {
+  const field = (rest) =>
+    names(`component A() { state v = "" state other = "" view { TextField("V", bind v${rest}) TextField("O", bind other) } }`).A
+  for (const hint of ['new-password', 'one-time-code', 'cc-number', 'section-pay billing CC-CSC', 'cc-exp'])
+    assert.equal(field(`, autofill: "${hint}"`), 'v', hint)
+  for (const rest of ['', ', kind: "email"', ', autofill: "name"', ', autofill: "cc-name"', ', kind: "tel"'])
+    assert.equal(field(rest), '', rest)
+  // A hint that is worked out while running could be any of them.
+  assert.equal(
+    names('component A(hint: String) { state v = "" view { TextField("V", bind v, autofill: hint) } }').A,
+    'v'
+  )
+})
