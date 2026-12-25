@@ -20,6 +20,8 @@ function frameController(React, live, options, props, refresh, show) {
     inspector,
     mounted = false
   const inputs = { ...props }
+  // The plugin or the host can fix hiding on. Otherwise the panel switches it.
+  const fixed = options.hideValues === true
   const config = {
     ...options,
     props: inputs,
@@ -60,6 +62,13 @@ function frameController(React, live, options, props, refresh, show) {
     },
     reset() {
       replace(true)
+    },
+    hideFixed: fixed,
+    // A later hot update makes a new session, so keep the choice here too.
+    hide(next) {
+      if (fixed) return
+      config.hideValues = next
+      debug.hideValues = next
     },
     seek(id, branch) {
       debug.seek(id, branch)

@@ -3,6 +3,8 @@
 export function registerInspector(controller) {
   const key = Symbol.for('frame.language.inspector.v1')
   const panel = (document[key] ??= createFramePanel())
+  // A root that mounts after the switch is on starts hidden too.
+  if (panel.hiding()) controller.hide(true)
   panel.roots.add(controller)
   panel.render()
   return {
@@ -38,7 +40,7 @@ function createFramePanel() {
     strong{font-size:14px}button,select{font:inherit;padding:5px 9px;cursor:pointer;min-width:0}
     button:enabled:hover,select:hover{border-color:#70e6ce}
     button:disabled{opacity:.45;cursor:default}button[aria-expanded]{display:block;margin-left:auto;padding:7px 14px;font-weight:600;color:#87eddb;box-shadow:0 4px 16px #0a213321}
-    div{display:flex;gap:6px;margin:9px 0;align-items:center}select,input{flex:1;min-width:0;accent-color:#77dec6}
+    div,label{display:flex;gap:6px;margin:9px 0;align-items:center}select,input{flex:1;min-width:0;accent-color:#77dec6}label input{flex:none}
     output{color:#87eddb;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,monospace;color:#d5e1ea;margin:9px 0 0}
   `
   )
@@ -56,13 +58,18 @@ function createFramePanel() {
   const range = add(actions, 'input', '', { type: 'range', min: '0', 'aria-label': 'History step' })
   const next = add(actions, 'button', '→', { 'aria-label': 'Next step' })
   const reset = add(actions, 'button', 'Reset')
+  // For a shared screen or a bug report. Names and steps stay, values do not.
+  const hiding = add(box, 'label')
+  const hide = add(hiding, 'input', '', { type: 'checkbox' })
+  hiding.append('Hide values')
   const info = add(box, 'output')
   const data = add(box, 'pre')
   const toggle = add(shadow, 'button', 'Frame', {
     'aria-expanded': 'false',
     'aria-controls': 'frame-panel'
   })
-  let current
+  let current,
+    hidingAll = false
   function choose(node, items, value) {
     const options = Array.from(node.options)
     if (
@@ -83,6 +90,8 @@ function createFramePanel() {
       list.map((item, i) => [i, i + 1 + ' · ' + item.debug.session.m.getSnapshot().name]),
       list.indexOf(current)
     )
+    hide.checked = current.debug.hideValues
+    hide.disabled = current.hideFixed
     const { branches, branch: id, steps, index, busy } = current.debug.history
     choose(
       branch,
@@ -120,6 +129,12 @@ function createFramePanel() {
   next.onclick = () => move(current.debug.history.index + 1)
   range.oninput = () => move(range.valueAsNumber)
   reset.onclick = () => current.reset()
+  // One switch covers every root on the page, shown or not.
+  hide.onchange = () => {
+    hidingAll = hide.checked
+    for (const root of roots) root.hide(hidingAll)
+    render()
+  }
   toggle.onclick = () => {
     box.hidden = !box.hidden
     toggle.setAttribute('aria-expanded', String(!box.hidden))
@@ -132,5 +147,5 @@ function createFramePanel() {
     }
   })
   document.body.append(element)
-  return { roots, element, render }
+  return { roots, element, render, hiding: () => hidingAll }
 }

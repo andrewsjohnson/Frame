@@ -29,6 +29,63 @@ export function createDebugSession(React, ir, options = {}, prior) {
   // that a tool can display goes through this mask.
   const hidden = sensitiveNames(ir)
   const hasSensitive = [...hidden.values()].some((names) => names.size > 0)
+  // A session can also hide every value, whatever it is and wherever it came
+  // from. That depends on this setting alone, so nothing can be missed.
+  if (options.hideValues != null && typeof options.hideValues !== 'boolean')
+    throw TypeError('hideValues must be true or false')
+  let hideAll = options.hideValues === true
+  const veil = () => '••••••'
+  const veilFields = (fields) => Object.fromEntries(Object.keys(fields).map((k) => [k, veil()]))
+  // A read shows that it is loading, ready or failed, and nothing it holds.
+  const veilRead = (value) =>
+    typeof value?.tag === 'string' && Array.isArray(value.values)
+      ? { tag: value.tag, values: value.values.map(veil) }
+      : veil()
+  function veilSnapshot({ name, props, state, derived, resources, status, types }) {
+    return {
+      name,
+      types,
+      props: veilFields(props),
+      state: veilFields(state),
+      derived: Object.fromEntries(
+        Object.entries(derived).map(([k, v]) => [
+          k,
+          Object.hasOwn(resources, k) ? veilRead(v) : veil()
+        ])
+      ),
+      resources: Object.fromEntries(
+        Object.entries(resources).map(([k, r]) => [
+          k,
+          {
+            ...r,
+            args: veilFields(r.args ?? {}),
+            value: veilRead(r.value),
+            refreshError: r.refreshError == null ? r.refreshError : veil()
+          }
+        ])
+      ),
+      status: Object.fromEntries(
+        Object.entries(status).map(([action, value]) => [
+          action,
+          value.error == null ? value : { ...value, error: veil() }
+        ])
+      )
+    }
+  }
+  // A row key is a value too, and it may hold any character. Drop the rest.
+  const veilName = (name) => {
+    const bracket = name.indexOf('[')
+    return bracket < 0 ? name : name.slice(0, bracket) + '[••••••]'
+  }
+  // A step keeps its kind, its names and its place in the source. The label
+  // of a component loses the hint taken from its inputs.
+  const veilStep = (info) => ({
+    ...info,
+    component: info.component.split(' · ')[0],
+    name: veilName(info.name),
+    ...(info.mutation?.error != null && { mutation: { ...info.mutation, error: veil() } }),
+    changes: info.changes.map((x) => ({ name: veilName(x.name), before: veil(), after: veil() }))
+  })
   function covers(component, name) {
     const names = hidden.get(component)
     if (!names?.size) return false
@@ -56,7 +113,9 @@ export function createDebugSession(React, ir, options = {}, prior) {
   }
   // This projection is for debugging displays only. It deliberately excludes
   // the live view, callbacks and other runtime internals.
-  function inspectSnapshot({ name, props, state, derived, resources, status, types }) {
+  function inspectSnapshot(snapshot) {
+    if (hideAll) return veilSnapshot(snapshot)
+    const { name, props, state, derived, resources, status, types } = snapshot
     const names = hidden.get(name)
     return {
       name, types,
@@ -190,7 +249,7 @@ export function createDebugSession(React, ir, options = {}, prior) {
   function steps(key = branch) {
     const items = []
     for (let at = heads.get(key); nodes.has(at); at = nodes.get(at).parent)
-      items.push(nodes.get(at).info)
+      items.push(hideAll ? veilStep(nodes.get(at).info) : nodes.get(at).info)
     return items.reverse()
   }
   // Moving to another checkpoint disposes the current session, including
@@ -234,7 +293,18 @@ export function createDebugSession(React, ir, options = {}, prior) {
     // A host log entry does not carry Frame field provenance. In a password
     // program, mask its display conservatively rather than guessing.
     maskHostValue(value) {
-      return hasSensitive ? maskValue(value) : value
+      return hideAll ? veil() : hasSensitive ? maskValue(value) : value
+    },
+    // Hide every value in everything above. A tool can switch it at any time,
+    // and steps already recorded follow the switch.
+    get hideValues() {
+      return hideAll
+    },
+    set hideValues(next) {
+      if (typeof next !== 'boolean') throw TypeError('hideValues must be true or false')
+      if (hideAll === next) return
+      hideAll = next
+      changed()
     },
     inspect() {
       return [...session.active.values()].map((instance) => {
