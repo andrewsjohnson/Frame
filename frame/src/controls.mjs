@@ -149,6 +149,28 @@ export function settleControl(v, args, equal, clocks) {
   args.clearable = v.clearable
 }
 
+// A choice's own error, tied to it as a text field's is.
+function SelectWithError({ React, p, attrs, bind }) {
+  const id = React.useId()
+  return React.createElement(
+    React.Fragment,
+    null,
+    drawSelect(
+      React.createElement,
+      p,
+      p.error ? { ...attrs, 'aria-invalid': true, 'aria-describedby': id } : attrs,
+      undefined,
+      bind
+    ),
+    !!p.error &&
+      React.createElement('span', { id, className: 'frame-errortext frame-field-error' }, p.error)
+  )
+}
+export const drawSelectField = (React, p, attrs, key, bind) =>
+  p.error === undefined
+    ? drawSelect(React.createElement, p, attrs, key, bind)
+    : React.createElement(SelectWithError, { key, React, p, attrs, bind })
+
 export function drawSelect(h, p, attrs, key, bind) {
   const unchosen = p.selected < 0
   const select = h(

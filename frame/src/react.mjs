@@ -5,7 +5,7 @@ import { paint } from './trails.mjs'
 import { isFragment, checkHosts, checkReactEntry } from './interop.mjs'
 import { createPaletteTabs } from './palette.mjs'
 import { createTextInput } from './text-input.mjs'
-import { drawImage, drawLink, drawSelect, drawTime } from './controls.mjs'
+import { drawImage, drawLink, drawSelectField, drawTime } from './controls.mjs'
 
 // React and storage are provided by the application. No global DOM or disk access on import.
 export function createReactHost(React, ir, defaults = {}) {
@@ -253,6 +253,7 @@ export function createReactHost(React, ir, defaults = {}) {
                 gesture.current = null
               },
               'aria-label': p.label,
+              disabled: p.enabled === false,
               min: p.range[0],
               max: p.range[1],
               step: 1,
@@ -268,12 +269,13 @@ export function createReactHost(React, ir, defaults = {}) {
             p.label,
             h('input', {
               type: 'checkbox',
+              disabled: p.enabled === false,
               checked: p.value.value,
               onChange: (e) => bind(e.target.checked)
             })
           )
         case 'Select':
-          return drawSelect(h, p, attrs, key, bind)
+          return drawSelectField(React, p, attrs, key, bind)
         case 'Link':
           return drawLink(h, v, { key, ...attrs }, config.Link, (child) =>
             draw(child, owner, base, design, true)
@@ -302,12 +304,14 @@ export function createReactHost(React, ir, defaults = {}) {
                   outlineOffset: 3
                 },
                 'aria-pressed': p.value.value === ink,
+                disabled: p.enabled === false,
                 onClick: () => bind(ink)
               })
             ),
             h('input', {
               type: 'color',
               'aria-label': 'Custom ' + p.label,
+              disabled: p.enabled === false,
               value: p.value.value,
               onChange: (e) => bind(e.target.value)
             })
