@@ -5114,6 +5114,42 @@ export function invalidateCatalog(client, scope) {
 <li>In Chains check the shared count and toggle the summary off and on. Switch from Ember to Ocean and back while fresh. Verify the last change does not add a provider request.</li>
 <li>Open a generated HTML file. It should render without a network connection. Browser policies may limit storage when loading files directly.</li>
 </ol>
+<h2 id="implementation--release-gates">Release gates</h2>
+<p>Hosted CI runs on every pull request and on every push to main. A pull request is tested as it would be after merging into its base. The repository rules require every job to pass before a merge. Check that main is passing before you tag a release.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Job</th>
+<th>What must pass</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compiler and runtime, on Node 22 and on Node 24</td>
+<td><code>npm test</code>, <code>npm run test:node</code>, <code>node tools/verify-rc.mjs</code>, <code>node tools/release-check.mjs</code> and <code>node tools/rebuild-seed.mjs --check</code></td>
+</tr>
+<tr>
+<td>VS Code integration</td>
+<td><code>npm ci</code> from the lockfile, then <code>npm test</code></td>
+</tr>
+<tr>
+<td>Relay React integration and browser smoke</td>
+<td><code>npm ci</code> from the lockfile, <code>npm test</code>, a fresh <code>Relay.html</code> identical to the checked-in file, then the keyboard and reflow checks in Chrome</td>
+</tr>
+<tr>
+<td>Handbook, playground and Tidepress smoke</td>
+<td><code>npm ci</code> from each lockfile, <code>npm audit</code> with no high finding, fresh handbook, playground and Tidepress files identical to the checked-in ones, then the browser checks</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>verify-rc</code> also holds each generated module to 50 KiB of gzip.</p>
+<p>Three things are outside CI and are checked by hand before a release:</p>
+<ul>
+<li>The <a href="#device">device checklist</a>: Safari on Apple hardware, a screen reader, a native input method and high zoom.</li>
+<li>Timing comparisons, which need a quiet machine. See the benchmark guide in the source archive.</li>
+<li><code>npm run test:direct</code> in the benchmark folder, for the <a href="#direct">Direct</a> experiment.</li>
+</ul>
+<p>A check that was not run is reported as not run. It is never recorded as passed.</p>
 <h2 id="implementation--test-inputs">Test inputs</h2>
 <p><code>node bin/frame.mjs test --changed --explain</code> discovers <code>*.test.frame</code> and <code>*.test.mjs</code> files recursively under <code>tests/</code> from the current directory. Frame suites automatically track the imported target, its module graph, the checker and the runner. Each case gets a new runtime and virtual clock. Node files run in separate Node test processes on a miss. Reuse for Node files is opt-in. A Node file with no manifest entry always runs.</p>
 <div class="block"><div class="codebar"><span>json</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>{
