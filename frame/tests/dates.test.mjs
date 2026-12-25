@@ -6,6 +6,7 @@ import { timeBuiltins as time } from '../src/time.mjs'
 import { emitReact, emitJS } from '../src/web.mjs'
 import { compileProject } from '../src/project.mjs'
 import { emitDeclarations } from '../src/declarations.mjs'
+import { complete } from '../src/editor.mjs'
 
 const wrap = (body) => `component A() {\n${body}\n}`
 const text = (body, options) => {
@@ -369,4 +370,19 @@ test('a duration is added to any value that reads a clock', () => {
     [`${slot} + 1h`, /Arithmetic does not apply to DateTime/]
   ])
     assert.match(code(wrap(`let v = ${wrong} view { }`)), message, wrong)
+})
+
+test('completion offers the two clock functions on each kind of value they take', () => {
+  const offered = (type) => {
+    const source = `component A(at: ${type}) { let x = at.`
+    return complete(source, source.length, { explicit: true })
+      .items.filter((item) => ['addDuration', 'durationBetween'].includes(item.name))
+      .map((item) => item.detail)
+  }
+  for (const type of ['Instant', 'DateTime', 'TimeOfDay'])
+    assert.deepEqual(offered(type), [
+      `addDuration(duration: Duration) → ${type}`,
+      `durationBetween(to: ${type}) → Duration`
+    ])
+  for (const type of ['Date', 'Duration', 'Int', 'String']) assert.deepEqual(offered(type), [], type)
 })
