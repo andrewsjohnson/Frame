@@ -69,32 +69,42 @@ export const { timeBuiltins, timeValue, durationMaths } = (() => {
     return n
   }
 
-  // The host supplies the rules of each zone, and nothing else. One reader per
-  // zone is kept, since building one costs far more than using it.
+  // UTC and a written offset such as +05:30 need no rules, so they are worked
+  // out here and read the same on every host. For a named zone the host
+  // supplies the rules, and nothing else. One reader per zone is kept, since
+  // building one costs far more than using it.
+  function fixedOffset(zone) {
+    if (zone === 'UTC') return 0
+    const x = /^([+-])([01]\d|2[0-3]):([0-5]\d)$/.exec(zone)
+    return x ? (x[1] === '-' ? -60000 : 60000) * (x[2] * 60 + +x[3]) : null
+  }
   const readers = new Map()
   function reader(zone) {
     if (readers.has(zone)) return readers.get(zone)
-    let made = null
-    try {
-      made = new Intl.DateTimeFormat('en-US', {
-        calendar: 'gregory',
-        numberingSystem: 'latn',
-        timeZone: zone,
-        hourCycle: 'h23',
-        year: 'numeric',
-        month: 'numeric',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: 'numeric',
-        second: 'numeric'
-      })
-    } catch {}
+    const fixed = fixedOffset(zone)
+    let made = fixed === null ? null : { fixed }
+    if (fixed === null)
+      try {
+        made = new Intl.DateTimeFormat('en-US', {
+          calendar: 'gregory',
+          numberingSystem: 'latn',
+          timeZone: zone,
+          hourCycle: 'h23',
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: 'numeric',
+          second: 'numeric'
+        })
+      } catch {}
     if (readers.size >= 64) readers.clear()
     readers.set(zone, made)
     return made
   }
   // The clock on the wall in a zone at a moment, counted as if it were UTC.
   function wall(read, ms) {
+    if (read.fixed !== undefined) return ms + read.fixed
     const at = {}
     for (const { type, value } of read.formatToParts(ms)) at[type] = +value
     return utc(at.year, at.month, at.day) + ((at.hour % 24) * 3600 + at.minute * 60 + at.second) * 1000
@@ -103,7 +113,11 @@ export const { timeBuiltins, timeValue, durationMaths } = (() => {
     const read = reader(zone)
     if (!read) return null
     const ms = Date.parse(instant)
-    return new Date(wall(read, ms - (((ms % 1000) + 1000) % 1000))).toISOString().slice(0, 19)
+    const local = wall(read, ms - (((ms % 1000) + 1000) % 1000))
+    // In the first and last hours of the years Frame holds, the clock in some
+    // zones reads a year outside them. A zone is never a day from UTC.
+    if (local < firstMoment || local > lastMoment || Math.abs(local - ms) > 86400000) return null
+    return new Date(local).toISOString().slice(0, 19)
   }
   function instantIn(dateTime, zone) {
     const read = reader(zone)
