@@ -4114,6 +4114,8 @@ function createPaletteTabs(React) {
 }
 
 const autofill = { email: 'email', password: 'current-password', tel: 'tel', url: 'url' }
+const types = { datetime: 'datetime-local', number: 'text', decimal: 'text' }
+const keys = { number: 'numeric', decimal: 'decimal' }
 function createTextInput(React) {
   const { createElement: h, useState, useRef } = React
   const layout = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect
@@ -4151,7 +4153,7 @@ function createTextInput(React) {
         ? { rows: Math.min(50, Math.max(1, p.lines)) }
         : p.commitOnBlur
           ? { rows: 1, 'aria-multiline': false }
-          : { type: p.kind ?? 'text' }),
+          : { type: types[p.kind] ?? p.kind ?? 'text', inputMode: keys[p.kind] }),
       ...attrs,
       'data-commit': p.commitOnBlur ? 'blur' : 'input',
       'data-lines': paragraphs || undefined,

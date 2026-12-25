@@ -1844,7 +1844,7 @@ component Notebook() {
 </tr>
 <tr>
 <td><code>kind: String</code></td>
-<td><code>&quot;text&quot;</code>, <code>&quot;email&quot;</code>, <code>&quot;password&quot;</code>, <code>&quot;search&quot;</code>, <code>&quot;tel&quot;</code> or <code>&quot;url&quot;</code>. Phones show a matching keyboard. The bound value is always a String. The development tools hide what is typed into a password field. See <a href="#implementation--what-the-development-tools-hide">what the tools hide</a>.</td>
+<td><code>&quot;text&quot;</code>, <code>&quot;email&quot;</code>, <code>&quot;password&quot;</code>, <code>&quot;search&quot;</code>, <code>&quot;tel&quot;</code>, <code>&quot;url&quot;</code>, <code>&quot;date&quot;</code>, <code>&quot;time&quot;</code>, <code>&quot;datetime&quot;</code>, <code>&quot;number&quot;</code> or <code>&quot;decimal&quot;</code>. Phones show a matching keyboard or picker. The bound value is always a String. See <a href="#language--dates-and-numbers-in-a-field">dates and numbers in a field</a>. The development tools hide what is typed into a password field. See <a href="#implementation--what-the-development-tools-hide">what the tools hide</a>.</td>
 </tr>
 <tr>
 <td><code>autofill: String</code></td>
@@ -1864,6 +1864,56 @@ component Notebook() {
 </tr>
 </tbody>
 </table></div>
+<h4 id="language--dates-and-numbers-in-a-field">Dates and numbers in a field</h4>
+<p>A field holds text, and the program reads it. For a date, a time or both, the browser shows its own picker and gives complete text or none: while a person is still choosing, the bound value is empty.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Visit() {
+    state born = &quot;&quot;
+    state doses = &quot;&quot;
+    let age = 2026 - year(toDate(born) ?? date(2026, 1, 1))
+    let total = (toInt(doses) ?? 0) * 2
+
+    view {
+        TextField(&quot;Date of birth&quot;, bind born, kind: &quot;date&quot;, showLabel: true)
+        TextField(&quot;Doses a day&quot;, bind doses, kind: &quot;number&quot;, showLabel: true)
+        Text(&quot;Age {age}, {total} tablets&quot;)
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>The text it gives</th>
+<th>Read it with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&quot;date&quot;</code></td>
+<td><code>2026-03-08</code></td>
+<td><code>toDate</code></td>
+</tr>
+<tr>
+<td><code>&quot;time&quot;</code></td>
+<td><code>14:30</code></td>
+<td><code>toTimeOfDay</code></td>
+</tr>
+<tr>
+<td><code>&quot;datetime&quot;</code></td>
+<td><code>2026-03-08T14:30</code>, with no zone</td>
+<td><code>toDateTime</code>, then <code>instantIn</code> to place it in a zone</td>
+</tr>
+<tr>
+<td><code>&quot;number&quot;</code></td>
+<td>Whatever was typed, with the number keys on a phone</td>
+<td><code>toInt</code></td>
+</tr>
+<tr>
+<td><code>&quot;decimal&quot;</code></td>
+<td>The same, with a decimal key</td>
+<td><code>toFloat</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>A number field keeps what was typed, so <code>12a</code> reaches the program and <code>toInt</code> gives <code>none</code>. Show that to the person rather than dropping it. A decimal is written with a point. In a <a href="#testing">test</a>, <code>enter</code> accepts for a date or time field only what a picker can give, or <code>&quot;&quot;</code>.</p>
 <p>Live input writes reach the state owner on each keystroke. The debugger groups a continuous typing session into a single undo step. An uncommitted deferred draft is local to the control and can be lost when the control remounts.</p>
 <h2 id="language--models-and-events">Models and events</h2>
 <div class="block"><div class="codebar"><span>text</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>model Score(start: Int = 0) {
@@ -14552,6 +14602,8 @@ function createPaletteTabs(React) {
 }
 
 const autofill = { email: 'email', password: 'current-password', tel: 'tel', url: 'url' }
+const types = { datetime: 'datetime-local', number: 'text', decimal: 'text' }
+const keys = { number: 'numeric', decimal: 'decimal' }
 function createTextInput(React) {
   const { createElement: h, useState, useRef } = React
   const layout = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect
@@ -14589,7 +14641,7 @@ function createTextInput(React) {
         ? { rows: Math.min(50, Math.max(1, p.lines)) }
         : p.commitOnBlur
           ? { rows: 1, 'aria-multiline': false }
-          : { type: p.kind ?? 'text' }),
+          : { type: types[p.kind] ?? p.kind ?? 'text', inputMode: keys[p.kind] }),
       ...attrs,
       'data-commit': p.commitOnBlur ? 'blur' : 'input',
       'data-lines': paragraphs || undefined,
