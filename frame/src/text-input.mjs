@@ -58,7 +58,7 @@ export function createTextInput(React) {
       placeholder: p.placeholder ?? (p.showLabel ? undefined : p.label),
       value: shown,
       autoComplete: p.autofill ?? autofill[p.kind] ?? 'off',
-      maxLength: 65536,
+      maxLength: p.maxLength ?? 65536,
       required: p.required ?? false,
       disabled: p.enabled === false,
       'aria-invalid': invalid || undefined,

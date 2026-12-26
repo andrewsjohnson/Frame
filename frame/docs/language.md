@@ -471,6 +471,7 @@ An arrow type describes the parameter and result types. Ordinary expressions req
 | `map(xs, x => expression)` | Build a new list with the expression’s element type. |
 | `map(xs, (x, i) => expression)` | Also read the item's position in that list, from 0. |
 | `reduce(xs, initial, (acc, x) => expression)` | Fold from the left. The callback returns the accumulator type. Empty input returns the initial value. |
+| `sum(xs)` | Add a `List<Int>` or a `List<Float>`. An empty list gives zero. It adds as `+` does. Use `sum(map(lines, l => l.price))` to total one field. |
 | `sortBy(xs, x => key)` | Stable ascending order by Int or String. Keys are evaluated once per element. Strings compare by UTF-16 code unit. |
 | `sortBy(xs, x => name, locale: "sv")` | Order text by the [rules of a language](#sort-in-a-language). |
 | `contains(text, part)` | Case-sensitive substring test. Use `lower` on both inputs for simple case-insensitive matching. |
@@ -534,6 +535,7 @@ Only non-key fields can be edited through a row. Binding a whole row, a computed
 | `required: Bool` | A blank or whitespace-only value cannot submit. In deferred mode it also cancels the edit. |
 | `kind: String` | `"text"`, `"email"`, `"password"`, `"search"`, `"tel"`, `"url"`, `"date"`, `"time"`, `"datetime"`, `"number"` or `"decimal"`. Phones show a matching keyboard or picker. The bound value is always a String. See [dates and numbers in a field](#dates-and-numbers-in-a-field). The development tools hide what is typed into a password field. See [what the tools hide](implementation.md#what-the-development-tools-hide). |
 | `autofill: String` | An HTML autocomplete value, such as `"name"` or `"new-password"`. Email, password, tel and url kinds have a default. Other fields turn autofill off. A field that asks for a password, a sign-in code or a payment card is hidden in the development tools, as a password field is. |
+| `maxLength: Int` | The most characters a person can type, written as a number from 1 to 65536. Without it a field holds 65536. |
 | `enabled: Bool` | `false` turns the field off. It cannot be changed or focused, and it is not sent with a form. |
 | `error: String?` | What is wrong with this field, or `none`. The text is shown after the field and read out with it, and the field is marked invalid while there is one. |
 
@@ -794,6 +796,42 @@ For this storage adapter, a new draft made while the write is pending remains in
 #### Heading levels
 
 People who use a screen reader often move through a page by its headings, so the levels are the page's outline. Give a page one `Title` at level 1 that names it. Use 2 for its main sections and 3 for parts of a section, and do not skip a level on the way down. The level is written as a number in the program, and it does not change how a title looks. Style a `Title` to change that.
+
+#### Tables
+
+Use a `Table` for data that has columns. It is written as a real table, so a screen reader can say which column and row a cell is in. A `Row` or a `Grid` only looks like one.
+
+```frame
+record Rx {
+    id: Int,
+    drug: String,
+    dose: String
+}
+
+component Sheet(items: List<Rx>) {
+    view {
+        Table("Prescriptions", headers: ["Drug", "Dose"], rowHeader: true, showLabel: true) {
+            for item in items key item.id {
+                TableRow {
+                    Text(item.drug)
+                    Text(item.dose)
+                }
+            }
+        }
+    }
+}
+```
+
+| Part | Meaning |
+| --- | --- |
+| `Table("Prescriptions", …)` | The table's name. It is read out with the table. `showLabel: true` also shows it as a caption. |
+| `headers: ["Drug", "Dose"]` | One header for each column, written as a list. Give every column a name, including a column of buttons. |
+| `rowHeader: true` | The first cell of each row names the row. Use it when one column identifies the row, such as a name. |
+| `TableRow { … }` | One row. Each child is one cell, and there is one for each header. A cell can be any control, or a `Column` or `Row` that holds several. |
+
+Rows are written directly, in a `for` loop, or in an `if` or `match`. Give a loop a `key`, and a row keeps its place in the page when the list changes or is sorted. A server component can draw a table.
+
+A `Table` uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.
 
 The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.
 

@@ -451,7 +451,7 @@ export function createLocalComponent(React, ir, plan, options, helpers) {
             placeholder: p.label,
             defaultValue: p.value,
             autoComplete: 'off',
-            maxLength: 65536,
+            maxLength: p.maxLength ?? 65536,
             onChange: cell.change,
             onKeyDown: preventSubmit
           })

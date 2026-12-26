@@ -1,7 +1,7 @@
 import { mount, normalize, recoverResource } from './machine.mjs'
 import { resourceSnapshot, readRecoverable, resourceFailure } from './resources.mjs'
 import { emitCSS, styleAttributes } from './design.mjs'
-import { drawImage, drawLink, drawTime } from './controls.mjs'
+import { drawImage, drawLink, drawTable, drawTableRow, drawTime } from './controls.mjs'
 
 // One request per page render. A key identifies a typed call, never a user
 // or a session. Neither resolved values nor in-flight work survive the request.
@@ -266,6 +266,10 @@ export function createServerPage(React, graph, Island, options = {}) {
             attrs,
             v.children.map((node) => draw(node, loading, inline))
           )
+        case 'Table':
+          return drawTable(h, v, attrs, undefined, (row) => draw(row, loading, false))
+        case 'TableRow':
+          return drawTableRow(h, v, attrs, undefined, (cell) => draw(cell, loading, false))
         default:
           throw Error('Unsupported Frame server view ' + v.kind)
       }

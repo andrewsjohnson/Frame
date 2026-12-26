@@ -1731,6 +1731,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-textfield,.frame-select{min-width:0}
   .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-table{border-collapse:collapse;max-width:100%}
+  .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
+  .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -3013,6 +3016,7 @@ function engine(ir, extensions, useWasm, readHost, observer) {
             args.splice(0, 3, items, (item) => collationKey(table, key(item)))
           }
           if (e.indexed) args.push(true)
+          if (e.name === 'sum') return args[0].reduce((total, x) => binary('+', total, x, e.float), 0)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           if (pass && ['filter', 'sortBy', 'map', 'reduce'].includes(e.name)) {
             const current = pass
@@ -3468,6 +3472,7 @@ function mount(ir, options = {}) {
           return [name, data]
         })
       )
+      if (v.header) args.header = true
       if (v.settles) {
         settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
@@ -4163,7 +4168,7 @@ function createTextInput(React) {
       placeholder: p.placeholder ?? (p.showLabel ? undefined : p.label),
       value: shown,
       autoComplete: p.autofill ?? autofill[p.kind] ?? 'off',
-      maxLength: 65536,
+      maxLength: p.maxLength ?? 65536,
       required: p.required ?? false,
       disabled: p.enabled === false,
       'aria-invalid': invalid || undefined,
@@ -4393,6 +4398,10 @@ function createReactHost(React, ir, defaults = {}) {
             { key, ...attrs },
             v.children.map((child) => draw(child, owner, base, design, inline))
           )
+        case 'Table':
+          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false))
+        case 'TableRow':
+          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
         case 'Spinner':
           return h(
             'span',

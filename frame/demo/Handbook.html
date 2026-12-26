@@ -1765,6 +1765,10 @@ component Totals() {
 <td>Fold from the left. The callback returns the accumulator type. Empty input returns the initial value.</td>
 </tr>
 <tr>
+<td><code>sum(xs)</code></td>
+<td>Add a <code>List&lt;Int&gt;</code> or a <code>List&lt;Float&gt;</code>. An empty list gives zero. It adds as <code>+</code> does. Use <code>sum(map(lines, l =&gt; l.price))</code> to total one field.</td>
+</tr>
+<tr>
 <td><code>sortBy(xs, x =&gt; key)</code></td>
 <td>Stable ascending order by Int or String. Keys are evaluated once per element. Strings compare by UTF-16 code unit.</td>
 </tr>
@@ -1849,6 +1853,10 @@ component Notebook() {
 <tr>
 <td><code>autofill: String</code></td>
 <td>An HTML autocomplete value, such as <code>&quot;name&quot;</code> or <code>&quot;new-password&quot;</code>. Email, password, tel and url kinds have a default. Other fields turn autofill off. A field that asks for a password, a sign-in code or a payment card is hidden in the development tools, as a password field is.</td>
+</tr>
+<tr>
+<td><code>maxLength: Int</code></td>
+<td>The most characters a person can type, written as a number from 1 to 65536. Without it a field holds 65536.</td>
 </tr>
 <tr>
 <td><code>enabled: Bool</code></td>
@@ -2150,6 +2158,53 @@ component Lookup() {
 </table></div>
 <h4 id="language--heading-levels">Heading levels</h4>
 <p>People who use a screen reader often move through a page by its headings, so the levels are the page's outline. Give a page one <code>Title</code> at level 1 that names it. Use 2 for its main sections and 3 for parts of a section, and do not skip a level on the way down. The level is written as a number in the program, and it does not change how a title looks. Style a <code>Title</code> to change that.</p>
+<h4 id="language--tables">Tables</h4>
+<p>Use a <code>Table</code> for data that has columns. It is written as a real table, so a screen reader can say which column and row a cell is in. A <code>Row</code> or a <code>Grid</code> only looks like one.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Rx {
+    id: Int,
+    drug: String,
+    dose: String
+}
+
+component Sheet(items: List&lt;Rx&gt;) {
+    view {
+        Table(&quot;Prescriptions&quot;, headers: [&quot;Drug&quot;, &quot;Dose&quot;], rowHeader: true, showLabel: true) {
+            for item in items key item.id {
+                TableRow {
+                    Text(item.drug)
+                    Text(item.dose)
+                }
+            }
+        }
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Table(&quot;Prescriptions&quot;, …)</code></td>
+<td>The table's name. It is read out with the table. <code>showLabel: true</code> also shows it as a caption.</td>
+</tr>
+<tr>
+<td><code>headers: [&quot;Drug&quot;, &quot;Dose&quot;]</code></td>
+<td>One header for each column, written as a list. Give every column a name, including a column of buttons.</td>
+</tr>
+<tr>
+<td><code>rowHeader: true</code></td>
+<td>The first cell of each row names the row. Use it when one column identifies the row, such as a name.</td>
+</tr>
+<tr>
+<td><code>TableRow { … }</code></td>
+<td>One row. Each child is one cell, and there is one for each header. A cell can be any control, or a <code>Column</code> or <code>Row</code> that holds several.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Rows are written directly, in a <code>for</code> loop, or in an <code>if</code> or <code>match</code>. Give a loop a <code>key</code>, and a row keeps its place in the page when the list changes or is sorted. A server component can draw a table.</p>
+<p>A <code>Table</code> uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.</p>
 <p>The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.</p>
 <h3 id="language--select-link-and-image">Select, Link and Image</h3>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Person { id: Int, name: String }
@@ -4927,7 +4982,7 @@ TIDEPRESS_BROWSER=webkit npm run test:hosts</code></pre></div><p>The browser sui
 <li><strong>Unknown record fields, several problems in one check, and quotes inside interpolation</strong> are described in their own sections above.</li>
 <li><strong>Generated modules</strong> no longer carry the runtime's comment lines, and a checked program keeps <code>Time</code> wording in one list. Both are internal. As before, do not keep generated modules or saved programs from one release for use with another.</li>
 <li><strong>A custom stand-in for React in tests</strong> needs <code>useId</code> and <code>Fragment</code>, which React 19 has. Every <code>TextField</code> now uses them.</li>
-<li><strong>Names.</strong> <code>Select</code>, <code>Link</code>, <code>Image</code> and <code>Time</code> are new controls. A program that already declares a component with one of these names keeps using its own.</li>
+<li><strong>Names.</strong> <code>Select</code>, <code>Link</code>, <code>Image</code>, <code>Time</code>, <code>Table</code> and <code>TableRow</code> are new controls, and <code>sum</code> is a new function. A program that already declares a component with one of these names keeps using its own.</li>
 <li><strong>Tests.</strong> <code>expect disabled</code> now also accepts <code>TextField</code>, <code>Toggle</code>, <code>Slider</code> and <code>Palette</code>. <code>enter</code> into a date or time field accepts only what a picker can give.</li>
 <li><strong>Shared runtime.</strong> <code>--shared-runtime</code> is optional. A module built with it checks that the installed <code>frame-language</code> is the release it was built with, so rebuild after every upgrade.</li>
 </ul>
@@ -5042,13 +5097,13 @@ node --test tests/compatibilityRC2.test.mjs</code></pre></div><p>The second comm
 </tbody>
 </table></div>
 <p>External adoption gates include verified CI, reproducible demos, clean installation, licensing and device validation. The reported language gaps need reproductions; they are not all verified defects. Do not change visibility or publish packages without an owner decision. Automatic server placement, a native graphical renderer and full compiler self-hosting remain separate future directions.</p>
-<h2 id="roadmap--frame-1-4-0-prepared-december-25-2026">Frame 1.4.0 · prepared December 25, 2026</h2>
+<h2 id="roadmap--frame-1-4-0-prepared-december-26-2026">Frame 1.4.0 · prepared December 26, 2026</h2>
 <p>Everything merged since 1.3.0. It adds to the language and the tools and removes nothing. Use <a href="#compatibility">the upgrade notes</a> to rebuild client, server and TypeScript outputs together. No Frame source migration is required.</p>
 <h3 id="roadmap--the-language">The language</h3>
 <ul>
 <li><code>Float</code> numbers, <code>if</code> as a value, <code>else if</code> in views, and text in more places, including quoted text inside an interpolation.</li>
 <li><a href="#language">Optional values</a>, branches in actions, and a server call inside a branch with the action carrying on after it.</li>
-<li>Copy a record with changes, look up by key, and everyday text and list functions.</li>
+<li>Copy a record with changes, look up by key, <code>sum</code>, and everyday text and list functions.</li>
 <li>A position in keyed loops and in <code>map</code>.</li>
 <li><a href="#language--sort-in-a-language">Sorting text in a language</a>, the same on the server and in every browser. Accents and case always count.</li>
 <li><a href="#language--showing-dates-and-moments">Dates and times</a>: <code>Date</code>, <code>Instant</code>, <code>TimeOfDay</code>, <code>DateTime</code> and <code>Duration</code>, with zone conversion and duration arithmetic.</li>
@@ -5057,9 +5112,10 @@ node --test tests/compatibilityRC2.test.mjs</code></pre></div><p>The second comm
 <ul>
 <li><code>Select</code>, <code>Link</code> and <code>Image</code>.</li>
 <li><code>Time</code>, with styles, written patterns and relative times such as &quot;3 minutes ago&quot;. A zone name a browser does not know no longer stops the page.</li>
-<li><code>TextField</code> kinds for a <a href="#language--dates-and-numbers-in-a-field">date, a time or a number</a>, and <code>sensitive: true</code>.</li>
+<li><code>TextField</code> kinds for a <a href="#language--dates-and-numbers-in-a-field">date, a time or a number</a>, <code>maxLength:</code> and <code>sensitive: true</code>.</li>
 <li><a href="#language--a-field-that-is-off-or-wrong"><code>enabled:</code> on every field and <code>error:</code> on a field</a>, tied to it for assistive technology.</li>
 <li><a href="#language--heading-levels">Heading levels</a> for <code>Title</code>.</li>
+<li>A <a href="#language--tables"><code>Table</code></a> with real table markup, for data that has columns.</li>
 </ul>
 <h3 id="roadmap--tools">Tools</h3>
 <ul>
@@ -5081,7 +5137,7 @@ node --test tests/compatibilityRC2.test.mjs</code></pre></div><p>The second comm
 <li>Licensed under PolyForm Noncommercial 1.0.0.</li>
 </ul>
 <h3 id="roadmap--not-in-this-release">Not in this release</h3>
-<p><a href="#device">Device checks</a> on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. A <code>Table</code> and several smaller pieces are in the backlog.</p>
+<p><a href="#device">Device checks</a> on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. Tables in the smaller renderer, numbers written for a reader, a radio group and a dialog are in the backlog.</p>
 <h2 id="roadmap--frame-1-3-0-stable-december-23-2026">Frame 1.3.0 stable · December 23, 2026</h2>
 <p>This release promotes the verified RC3 compiler and runtime unchanged. Use <a href="#compatibility">the upgrade instructions</a> to rebuild client, server and TypeScript outputs together. No Frame source migration is required.</p>
 <ul>
@@ -12368,6 +12424,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-textfield,.frame-select{min-width:0}
   .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-table{border-collapse:collapse;max-width:100%}
+  .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
+  .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -13650,6 +13709,7 @@ function engine(ir, extensions, useWasm, readHost, observer) {
             args.splice(0, 3, items, (item) => collationKey(table, key(item)))
           }
           if (e.indexed) args.push(true)
+          if (e.name === 'sum') return args[0].reduce((total, x) => binary('+', total, x, e.float), 0)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           if (pass && ['filter', 'sortBy', 'map', 'reduce'].includes(e.name)) {
             const current = pass
@@ -14105,6 +14165,7 @@ function mount(ir, options = {}) {
           return [name, data]
         })
       )
+      if (v.header) args.header = true
       if (v.settles) {
         settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
@@ -14800,7 +14861,7 @@ function createTextInput(React) {
       placeholder: p.placeholder ?? (p.showLabel ? undefined : p.label),
       value: shown,
       autoComplete: p.autofill ?? autofill[p.kind] ?? 'off',
-      maxLength: 65536,
+      maxLength: p.maxLength ?? 65536,
       required: p.required ?? false,
       disabled: p.enabled === false,
       'aria-invalid': invalid || undefined,
@@ -15030,6 +15091,10 @@ function createReactHost(React, ir, defaults = {}) {
             { key, ...attrs },
             v.children.map((child) => draw(child, owner, base, design, inline))
           )
+        case 'Table':
+          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false))
+        case 'TableRow':
+          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
         case 'Spinner':
           return h(
             'span',
@@ -15628,6 +15693,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-textfield,.frame-select{min-width:0}
   .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-table{border-collapse:collapse;max-width:100%}
+  .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
+  .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -16395,7 +16463,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
             placeholder: p.label,
             defaultValue: p.value,
             autoComplete: 'off',
-            maxLength: 65536,
+            maxLength: p.maxLength ?? 65536,
             onChange: cell.change,
             onKeyDown: preventSubmit
           })
@@ -16905,6 +16973,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-textfield,.frame-select{min-width:0}
   .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-table{border-collapse:collapse;max-width:100%}
+  .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
+  .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -17672,7 +17743,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
             placeholder: p.label,
             defaultValue: p.value,
             autoComplete: 'off',
-            maxLength: 65536,
+            maxLength: p.maxLength ?? 65536,
             onChange: cell.change,
             onKeyDown: preventSubmit
           })
@@ -18182,6 +18253,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-textfield,.frame-select{min-width:0}
   .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-table{border-collapse:collapse;max-width:100%}
+  .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
+  .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -19531,7 +19605,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
             placeholder: p.label,
             defaultValue: p.value,
             autoComplete: 'off',
-            maxLength: 65536,
+            maxLength: p.maxLength ?? 65536,
             onChange: cell.change,
             onKeyDown: preventSubmit
           })

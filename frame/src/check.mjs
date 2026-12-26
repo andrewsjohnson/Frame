@@ -14,6 +14,8 @@ import { collectErrors, parse, fail, FrameError } from './parser.mjs'
 const controls = {
   Column: ['gap:Length?'],
   Grid: [],
+  Table: ['label:String', 'headers:List<String>', 'showLabel:Bool?', 'rowHeader:Bool?'],
+  TableRow: [],
   Row: ['gap:Length?'],
   Title: ['text:String', 'level:Int?'],
   Text: ['text:String'],
@@ -33,7 +35,8 @@ const controls = {
     'showLabel:Bool?',
     'sensitive:Bool?',
     'enabled:Bool?',
-    'error:?<String>?'
+    'error:?<String>?',
+    'maxLength:Int?'
   ],
   Button: ['label:String', 'onPress:Action', 'enabled:Bool?', 'quiet:Bool?'],
   Slider: ['label:String', 'value:Binding<Int>', 'range:Range', 'enabled:Bool?'],
@@ -66,7 +69,9 @@ const controls = {
   ]
 }
 // Controls added after 1.0. A program's own declaration of the name wins.
-export const newerWidgets = new Set(['Select', 'Link', 'Image', 'Time'])
+// Controls added after 1.0. A program's own declaration of the same name wins.
+const settling = ['Select', 'Link', 'Image', 'Time']
+export const newerWidgets = new Set([...settling, 'Table', 'TableRow'])
 export const serverWidgets = Object.freeze([
   'Row',
   'Column',
@@ -77,7 +82,9 @@ export const serverWidgets = Object.freeze([
   'Spinner',
   'Link',
   'Image',
-  'Time'
+  'Time',
+  'Table',
+  'TableRow'
 ])
 export const widgets = Object.fromEntries(
   Object.entries(controls).map(([name, params]) => [
@@ -101,6 +108,7 @@ export const builtins = {
   append: { param: 'T', args: ['items:List<T>', 'value:T'], result: 'List<T>' },
   remove: { param: 'T', args: ['items:List<T>', 'value:T'], result: 'List<T>' },
   count: { param: 'T', args: ['items:List<T>'], result: 'Int' },
+  sum: { param: 'T', args: ['items:List<T>'], result: 'T' },
   trace: { args: ['count:Int', 'seed:Int?'], result: 'Paths' },
   min: { args: ['a:Int', 'b:Int'], result: 'Int' },
   max: { args: ['a:Int', 'b:Int'], result: 'Int' },
@@ -1640,6 +1648,12 @@ function validate(ir, probeAt, verifyJS, editor) {
             hint,
             mapCallback: e.target === 'builtin' && e.name === 'map'
           })
+        // A sum is of whole numbers or of decimals, and adds as + does.
+        if (e.target === 'builtin' && e.name === 'sum') {
+          if (e.type !== 'Int' && e.type !== 'Float')
+            fail(e.args[0], 'sum adds a List<Int> or a List<Float>, found List<' + e.type + '>', 'E0301')
+          if (e.type === 'Float') e.float = true
+        }
         if (
           receiver &&
           records.get(receiver.type)?.params.some((p) => p.name === (chainSpelling ?? e.name))
@@ -1767,6 +1781,12 @@ function validate(ir, probeAt, verifyJS, editor) {
   // Group content at the call site. Only a direct named block supplies a
   // slot. Bare placeholders still render in the caller's lexical scope.
   function checkTextField(v) {
+  const longest = v.args.find((a) => a.name === 'maxLength')
+  if (longest) {
+    const n = longest.value.k === 'literal' ? longest.value.value : null
+    if (!Number.isInteger(n) || n < 1 || n > 65536)
+      fail(longest, 'maxLength must be written as a whole number from 1 to 65536', 'E0416')
+  }
     const arg = (name) => v.args.find((a) => a.name === name)
     const kind = arg('kind'),
       lines = arg('lines')
@@ -1800,7 +1820,47 @@ function validate(ir, probeAt, verifyJS, editor) {
           : 'Use a path, or an http, https, mailto, tel or sms address.'
       )
   }
-  function checkSelect(v, infer) {
+  // A table is its rows, and a row is one cell for each column. Rows come from
+// the loops and branches the language already has, so they keep their keys.
+function checkTable(v) {
+  const columns = v.args.find((a) => a.name === 'headers' || a === v.args[1])?.value
+  if (columns?.k !== 'list' || !columns.items.length)
+    fail(columns ?? v, 'Write the headers as a list, such as ["Drug", "Dose"]', 'E0417')
+  const header = v.args.find((a) => a.name === 'rowHeader')
+  if (header && header.value.k !== 'literal')
+    fail(header, 'rowHeader is written as true or false', 'E0417')
+  const count = columns.items.length
+  const rows = (nodes) => {
+    for (const node of nodes ?? []) {
+      if (node.k === 'for') rows(node.children)
+      else if (node.k === 'if') {
+        rows(node.yes)
+        rows(node.no)
+      } else if (node.k === 'match') for (const arm of node.arms) rows(arm.body)
+      else if (node.k === 'widget' && node.name === 'TableRow') {
+        const cells = node.children ?? []
+        if (cells.some((cell) => cell.k !== 'widget'))
+          fail(
+            cells.find((cell) => cell.k !== 'widget'),
+            'Each child of a TableRow is one cell. Put a branch or a loop inside a Column or a Row',
+            'E0417'
+          )
+        if (cells.length !== count)
+          fail(
+            node,
+            'A row has one cell for each of the ' + count + ' headers, and this one has ' + cells.length,
+            'E0417'
+          )
+        node.table = true
+        // The first cell of each row names the row.
+        if (header?.value.value === true) node.header = true
+      } else fail(node, 'A Table holds TableRow, written directly or in a loop or a branch', 'E0417')
+    }
+  }
+  rows(v.children)
+}
+
+function checkSelect(v, infer) {
     const given = (name) => v.args.find((a) => a.name === name)
     // Without a key, the options are the values themselves.
     const inputs = widgets.Select
@@ -2205,8 +2265,11 @@ function validate(ir, probeAt, verifyJS, editor) {
         ) {
           const a = v.args.shift()
           v.children = [{ k: 'widget', name: 'Text', at: a.at, args: [a], children: null }]
-        } else if (v.children && !['Column', 'Row', 'Grid'].includes(v.name))
+        } else if (v.children && !['Column', 'Row', 'Grid', 'Table', 'TableRow'].includes(v.name))
           fail(v, v.name + ' does not accept children')
+        if (v.name === 'Table') checkTable(v)
+        else if (v.name === 'TableRow' && !v.table)
+          fail(v, 'A TableRow is written inside a Table', 'E0417')
         const read = (x, t) => infer(x, scope, 'view', t)
         if (v.name === 'Select') checkSelect(v, read)
         else if (v.name === 'Time') checkTime(v, read, scope, server)
@@ -2223,7 +2286,7 @@ function validate(ir, probeAt, verifyJS, editor) {
             v.level = n
           }
         }
-        if (newerWidgets.has(v.name)) v.settles = true
+        if (settling.includes(v.name)) v.settles = true
         if (v.name === 'Link') checkAddress(v, 'to')
         if (v.name === 'Image') checkAddress(v, 'src', true)
         if (v.children) views(v.children, scope)

@@ -25,7 +25,7 @@ const std = new Map([
   ],
   [
     'std/collections',
-    'all any append at count drop filter find first join last lookup map reduce remove reverse rotate sortBy take'.split(
+    'all any append at count drop filter find first join last lookup map reduce remove reverse rotate sortBy sum take'.split(
       ' '
     )
   ]

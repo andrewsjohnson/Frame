@@ -16,7 +16,7 @@ Continue these tracks in parallel where dependencies allow. Preserve the 1.x com
 
 External adoption gates include verified CI, reproducible demos, clean installation, licensing and device validation. The reported language gaps need reproductions; they are not all verified defects. Do not change visibility or publish packages without an owner decision. Automatic server placement, a native graphical renderer and full compiler self-hosting remain separate future directions.
 
-## Frame 1.4.0 · prepared December 25, 2026
+## Frame 1.4.0 · prepared December 26, 2026
 
 Everything merged since 1.3.0. It adds to the language and the tools and removes nothing. Use [the upgrade notes](compatibility.md) to rebuild client, server and TypeScript outputs together. No Frame source migration is required.
 
@@ -24,7 +24,7 @@ Everything merged since 1.3.0. It adds to the language and the tools and removes
 
 - `Float` numbers, `if` as a value, `else if` in views, and text in more places, including quoted text inside an interpolation.
 - [Optional values](language.md), branches in actions, and a server call inside a branch with the action carrying on after it.
-- Copy a record with changes, look up by key, and everyday text and list functions.
+- Copy a record with changes, look up by key, `sum`, and everyday text and list functions.
 - A position in keyed loops and in `map`.
 - [Sorting text in a language](language.md#sort-in-a-language), the same on the server and in every browser. Accents and case always count.
 - [Dates and times](language.md#showing-dates-and-moments): `Date`, `Instant`, `TimeOfDay`, `DateTime` and `Duration`, with zone conversion and duration arithmetic.
@@ -33,9 +33,10 @@ Everything merged since 1.3.0. It adds to the language and the tools and removes
 
 - `Select`, `Link` and `Image`.
 - `Time`, with styles, written patterns and relative times such as "3 minutes ago". A zone name a browser does not know no longer stops the page.
-- `TextField` kinds for a [date, a time or a number](language.md#dates-and-numbers-in-a-field), and `sensitive: true`.
+- `TextField` kinds for a [date, a time or a number](language.md#dates-and-numbers-in-a-field), `maxLength:` and `sensitive: true`.
 - [`enabled:` on every field and `error:` on a field](language.md#a-field-that-is-off-or-wrong), tied to it for assistive technology.
 - [Heading levels](language.md#heading-levels) for `Title`.
+- A [`Table`](language.md#tables) with real table markup, for data that has columns.
 
 ### Tools
 
@@ -58,7 +59,7 @@ Everything merged since 1.3.0. It adds to the language and the tools and removes
 
 ### Not in this release
 
-[Device checks](device.md) on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. A `Table` and several smaller pieces are in the backlog.
+[Device checks](device.md) on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. Tables in the smaller renderer, numbers written for a reader, a radio group and a dialog are in the backlog.
 
 ## Frame 1.3.0 stable · December 23, 2026
 
