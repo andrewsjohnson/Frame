@@ -2697,6 +2697,7 @@ function createUpdateTrace(options, renderer, component) {
 
 
 
+
 const freeze = Object.freeze
 function equal(a, b) {
   if (a === b) return true
@@ -3016,6 +3017,8 @@ function engine(ir, extensions, useWasm, readHost, observer) {
             args.splice(0, 3, items, (item) => collationKey(table, key(item)))
           }
           if (e.indexed) args.push(true)
+          if (e.number !== undefined)
+            return numberText(args[0], typeof e.number === 'number' ? ir.numbers[e.number] : e.number)
           if (e.name === 'sum') return args[0].reduce((total, x) => binary('+', total, x, e.float), 0)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           if (pass && ['filter', 'sortBy', 'map', 'reduce'].includes(e.name)) {

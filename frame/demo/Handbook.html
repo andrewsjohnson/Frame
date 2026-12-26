@@ -1683,6 +1683,53 @@ component Picker() {
 }</code></pre></div><p>Functions accept multiple type parameters. A sum type can take one. Arguments can be nested, as in <code>List&lt;Focus&lt;Int&gt;&gt;</code>. A generic function must type-check for every permitted substitution. Data constructors share a global namespace. Use ordinary positional arguments to supply payloads. A case with no payload can be used as a bare name. Context helps determine its type. For an empty list, write e.g. <code>state ids: List&lt;Int&gt; = []</code>. Inference proceeds from expected types and then left to right through the arguments.</p>
 <p>Use <code>match</code> for data or views. Each case must appear exactly once, and bindings must match the constructor's arity. All expression cases must produce the same type. A view case may use a single control or a braced block of controls. Payload patterns are flat. A new branch can change which fields a derived calculation depends on.</p>
 <p><code>reverse(xs)</code> and <code>rotate(xs)</code> return a reversed list and a list with its first item moved to the end, respectively. <code>append(xs, x)</code> adds one item. <code>remove(xs, x)</code> removes every equal item. <code>count(xs)</code> gives the length. These operations leave the original list unchanged. Lists are limited to 2,048 elements. Duplicate keys in one list cause R0602 and prevent the edit from committing.</p>
+<h3 id="language--numbers-for-a-reader">Numbers for a reader</h3>
+<p><code>fixed(x, 2)</code> gives digits and nothing else. To write a number the way a reader expects, with grouping, the right decimal mark, a currency or a percent sign, use these. Each gives a <code>String</code>.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Line {
+    id: Int,
+    drug: String,
+    qty: Int,
+    price: Float
+}
+
+component Bill(lines: List&lt;Line&gt;, covered: Float) {
+    let total = sum(map(lines, l =&gt; float(l.qty) * l.price))
+
+    view {
+        Text(&quot;{numberText(count(lines))} lines&quot;)
+        Text(&quot;Total {currencyText(total, &quot;USD&quot;)}&quot;)
+        Text(&quot;Gesamt {currencyText(total, &quot;EUR&quot;, locale: &quot;de-DE&quot;)}&quot;)
+        Text(&quot;{percentText(covered, decimals: 1)} covered&quot;)
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Gives</th>
+<th>Decimals when not written</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>numberText(x)</code></td>
+<td><code>1,234,567</code> or <code>1,234.50</code></td>
+<td>None for an <code>Int</code>, two for a <code>Float</code>.</td>
+</tr>
+<tr>
+<td><code>currencyText(x, &quot;USD&quot;)</code></td>
+<td><code>$1,234.50</code></td>
+<td>As many as the currency has: two for dollars, none for yen.</td>
+</tr>
+<tr>
+<td><code>percentText(x)</code></td>
+<td><code>12%</code> for <code>0.12</code></td>
+<td>None.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each takes <code>decimals:</code> from 0 to 20 and <code>locale:</code>, which is <code>&quot;en-US&quot;</code> when not written. The language, the currency and the decimals are written in the program. The compiler reads that language's rules and builds them into the app, as it does for <a href="#language--showing-dates-and-moments"><code>Time</code></a>, so the server and every browser write the same text. A program holds each set of rules once.</p>
+<p>A half rounds away from zero, so <code>1.005</code> with two decimals is <code>1.01</code>. A value that rounds to zero is written without a minus sign.</p>
+<p>These functions write numbers. They do not read them. <code>toInt</code> and <code>toFloat</code> read plain digits with a point, whatever the language. A program that uses these functions takes the full runtime.</p>
 <h3 id="language--sort-in-a-language">Sort in a language</h3>
 <p>Plain <code>sortBy</code> compares UTF-16 code units. That is fast and predictable, but it puts <code>Zoë</code> before <code>apple</code> and <code>Éclair</code> after <code>zebra</code>. Name a language to sort text the way its readers expect.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Person { id: Int, name: String }
@@ -13271,6 +13318,7 @@ function createUpdateTrace(options, renderer, component) {
 
 
 
+
 const freeze = Object.freeze
 function equal(a, b) {
   if (a === b) return true
@@ -13590,6 +13638,8 @@ function engine(ir, extensions, useWasm, readHost, observer) {
             args.splice(0, 3, items, (item) => collationKey(table, key(item)))
           }
           if (e.indexed) args.push(true)
+          if (e.number !== undefined)
+            return numberText(args[0], typeof e.number === 'number' ? ir.numbers[e.number] : e.number)
           if (e.name === 'sum') return args[0].reduce((total, x) => binary('+', total, x, e.float), 0)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           if (pass && ['filter', 'sortBy', 'map', 'reduce'].includes(e.name)) {

@@ -1,7 +1,7 @@
 import { fail } from './parser.mjs'
 import { makeSheet } from './style-check.mjs'
 import { withCollations } from './collation-plan.mjs'
-import { withClocks } from './time-plan.mjs'
+import { withClocks, withNumbers } from './time-plan.mjs'
 
 // Follow resolved identifiers only. Calls, function values, and source
 // requests already have their canonical names after linking and lowering.
@@ -175,7 +175,7 @@ function subset(ir, used, entry) {
   const program = structuredClone(result)
   for (const c of program.components) c.owns = []
   splitDesign(ir, program)
-  return withClocks(withCollations(program), ir.clocks)
+  return withNumbers(withClocks(withCollations(program), ir.clocks), ir.numbers)
 }
 
 export function splitProgram(ir) {
@@ -227,5 +227,7 @@ export function functionLibrary(ir) {
   dataTypes(ir, used)
   const program = {}
   for (const key of ['records', 'unions', 'functions']) program[key] = ir[key].filter((d) => used.has(d))
+  // The functions are the program's own, so they keep their places in its list.
+  if (ir.numbers) program.numbers = ir.numbers
   return { program: withCollations(program), exports }
 }

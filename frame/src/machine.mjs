@@ -1,4 +1,5 @@
 import { collationKey } from './collation.mjs'
+import { numberText } from './number-text.mjs'
 import { scalarBinary, scalarBuiltins, loadScalarModule } from './scalar.mjs'
 import { collectionPass } from './collections.mjs'
 import { allSteps, normalize, listValue, selectArm } from './values.mjs'
@@ -352,6 +353,9 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
             args.splice(0, 3, items, (item) => collationKey(table, key(item)))
           }
           if (e.indexed) args.push(true)
+          // The language's rules are kept once in the program.
+          if (e.number !== undefined)
+            return numberText(args[0], typeof e.number === 'number' ? ir.numbers[e.number] : e.number)
           if (e.name === 'sum') return args[0].reduce((total, x) => binary('+', total, x, e.float), 0)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           // Collection operations in a callback can execute thousands of

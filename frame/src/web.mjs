@@ -32,6 +32,7 @@ export const runtimeFiles = [
   'local-writes',
   'machine',
   'mutations',
+  'number-text',
   'palette',
   'parser',
   'pool',
@@ -66,7 +67,7 @@ const usesControls = (node) =>
   !!node &&
   typeof node === 'object' &&
   (node.settles === true || node.name === 'Table' || Object.values(node).some(usesControls))
-function inlineRuntime(side, plan, sorts, controls, time) {
+function inlineRuntime(side, plan, sorts, controls, time, numbers) {
   const local = side === 'local'
   const files = local
     ? [
@@ -84,7 +85,17 @@ function inlineRuntime(side, plan, sorts, controls, time) {
         'local-react'
       ]
     : side === 'functions'
-      ? ['parser', 'scalar', 'values', 'collation', 'trails', 'design', 'interop', 'machine']
+      ? [
+          'parser',
+          'scalar',
+          'values',
+          'collation',
+          'number-text',
+          'trails',
+          'design',
+          'interop',
+          'machine'
+        ]
       : [
           'parser',
           'trails',
@@ -98,6 +109,7 @@ function inlineRuntime(side, plan, sorts, controls, time) {
           'values',
           ...(controls ? ['controls'] : []),
           'collation',
+          'number-text',
           'collections',
           'update-trace',
           'machine',
@@ -121,6 +133,8 @@ function inlineRuntime(side, plan, sorts, controls, time) {
     (time ? '' : stub) +
     files
       .filter((f) => f !== 'collation' || sorts)
+      // The same goes for writing numbers in a language.
+      .filter((f) => f !== 'number-text' || numbers)
       .map((f) =>
         part(f)
           .replace(/^export \{[^}]*\}\s*$/gm, '')
@@ -254,7 +268,8 @@ function runtime(ir, side = 'standard', shared, plan) {
           plan,
           !data || [data, data.server, data.client].some((x) => x?.collations),
           !data || usesControls(data),
-          !data || usesTime(data)
+          !data || usesTime(data),
+          !data || [data, data.server, data.client].some((x) => x?.numbers)
         )) +
     '\nconst program = ' +
     JSON.stringify(data).replace(/</g, '\\u003c') +
