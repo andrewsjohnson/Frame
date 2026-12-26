@@ -967,6 +967,46 @@ component Orders(items: List<Order>) {
 | `sortable: true` | Pressing the header sorts by this column, then the other way, then not at all. The sorted header says which way to assistive technology. |
 | `sortKey: "price"` | The text bound for this column, in place of its name. Give one when the name is not fixed text, such as a name in the reader's language. |
 
+##### Choose rows for bulk actions
+
+Bind a list of ids with `selected:` and give each row its `id:`. The table adds a column of checkboxes, with one in the header for every row shown. A bulk action is an ordinary button that reads the list.
+
+```frame
+record Order {
+    id: Int,
+    drug: String
+}
+
+component Orders(items: List<Order>) {
+    state picked: List<Int> = []
+
+    action clear() {
+        edit { picked = [] }
+    }
+
+    view {
+        Table("Orders", selected: bind picked) {
+            TableColumn("Drug")
+            for o in items key o.id {
+                TableRow(id: o.id) {
+                    Text(o.drug)
+                }
+            }
+        }
+        Button("Clear {count(picked)}", onPress: clear, enabled: count(picked) > 0)
+    }
+}
+```
+
+| Part | Meaning |
+| --- | --- |
+| `selected: bind picked` | A `List<Int>` or `List<String>` of the chosen rows' ids, in the order they were chosen. |
+| `TableRow(id: o.id)` | The id this row adds to the list. Every row needs one, except a pinned row, which is not chosen. |
+| The header's checkbox | Chooses every row shown, or clears them when all are chosen. With some chosen it shows the mixed state. Rows chosen on another [page](#pages) stay chosen. |
+| `selectLabel: "Select"`, `selectAllLabel: "Select all rows"` | The words for assistive technology. A row's checkbox is named with `selectLabel` and the text of the row's first cell, such as "Select Amoxicillin". |
+
+The list holds ids, so it survives sorting and paging, and an action can use it directly: `items.filter(o => picked.any(id => id == o.id))` gives the chosen orders.
+
 ##### Pages
 
 Show a long list a page at a time with `pageOf` and a `Pager`.

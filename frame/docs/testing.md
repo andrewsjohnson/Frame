@@ -50,6 +50,7 @@ Choose a unique quoted title and start each case with one `mount`. Supply litera
 | `expect disabled Button("Reset")` | Require exactly one matching control and check its state. `enabled` works too. This covers `Button`, `Select`, `TextField`, `Toggle`, `Slider` and `Palette`. A step cannot press, enter into or choose from a control that is off. |
 | `expect ErrorText("Enter your full name")` | Find error text, including a field's own `error:`. |
 | `press "Price"` | Press a table header that sorts. It reads as a button with the column's name. |
+| `press "Select Amoxicillin"`, `press "Select all rows"` | Choose a table row, or every row shown. Check the result with `expect state.picked == [2]`. |
 | `press "Next"`, `expect Text("Page 2 of 14")` | A `Pager` reads as its two buttons and the page between them. At either end, `expect disabled Button("Next")`. |
 | `expect calls api.search == 1` | Count actual calls started since mount, including ones later canceled. |
 | `expect state.count == 1` | Check a typed field on the mounted component. |

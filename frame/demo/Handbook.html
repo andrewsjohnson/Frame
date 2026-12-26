@@ -2392,6 +2392,58 @@ component Orders(items: List&lt;Order&gt;) {
 </tr>
 </tbody>
 </table></div>
+<h5 id="language--choose-rows-for-bulk-actions">Choose rows for bulk actions</h5>
+<p>Bind a list of ids with <code>selected:</code> and give each row its <code>id:</code>. The table adds a column of checkboxes, with one in the header for every row shown. A bulk action is an ordinary button that reads the list.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Order {
+    id: Int,
+    drug: String
+}
+
+component Orders(items: List&lt;Order&gt;) {
+    state picked: List&lt;Int&gt; = []
+
+    action clear() {
+        edit { picked = [] }
+    }
+
+    view {
+        Table(&quot;Orders&quot;, selected: bind picked) {
+            TableColumn(&quot;Drug&quot;)
+            for o in items key o.id {
+                TableRow(id: o.id) {
+                    Text(o.drug)
+                }
+            }
+        }
+        Button(&quot;Clear {count(picked)}&quot;, onPress: clear, enabled: count(picked) &gt; 0)
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>selected: bind picked</code></td>
+<td>A <code>List&lt;Int&gt;</code> or <code>List&lt;String&gt;</code> of the chosen rows' ids, in the order they were chosen.</td>
+</tr>
+<tr>
+<td><code>TableRow(id: o.id)</code></td>
+<td>The id this row adds to the list. Every row needs one, except a pinned row, which is not chosen.</td>
+</tr>
+<tr>
+<td>The header's checkbox</td>
+<td>Chooses every row shown, or clears them when all are chosen. With some chosen it shows the mixed state. Rows chosen on another <a href="#language--pages">page</a> stay chosen.</td>
+</tr>
+<tr>
+<td><code>selectLabel: &quot;Select&quot;</code>, <code>selectAllLabel: &quot;Select all rows&quot;</code></td>
+<td>The words for assistive technology. A row's checkbox is named with <code>selectLabel</code> and the text of the row's first cell, such as &quot;Select Amoxicillin&quot;.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The list holds ids, so it survives sorting and paging, and an action can use it directly: <code>items.filter(o =&gt; picked.any(id =&gt; id == o.id))</code> gives the chosen orders.</p>
 <h5 id="language--pages">Pages</h5>
 <p>Show a long list a page at a time with <code>pageOf</code> and a <code>Pager</code>.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Order {
@@ -4773,6 +4825,10 @@ node bin/frame.mjs catalog tests/Quick.test.frame</code></pre></div><p>The last 
 <tr>
 <td><code>press &quot;Price&quot;</code></td>
 <td>Press a table header that sorts. It reads as a button with the column's name.</td>
+</tr>
+<tr>
+<td><code>press &quot;Select Amoxicillin&quot;</code>, <code>press &quot;Select all rows&quot;</code></td>
+<td>Choose a table row, or every row shown. Check the result with <code>expect state.picked == [2]</code>.</td>
 </tr>
 <tr>
 <td><code>press &quot;Next&quot;</code>, <code>expect Text(&quot;Page 2 of 14&quot;)</code></td>
@@ -12556,6 +12612,8 @@ const frameLayout = `@layer frameBase, frame;
   .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
   .frame-table th button [aria-hidden]{opacity:.6}
+  .frame-table [data-select]{width:40px;min-width:40px;max-width:40px;box-sizing:border-box}
+  .frame-table [data-select] input{margin:0}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
@@ -14323,6 +14381,7 @@ function mount(ir, options = {}) {
       if (v.header) args.header = true
       if (v.cols) args.cols = v.cols
       if (v.scrolls) args.scrolls = true
+      if (v.blank) args.blank = true
       if (v.settles) {
         settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
@@ -15239,6 +15298,13 @@ function createReactHost(React, ir, defaults = {}) {
           host: { partProps: host.partProps, components: registry },
           path: childPath(base, key)
         })
+      const choose = (list) => {
+        try {
+          owner.bind(p.selected.path, list)
+        } catch (e) {
+          report(e)
+        }
+      }
       switch (v.kind) {
         case 'Grid':
         case 'Column':
@@ -15258,10 +15324,13 @@ function createReactHost(React, ir, defaults = {}) {
               } catch (e) {
                 report(e)
               }
-            }
+            },
+            select: choose
           })
         case 'TableRow':
-          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
+          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false), {
+            select: choose
+          })
         case 'Spinner':
           return h(
             'span',
@@ -15870,6 +15939,8 @@ const frameLayout = `@layer frameBase, frame;
   .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
   .frame-table th button [aria-hidden]{opacity:.6}
+  .frame-table [data-select]{width:40px;min-width:40px;max-width:40px;box-sizing:border-box}
+  .frame-table [data-select] input{margin:0}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
@@ -17203,6 +17274,8 @@ const frameLayout = `@layer frameBase, frame;
   .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
   .frame-table th button [aria-hidden]{opacity:.6}
+  .frame-table [data-select]{width:40px;min-width:40px;max-width:40px;box-sizing:border-box}
+  .frame-table [data-select] input{margin:0}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
@@ -18536,6 +18609,8 @@ const frameLayout = `@layer frameBase, frame;
   .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
   .frame-table th button [aria-hidden]{opacity:.6}
+  .frame-table [data-select]{width:40px;min-width:40px;max-width:40px;box-sizing:border-box}
+  .frame-table [data-select] input{margin:0}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
