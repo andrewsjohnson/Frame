@@ -2336,6 +2336,62 @@ component Orders(items: List&lt;Order&gt;) {
 <p>A table with a pinned column or a <code>height:</code> scrolls inside its own box. The box is named for assistive technology and takes keyboard focus, so arrow keys and Page Down scroll it. With <code>stickyHeader: true</code> and neither of those, the header stays at the top of the page while the page scrolls. A pinned column shows its header in view only when the table also has a <code>height:</code>.</p>
 <p>Parts that stay in view cover what scrolls under them, so the table is given the browser's page color. If the page has its own color, set the same <code>background:</code> on the table.</p>
 <p>A table with described columns, a sticky header or a pinned row uses the full runtime.</p>
+<h5 id="language--sort-from-a-header">Sort from a header</h5>
+<p>Mark a column <code>sortable: true</code> and its header becomes a button. The table binds which column is sorted and which way. The program holds both and sorts the rows, so the same form works when a server does the sorting.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Order {
+    id: Int,
+    drug: String,
+    price: Float
+}
+
+component Orders(items: List&lt;Order&gt;) {
+    state by = &quot;&quot;
+    state down = false
+    let sorted = match by {
+        &quot;Drug&quot; =&gt; items.sortBy(o =&gt; o.drug)
+        &quot;Price&quot; =&gt; items.sortBy(o =&gt; o.price)
+        else =&gt; items
+    }
+    let shown = if down { sorted.reverse() } else { sorted }
+
+    view {
+        Table(&quot;Orders&quot;, sort: bind by, descending: bind down) {
+            TableColumn(&quot;Drug&quot;, sortable: true)
+            TableColumn(&quot;Price&quot;, numeric: true, sortable: true)
+            for o in shown key o.id {
+                TableRow {
+                    Text(o.drug)
+                    Text(currencyText(o.price, &quot;USD&quot;))
+                }
+            }
+        }
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sort: bind by</code></td>
+<td>Text that names the sorted column. It is empty while nothing is sorted.</td>
+</tr>
+<tr>
+<td><code>descending: bind down</code></td>
+<td>A Bool for the direction. Bind both.</td>
+</tr>
+<tr>
+<td><code>sortable: true</code></td>
+<td>Pressing the header sorts by this column, then the other way, then not at all. The sorted header says which way to assistive technology.</td>
+</tr>
+<tr>
+<td><code>sortKey: &quot;price&quot;</code></td>
+<td>The text bound for this column, in place of its name. Give one when the name is not fixed text, such as a name in the reader's language.</td>
+</tr>
+</tbody>
+</table></div>
 <h5 id="language--pages">Pages</h5>
 <p>Show a long list a page at a time with <code>pageOf</code> and a <code>Pager</code>.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Order {
@@ -4713,6 +4769,10 @@ node bin/frame.mjs catalog tests/Quick.test.frame</code></pre></div><p>The last 
 <tr>
 <td><code>expect ErrorText(&quot;Enter your full name&quot;)</code></td>
 <td>Find error text, including a field's own <code>error:</code>.</td>
+</tr>
+<tr>
+<td><code>press &quot;Price&quot;</code></td>
+<td>Press a table header that sorts. It reads as a button with the column's name.</td>
 </tr>
 <tr>
 <td><code>press &quot;Next&quot;</code>, <code>expect Text(&quot;Page 2 of 14&quot;)</code></td>
@@ -12494,6 +12554,8 @@ const frameLayout = `@layer frameBase, frame;
   .frame-pager{display:flex;align-items:center;gap:12px}
   .frame-pager button{font:inherit;cursor:pointer}
   .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
+  .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
+  .frame-table th button [aria-hidden]{opacity:.6}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
@@ -15187,7 +15249,17 @@ function createReactHost(React, ir, defaults = {}) {
             v.children.map((child) => draw(child, owner, base, design, inline))
           )
         case 'Table':
-          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false))
+          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false), {
+            sort: (column) => {
+              const next = nextSort(p, column)
+              try {
+                owner.bind(p.sort.path, next.by)
+                owner.bind(p.descending.path, next.down)
+              } catch (e) {
+                report(e)
+              }
+            }
+          })
         case 'TableRow':
           return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
         case 'Spinner':
@@ -15796,6 +15868,8 @@ const frameLayout = `@layer frameBase, frame;
   .frame-pager{display:flex;align-items:center;gap:12px}
   .frame-pager button{font:inherit;cursor:pointer}
   .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
+  .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
+  .frame-table th button [aria-hidden]{opacity:.6}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
@@ -17127,6 +17201,8 @@ const frameLayout = `@layer frameBase, frame;
   .frame-pager{display:flex;align-items:center;gap:12px}
   .frame-pager button{font:inherit;cursor:pointer}
   .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
+  .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
+  .frame-table th button [aria-hidden]{opacity:.6}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
@@ -18458,6 +18534,8 @@ const frameLayout = `@layer frameBase, frame;
   .frame-pager{display:flex;align-items:center;gap:12px}
   .frame-pager button{font:inherit;cursor:pointer}
   .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
+  .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
+  .frame-table th button [aria-hidden]{opacity:.6}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
