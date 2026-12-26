@@ -1731,6 +1731,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-textfield,.frame-select{min-width:0}
   .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-table{border-collapse:collapse;max-width:100%}
+  .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
+  .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -3468,6 +3471,7 @@ function mount(ir, options = {}) {
           return [name, data]
         })
       )
+      if (v.header) args.header = true
       if (v.settles) {
         settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
@@ -4393,6 +4397,10 @@ function createReactHost(React, ir, defaults = {}) {
             { key, ...attrs },
             v.children.map((child) => draw(child, owner, base, design, inline))
           )
+        case 'Table':
+          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false))
+        case 'TableRow':
+          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
         case 'Spinner':
           return h(
             'span',
