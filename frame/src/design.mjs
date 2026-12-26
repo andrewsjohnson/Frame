@@ -144,6 +144,9 @@ export const frameLayout = `@layer frameBase, frame;
   .frame-textfield,.frame-select{min-width:0}
   .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-table{border-collapse:collapse;max-width:100%}
+  .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
+  .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}

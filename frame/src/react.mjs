@@ -5,7 +5,8 @@ import { paint } from './trails.mjs'
 import { isFragment, checkHosts, checkReactEntry } from './interop.mjs'
 import { createPaletteTabs } from './palette.mjs'
 import { createTextInput } from './text-input.mjs'
-import { drawImage, drawLink, drawSelectField, drawTime } from './controls.mjs'
+// prettier-ignore
+import { drawImage, drawLink, drawSelectField, drawTable, drawTableRow, drawTime } from './controls.mjs'
 
 // React and storage are provided by the application. No global DOM or disk access on import.
 export function createReactHost(React, ir, defaults = {}) {
@@ -200,6 +201,10 @@ export function createReactHost(React, ir, defaults = {}) {
             { key, ...attrs },
             v.children.map((child) => draw(child, owner, base, design, inline))
           )
+        case 'Table':
+          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false))
+        case 'TableRow':
+          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
         case 'Spinner':
           return h(
             'span',

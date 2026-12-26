@@ -833,6 +833,8 @@ export function mount(ir, options = {}) {
           return [name, data]
         })
       )
+      // The table said that the first cell of each row names the row.
+      if (v.header) args.header = true
       if (v.settles) {
         settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
