@@ -1765,6 +1765,10 @@ component Totals() {
 <td>Fold from the left. The callback returns the accumulator type. Empty input returns the initial value.</td>
 </tr>
 <tr>
+<td><code>sum(xs)</code></td>
+<td>Add a <code>List&lt;Int&gt;</code> or a <code>List&lt;Float&gt;</code>. An empty list gives zero. It adds as <code>+</code> does. Use <code>sum(map(lines, l =&gt; l.price))</code> to total one field.</td>
+</tr>
+<tr>
 <td><code>sortBy(xs, x =&gt; key)</code></td>
 <td>Stable ascending order by Int or String. Keys are evaluated once per element. Strings compare by UTF-16 code unit.</td>
 </tr>
@@ -1849,6 +1853,10 @@ component Notebook() {
 <tr>
 <td><code>autofill: String</code></td>
 <td>An HTML autocomplete value, such as <code>&quot;name&quot;</code> or <code>&quot;new-password&quot;</code>. Email, password, tel and url kinds have a default. Other fields turn autofill off. A field that asks for a password, a sign-in code or a payment card is hidden in the development tools, as a password field is.</td>
+</tr>
+<tr>
+<td><code>maxLength: Int</code></td>
+<td>The most characters a person can type, written as a number from 1 to 65536. Without it a field holds 65536.</td>
 </tr>
 <tr>
 <td><code>enabled: Bool</code></td>
@@ -13582,6 +13590,7 @@ function engine(ir, extensions, useWasm, readHost, observer) {
             args.splice(0, 3, items, (item) => collationKey(table, key(item)))
           }
           if (e.indexed) args.push(true)
+          if (e.name === 'sum') return args[0].reduce((total, x) => binary('+', total, x, e.float), 0)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           if (pass && ['filter', 'sortBy', 'map', 'reduce'].includes(e.name)) {
             const current = pass
@@ -14733,7 +14742,7 @@ function createTextInput(React) {
       placeholder: p.placeholder ?? (p.showLabel ? undefined : p.label),
       value: shown,
       autoComplete: p.autofill ?? autofill[p.kind] ?? 'off',
-      maxLength: 65536,
+      maxLength: p.maxLength ?? 65536,
       required: p.required ?? false,
       disabled: p.enabled === false,
       'aria-invalid': invalid || undefined,
@@ -16335,7 +16344,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
             placeholder: p.label,
             defaultValue: p.value,
             autoComplete: 'off',
-            maxLength: 65536,
+            maxLength: p.maxLength ?? 65536,
             onChange: cell.change,
             onKeyDown: preventSubmit
           })
@@ -17615,7 +17624,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
             placeholder: p.label,
             defaultValue: p.value,
             autoComplete: 'off',
-            maxLength: 65536,
+            maxLength: p.maxLength ?? 65536,
             onChange: cell.change,
             onKeyDown: preventSubmit
           })
@@ -19477,7 +19486,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
             placeholder: p.label,
             defaultValue: p.value,
             autoComplete: 'off',
-            maxLength: 65536,
+            maxLength: p.maxLength ?? 65536,
             onChange: cell.change,
             onKeyDown: preventSubmit
           })

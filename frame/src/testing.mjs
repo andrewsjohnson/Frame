@@ -387,6 +387,11 @@ async function runCase(ir, item, trace, signal) {
           'R1302',
           'Enter "" for a field that is empty or not yet complete.'
         )
+      if (args.maxLength != null && [...s.value].length > args.maxLength)
+        issue(
+          'TextField(' + show(s.label) + ') takes at most ' + args.maxLength + ' characters',
+          'R1302'
+        )
       // "enter" replaces the field and commits it, including blur-only edits.
       if (!args.commitOnBlur || !args.required || s.value.trim()) owner.bind(args.value.path, s.value)
     } else {

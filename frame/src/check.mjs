@@ -35,7 +35,8 @@ const controls = {
     'showLabel:Bool?',
     'sensitive:Bool?',
     'enabled:Bool?',
-    'error:?<String>?'
+    'error:?<String>?',
+    'maxLength:Int?'
   ],
   Button: ['label:String', 'onPress:Action', 'enabled:Bool?', 'quiet:Bool?'],
   Slider: ['label:String', 'value:Binding<Int>', 'range:Range', 'enabled:Bool?'],
@@ -107,6 +108,7 @@ export const builtins = {
   append: { param: 'T', args: ['items:List<T>', 'value:T'], result: 'List<T>' },
   remove: { param: 'T', args: ['items:List<T>', 'value:T'], result: 'List<T>' },
   count: { param: 'T', args: ['items:List<T>'], result: 'Int' },
+  sum: { param: 'T', args: ['items:List<T>'], result: 'T' },
   trace: { args: ['count:Int', 'seed:Int?'], result: 'Paths' },
   min: { args: ['a:Int', 'b:Int'], result: 'Int' },
   max: { args: ['a:Int', 'b:Int'], result: 'Int' },
@@ -1646,6 +1648,12 @@ function validate(ir, probeAt, verifyJS, editor) {
             hint,
             mapCallback: e.target === 'builtin' && e.name === 'map'
           })
+        // A sum is of whole numbers or of decimals, and adds as + does.
+        if (e.target === 'builtin' && e.name === 'sum') {
+          if (e.type !== 'Int' && e.type !== 'Float')
+            fail(e.args[0], 'sum adds a List<Int> or a List<Float>, found List<' + e.type + '>', 'E0301')
+          if (e.type === 'Float') e.float = true
+        }
         if (
           receiver &&
           records.get(receiver.type)?.params.some((p) => p.name === (chainSpelling ?? e.name))
@@ -1773,6 +1781,12 @@ function validate(ir, probeAt, verifyJS, editor) {
   // Group content at the call site. Only a direct named block supplies a
   // slot. Bare placeholders still render in the caller's lexical scope.
   function checkTextField(v) {
+  const longest = v.args.find((a) => a.name === 'maxLength')
+  if (longest) {
+    const n = longest.value.k === 'literal' ? longest.value.value : null
+    if (!Number.isInteger(n) || n < 1 || n > 65536)
+      fail(longest, 'maxLength must be written as a whole number from 1 to 65536', 'E0416')
+  }
     const arg = (name) => v.args.find((a) => a.name === name)
     const kind = arg('kind'),
       lines = arg('lines')
