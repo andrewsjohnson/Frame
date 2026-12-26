@@ -23,6 +23,15 @@ const controls = {
     'stickyHeader:Bool?'
   ],
   TableRow: ['pin:String?'],
+  // The page is counted from 1.
+  Pager: [
+    'label:String',
+    'value:Binding<Int>',
+    'pages:Int',
+    'previous:String?',
+    'next:String?',
+    'status:String?'
+  ],
   TableColumn: ['name:String', 'align:String?', 'numeric:Bool?', 'pin:String?', 'width:Length?'],
   Row: ['gap:Length?'],
   Title: ['text:String', 'level:Int?'],
@@ -80,7 +89,7 @@ const controls = {
 // Controls added after 1.0. A program's own declaration of the same name wins.
 const numberStyles = { numberText: 'decimal', currencyText: 'currency', percentText: 'percent' }
 const settling = ['Select', 'Link', 'Image', 'Time']
-export const newerWidgets = new Set([...settling, 'Table', 'TableRow', 'TableColumn'])
+export const newerWidgets = new Set([...settling, 'Table', 'TableRow', 'TableColumn', 'Pager'])
 export const serverWidgets = Object.freeze([
   'Row',
   'Column',
@@ -148,6 +157,8 @@ export const builtins = {
   last: { param: 'T', args: ['items:List<T>'], result: '?<T>' },
   at: { param: 'T', args: ['items:List<T>', 'index:Int'], result: '?<T>' },
   take: { param: 'T', args: ['items:List<T>', 'count:Int'], result: 'List<T>' },
+  pageOf: { param: 'T', args: ['items:List<T>', 'page:Int', 'size:Int'], result: 'List<T>' },
+  pageCount: { param: 'T', args: ['items:List<T>', 'size:Int'], result: 'Int' },
   drop: { param: 'T', args: ['items:List<T>', 'count:Int'], result: 'List<T>' },
   find: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: '?<T>' },
   any: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: 'Bool' },

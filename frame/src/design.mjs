@@ -147,6 +147,9 @@ export const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-pager{display:flex;align-items:center;gap:12px}
+  .frame-pager button{font:inherit;cursor:pointer}
+  .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}

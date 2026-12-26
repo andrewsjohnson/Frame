@@ -1441,6 +1441,7 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
         TextField: 'TextField("¦Label¦", bind ' + (fields('String') || 'text') + ')',
         Slider: 'Slider("¦Level¦", bind ' + (fields('Int') || 'level') + ', 0..100)',
         Toggle: 'Toggle("¦Enabled¦", bind ' + (fields('Bool') || 'enabled') + ')',
+        Pager: 'Pager("¦Results¦", bind ' + (fields('Int') || 'page') + ', pages: 1)',
         Select: 'Select("¦Choice¦", bind ' + (fields('String') || 'choice') + ', ["One", "Two"])',
         Link: 'Link("¦Read more¦", to: "/")',
         Image: 'Image("¦/photo.jpg¦", alt: "")',

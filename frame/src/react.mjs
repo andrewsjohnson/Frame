@@ -6,7 +6,8 @@ import { isFragment, checkHosts, checkReactEntry } from './interop.mjs'
 import { createPaletteTabs } from './palette.mjs'
 import { createTextInput } from './text-input.mjs'
 // prettier-ignore
-import { drawImage, drawLink, drawSelectField, drawTable, drawTableRow, drawTime } from './controls.mjs'
+// prettier-ignore
+import { drawImage, drawLink, drawPager, drawSelectField, drawTable, drawTableRow, drawTime } from './controls.mjs'
 
 // React and storage are provided by the application. No global DOM or disk access on import.
 export function createReactHost(React, ir, defaults = {}) {
@@ -267,6 +268,8 @@ export function createReactHost(React, ir, defaults = {}) {
             }),
             h('output', {}, p.value.value)
           )
+        case 'Pager':
+          return drawPager(h, p, { key, ...attrs }, bind)
         case 'Toggle':
           return h(
             'label',

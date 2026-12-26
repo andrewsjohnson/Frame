@@ -1,0 +1,15 @@
+import "./fixtures/Paged.frame"
+
+test "pages move forward and back" {
+    mount Orders(items: [Order(id: 1, drug: "A"), Order(id: 2, drug: "B"), Order(id: 3, drug: "C")])
+    expect Text("Page 1 of 2")
+    expect Text("A")
+    expect disabled Button("Previous")
+    press "Next"
+    expect Text("Page 2 of 2")
+    expect Text("C")
+    expect absent Text("A")
+    expect disabled Button("Next")
+    press "Previous"
+    expect Text("B")
+}

@@ -107,6 +107,15 @@ const lib = {
   at: (xs, i) => (i < 0 ? null : (xs[i] ?? null)),
   take: (xs, n) => freeze(xs.slice(0, Math.max(0, n))),
   drop: (xs, n) => freeze(xs.slice(Math.max(0, n))),
+  // Pages are counted from 1. A page past either end gives the nearest one,
+  // so a list that shrinks still shows its last page.
+  pageOf: (xs, page, size) => {
+    const each = Math.max(1, size)
+    const last = Math.max(1, Math.ceil(xs.length / each))
+    const start = (Math.min(Math.max(1, page), last) - 1) * each
+    return freeze(xs.slice(start, start + each))
+  },
+  pageCount: (xs, size) => Math.max(1, Math.ceil(xs.length / Math.max(1, size))),
   find: (xs, matches) => xs.find((x) => matches(x)) ?? null,
   any: (xs, matches) => xs.some((x) => matches(x)),
   all: (xs, matches) => xs.every((x) => matches(x)),

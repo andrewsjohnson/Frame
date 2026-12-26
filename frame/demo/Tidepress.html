@@ -1734,6 +1734,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-pager{display:flex;align-items:center;gap:12px}
+  .frame-pager button{font:inherit;cursor:pointer}
+  .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
@@ -2800,6 +2803,13 @@ const lib = {
   at: (xs, i) => (i < 0 ? null : (xs[i] ?? null)),
   take: (xs, n) => freeze(xs.slice(0, Math.max(0, n))),
   drop: (xs, n) => freeze(xs.slice(Math.max(0, n))),
+  pageOf: (xs, page, size) => {
+    const each = Math.max(1, size)
+    const last = Math.max(1, Math.ceil(xs.length / each))
+    const start = (Math.min(Math.max(1, page), last) - 1) * each
+    return freeze(xs.slice(start, start + each))
+  },
+  pageCount: (xs, size) => Math.max(1, Math.ceil(xs.length / Math.max(1, size))),
   find: (xs, matches) => xs.find((x) => matches(x)) ?? null,
   any: (xs, matches) => xs.some((x) => matches(x)),
   all: (xs, matches) => xs.every((x) => matches(x)),
@@ -4485,6 +4495,8 @@ function createReactHost(React, ir, defaults = {}) {
             }),
             h('output', {}, p.value.value)
           )
+        case 'Pager':
+          return drawPager(h, p, { key, ...attrs }, bind)
         case 'Toggle':
           return h(
             'label',
