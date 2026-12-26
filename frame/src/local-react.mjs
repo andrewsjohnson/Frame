@@ -247,7 +247,7 @@ export function localStore(ir, c, plan, inputs, options, createWrites, createRow
           }))
         )
       : null
-    if (['Column', 'Row', 'Grid'].includes(v.name)) {
+    if (['Column', 'Row', 'Grid', 'Table', 'TableRow'].includes(v.name)) {
       cell.children = children(v.children ?? [])
       return cell
     }
@@ -604,6 +604,38 @@ export function createLocalComponent(React, ir, plan, options, helpers) {
           cell.initial
         )
       }
+      if (v.name === 'Table') {
+        const { label, headers, showLabel } = v.plain
+        return h(
+          'table',
+          { key, ...attrs, 'aria-label': showLabel ? undefined : label },
+          showLabel ? h('caption', null, label) : null,
+          h(
+            'thead',
+            null,
+            h(
+              'tr',
+              null,
+              headers.map((text, i) => h('th', { key: i, scope: 'col' }, text))
+            )
+          ),
+          h(
+            'tbody',
+            null,
+            cell.children.map((item, i) => draw(item, i, skin))
+          )
+        )
+      }
+      if (v.name === 'TableRow')
+        return h(
+          'tr',
+          { key, ...attrs },
+          cell.children.map((item, i) =>
+            v.header && i === 0
+              ? h('th', { key: i, scope: 'row' }, draw(item, i, skin))
+              : h('td', { key: i }, draw(item, i, skin))
+          )
+        )
       if (cell.children)
         return h(
           'div',

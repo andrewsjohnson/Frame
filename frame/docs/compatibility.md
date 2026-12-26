@@ -41,7 +41,7 @@ Existing Frame source remains valid. Replace the SDK, confirm that `node frame/b
 - **Unknown record fields, several problems in one check, and quotes inside interpolation** are described in their own sections above.
 - **Generated modules** no longer carry the runtime's comment lines, and a checked program keeps `Time` wording in one list. Both are internal. As before, do not keep generated modules or saved programs from one release for use with another.
 - **A custom stand-in for React in tests** needs `useId` and `Fragment`, which React 19 has. Every `TextField` now uses them.
-- **Names.** `Select`, `Link`, `Image`, `Time`, `Table` and `TableRow` are new controls, and `sum` is a new function. A program that already declares a component with one of these names keeps using its own.
+- **Names.** `Select`, `Link`, `Image`, `Time`, `Table` and `TableRow` are new controls, and `sum`, `numberText`, `currencyText` and `percentText` are new functions. A program that already declares a component with one of these names keeps using its own.
 - **Tests.** `expect disabled` now also accepts `TextField`, `Toggle`, `Slider` and `Palette`. `enter` into a date or time field accepts only what a picker can give.
 - **Shared runtime.** `--shared-runtime` is optional. A module built with it checks that the installed `frame-language` is the release it was built with, so rebuild after every upgrade.
 

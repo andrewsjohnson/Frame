@@ -28,11 +28,14 @@ test('dot completion follows the current result, including literals and incomple
   assert.deepEqual(at('component App(){let t="Title".^', { explicit: false }).names, textFunctions)
   assert.deepEqual(at(items + 'rows.reverse().count().^ view{}}').names, [
     'clamp',
+    'currencyText',
     'date',
     'duration',
     'float',
     'max',
     'min',
+    'numberText',
+    'percentText',
     'timeOfDay',
     'trace'
   ])
@@ -63,11 +66,14 @@ test('incomplete interpolations and callbacks use the edited source ahead of a s
   assert.deepEqual(at(draft + '^', { ir }).names, textFunctions)
   assert.deepEqual(at(draft + 'trim()).count().^', { ir }).names, [
     'clamp',
+    'currencyText',
     'date',
     'duration',
     'float',
     'max',
     'min',
+    'numberText',
+    'percentText',
     'timeOfDay',
     'trace'
   ])

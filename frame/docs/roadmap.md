@@ -27,6 +27,7 @@ Everything merged since 1.3.0. It adds to the language and the tools and removes
 - Copy a record with changes, look up by key, `sum`, and everyday text and list functions.
 - A position in keyed loops and in `map`.
 - [Sorting text in a language](language.md#sort-in-a-language), the same on the server and in every browser. Accents and case always count.
+- [Numbers for a reader](language.md#numbers-for-a-reader): `numberText`, `currencyText` and `percentText`, in a named language, the same on the server and in every browser.
 - [Dates and times](language.md#showing-dates-and-moments): `Date`, `Instant`, `TimeOfDay`, `DateTime` and `Duration`, with zone conversion and duration arithmetic.
 
 ### Controls
@@ -36,7 +37,7 @@ Everything merged since 1.3.0. It adds to the language and the tools and removes
 - `TextField` kinds for a [date, a time or a number](language.md#dates-and-numbers-in-a-field), `maxLength:` and `sensitive: true`.
 - [`enabled:` on every field and `error:` on a field](language.md#a-field-that-is-off-or-wrong), tied to it for assistive technology.
 - [Heading levels](language.md#heading-levels) for `Title`.
-- A [`Table`](language.md#tables) with real table markup, for data that has columns.
+- A [`Table`](language.md#tables) with real table markup, for data that has columns. It works in both renderers, fixed rows included.
 
 ### Tools
 
@@ -59,7 +60,7 @@ Everything merged since 1.3.0. It adds to the language and the tools and removes
 
 ### Not in this release
 
-[Device checks](device.md) on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. Tables in the smaller renderer, numbers written for a reader, a radio group and a dialog are in the backlog.
+[Device checks](device.md) on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. A radio group, choosing several options, and a dialog are in the backlog.
 
 ## Frame 1.3.0 stable · December 23, 2026
 

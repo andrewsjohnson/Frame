@@ -1683,6 +1683,53 @@ component Picker() {
 }</code></pre></div><p>Functions accept multiple type parameters. A sum type can take one. Arguments can be nested, as in <code>List&lt;Focus&lt;Int&gt;&gt;</code>. A generic function must type-check for every permitted substitution. Data constructors share a global namespace. Use ordinary positional arguments to supply payloads. A case with no payload can be used as a bare name. Context helps determine its type. For an empty list, write e.g. <code>state ids: List&lt;Int&gt; = []</code>. Inference proceeds from expected types and then left to right through the arguments.</p>
 <p>Use <code>match</code> for data or views. Each case must appear exactly once, and bindings must match the constructor's arity. All expression cases must produce the same type. A view case may use a single control or a braced block of controls. Payload patterns are flat. A new branch can change which fields a derived calculation depends on.</p>
 <p><code>reverse(xs)</code> and <code>rotate(xs)</code> return a reversed list and a list with its first item moved to the end, respectively. <code>append(xs, x)</code> adds one item. <code>remove(xs, x)</code> removes every equal item. <code>count(xs)</code> gives the length. These operations leave the original list unchanged. Lists are limited to 2,048 elements. Duplicate keys in one list cause R0602 and prevent the edit from committing.</p>
+<h3 id="language--numbers-for-a-reader">Numbers for a reader</h3>
+<p><code>fixed(x, 2)</code> gives digits and nothing else. To write a number the way a reader expects, with grouping, the right decimal mark, a currency or a percent sign, use these. Each gives a <code>String</code>.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Line {
+    id: Int,
+    drug: String,
+    qty: Int,
+    price: Float
+}
+
+component Bill(lines: List&lt;Line&gt;, covered: Float) {
+    let total = sum(map(lines, l =&gt; float(l.qty) * l.price))
+
+    view {
+        Text(&quot;{numberText(count(lines))} lines&quot;)
+        Text(&quot;Total {currencyText(total, &quot;USD&quot;)}&quot;)
+        Text(&quot;Gesamt {currencyText(total, &quot;EUR&quot;, locale: &quot;de-DE&quot;)}&quot;)
+        Text(&quot;{percentText(covered, decimals: 1)} covered&quot;)
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Gives</th>
+<th>Decimals when not written</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>numberText(x)</code></td>
+<td><code>1,234,567</code> or <code>1,234.50</code></td>
+<td>None for an <code>Int</code>, two for a <code>Float</code>.</td>
+</tr>
+<tr>
+<td><code>currencyText(x, &quot;USD&quot;)</code></td>
+<td><code>$1,234.50</code></td>
+<td>As many as the currency has: two for dollars, none for yen.</td>
+</tr>
+<tr>
+<td><code>percentText(x)</code></td>
+<td><code>12%</code> for <code>0.12</code></td>
+<td>None.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each takes <code>decimals:</code> from 0 to 20 and <code>locale:</code>, which is <code>&quot;en-US&quot;</code> when not written. The language, the currency and the decimals are written in the program. The compiler reads that language's rules and builds them into the app, as it does for <a href="#language--showing-dates-and-moments"><code>Time</code></a>, so the server and every browser write the same text. A program holds each set of rules once.</p>
+<p>A half rounds away from zero, so <code>1.005</code> with two decimals is <code>1.01</code>. A value that rounds to zero is written without a minus sign.</p>
+<p>These functions write numbers. They do not read them. <code>toInt</code> and <code>toFloat</code> read plain digits with a point, whatever the language. A program that uses these functions takes the full runtime.</p>
 <h3 id="language--sort-in-a-language">Sort in a language</h3>
 <p>Plain <code>sortBy</code> compares UTF-16 code units. That is fast and predictable, but it puts <code>Zoë</code> before <code>apple</code> and <code>Éclair</code> after <code>zebra</code>. Name a language to sort text the way its readers expect.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Person { id: Int, name: String }
@@ -2204,7 +2251,7 @@ component Sheet(items: List&lt;Rx&gt;) {
 </tbody>
 </table></div>
 <p>Rows are written directly, in a <code>for</code> loop, or in an <code>if</code> or <code>match</code>. Give a loop a <code>key</code>, and a row keeps its place in the page when the list changes or is sorted. A server component can draw a table.</p>
-<p>A <code>Table</code> uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.</p>
+<p>A table whose name and headers are plain text can use the <a href="#updates">smaller renderer</a> when the rest of the program qualifies. A fixed, keyed list of rows then changes one row without touching the others, as a list in a <code>Column</code> does. Otherwise a table uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.</p>
 <p>The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.</p>
 <h3 id="language--select-link-and-image">Select, Link and Image</h3>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Person { id: Int, name: String }
@@ -4982,7 +5029,7 @@ TIDEPRESS_BROWSER=webkit npm run test:hosts</code></pre></div><p>The browser sui
 <li><strong>Unknown record fields, several problems in one check, and quotes inside interpolation</strong> are described in their own sections above.</li>
 <li><strong>Generated modules</strong> no longer carry the runtime's comment lines, and a checked program keeps <code>Time</code> wording in one list. Both are internal. As before, do not keep generated modules or saved programs from one release for use with another.</li>
 <li><strong>A custom stand-in for React in tests</strong> needs <code>useId</code> and <code>Fragment</code>, which React 19 has. Every <code>TextField</code> now uses them.</li>
-<li><strong>Names.</strong> <code>Select</code>, <code>Link</code>, <code>Image</code>, <code>Time</code>, <code>Table</code> and <code>TableRow</code> are new controls, and <code>sum</code> is a new function. A program that already declares a component with one of these names keeps using its own.</li>
+<li><strong>Names.</strong> <code>Select</code>, <code>Link</code>, <code>Image</code>, <code>Time</code>, <code>Table</code> and <code>TableRow</code> are new controls, and <code>sum</code>, <code>numberText</code>, <code>currencyText</code> and <code>percentText</code> are new functions. A program that already declares a component with one of these names keeps using its own.</li>
 <li><strong>Tests.</strong> <code>expect disabled</code> now also accepts <code>TextField</code>, <code>Toggle</code>, <code>Slider</code> and <code>Palette</code>. <code>enter</code> into a date or time field accepts only what a picker can give.</li>
 <li><strong>Shared runtime.</strong> <code>--shared-runtime</code> is optional. A module built with it checks that the installed <code>frame-language</code> is the release it was built with, so rebuild after every upgrade.</li>
 </ul>
@@ -5106,6 +5153,7 @@ node --test tests/compatibilityRC2.test.mjs</code></pre></div><p>The second comm
 <li>Copy a record with changes, look up by key, <code>sum</code>, and everyday text and list functions.</li>
 <li>A position in keyed loops and in <code>map</code>.</li>
 <li><a href="#language--sort-in-a-language">Sorting text in a language</a>, the same on the server and in every browser. Accents and case always count.</li>
+<li><a href="#language--numbers-for-a-reader">Numbers for a reader</a>: <code>numberText</code>, <code>currencyText</code> and <code>percentText</code>, in a named language, the same on the server and in every browser.</li>
 <li><a href="#language--showing-dates-and-moments">Dates and times</a>: <code>Date</code>, <code>Instant</code>, <code>TimeOfDay</code>, <code>DateTime</code> and <code>Duration</code>, with zone conversion and duration arithmetic.</li>
 </ul>
 <h3 id="roadmap--controls">Controls</h3>
@@ -5115,7 +5163,7 @@ node --test tests/compatibilityRC2.test.mjs</code></pre></div><p>The second comm
 <li><code>TextField</code> kinds for a <a href="#language--dates-and-numbers-in-a-field">date, a time or a number</a>, <code>maxLength:</code> and <code>sensitive: true</code>.</li>
 <li><a href="#language--a-field-that-is-off-or-wrong"><code>enabled:</code> on every field and <code>error:</code> on a field</a>, tied to it for assistive technology.</li>
 <li><a href="#language--heading-levels">Heading levels</a> for <code>Title</code>.</li>
-<li>A <a href="#language--tables"><code>Table</code></a> with real table markup, for data that has columns.</li>
+<li>A <a href="#language--tables"><code>Table</code></a> with real table markup, for data that has columns. It works in both renderers, fixed rows included.</li>
 </ul>
 <h3 id="roadmap--tools">Tools</h3>
 <ul>
@@ -5137,7 +5185,7 @@ node --test tests/compatibilityRC2.test.mjs</code></pre></div><p>The second comm
 <li>Licensed under PolyForm Noncommercial 1.0.0.</li>
 </ul>
 <h3 id="roadmap--not-in-this-release">Not in this release</h3>
-<p><a href="#device">Device checks</a> on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. Tables in the smaller renderer, numbers written for a reader, a radio group and a dialog are in the backlog.</p>
+<p><a href="#device">Device checks</a> on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. A radio group, choosing several options, and a dialog are in the backlog.</p>
 <h2 id="roadmap--frame-1-3-0-stable-december-23-2026">Frame 1.3.0 stable · December 23, 2026</h2>
 <p>This release promotes the verified RC3 compiler and runtime unchanged. Use <a href="#compatibility">the upgrade instructions</a> to rebuild client, server and TypeScript outputs together. No Frame source migration is required.</p>
 <ul>
@@ -13390,6 +13438,7 @@ function createUpdateTrace(options, renderer, component) {
 
 
 
+
 const freeze = Object.freeze
 function equal(a, b) {
   if (a === b) return true
@@ -13709,6 +13758,8 @@ function engine(ir, extensions, useWasm, readHost, observer) {
             args.splice(0, 3, items, (item) => collationKey(table, key(item)))
           }
           if (e.indexed) args.push(true)
+          if (e.number !== undefined)
+            return numberText(args[0], typeof e.number === 'number' ? ir.numbers[e.number] : e.number)
           if (e.name === 'sum') return args[0].reduce((total, x) => binary('+', total, x, e.float), 0)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           if (pass && ['filter', 'sortBy', 'map', 'reduce'].includes(e.name)) {
@@ -16271,7 +16322,7 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
           }))
         )
       : null
-    if (['Column', 'Row', 'Grid'].includes(v.name)) {
+    if (['Column', 'Row', 'Grid', 'Table', 'TableRow'].includes(v.name)) {
       cell.children = children(v.children ?? [])
       return cell
     }
@@ -16600,6 +16651,38 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           cell.initial
         )
       }
+      if (v.name === 'Table') {
+        const { label, headers, showLabel } = v.plain
+        return h(
+          'table',
+          { key, ...attrs, 'aria-label': showLabel ? undefined : label },
+          showLabel ? h('caption', null, label) : null,
+          h(
+            'thead',
+            null,
+            h(
+              'tr',
+              null,
+              headers.map((text, i) => h('th', { key: i, scope: 'col' }, text))
+            )
+          ),
+          h(
+            'tbody',
+            null,
+            cell.children.map((item, i) => draw(item, i, skin))
+          )
+        )
+      }
+      if (v.name === 'TableRow')
+        return h(
+          'tr',
+          { key, ...attrs },
+          cell.children.map((item, i) =>
+            v.header && i === 0
+              ? h('th', { key: i, scope: 'row' }, draw(item, i, skin))
+              : h('td', { key: i }, draw(item, i, skin))
+          )
+        )
       if (cell.children)
         return h(
           'div',
@@ -17551,7 +17634,7 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
           }))
         )
       : null
-    if (['Column', 'Row', 'Grid'].includes(v.name)) {
+    if (['Column', 'Row', 'Grid', 'Table', 'TableRow'].includes(v.name)) {
       cell.children = children(v.children ?? [])
       return cell
     }
@@ -17880,6 +17963,38 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           cell.initial
         )
       }
+      if (v.name === 'Table') {
+        const { label, headers, showLabel } = v.plain
+        return h(
+          'table',
+          { key, ...attrs, 'aria-label': showLabel ? undefined : label },
+          showLabel ? h('caption', null, label) : null,
+          h(
+            'thead',
+            null,
+            h(
+              'tr',
+              null,
+              headers.map((text, i) => h('th', { key: i, scope: 'col' }, text))
+            )
+          ),
+          h(
+            'tbody',
+            null,
+            cell.children.map((item, i) => draw(item, i, skin))
+          )
+        )
+      }
+      if (v.name === 'TableRow')
+        return h(
+          'tr',
+          { key, ...attrs },
+          cell.children.map((item, i) =>
+            v.header && i === 0
+              ? h('th', { key: i, scope: 'row' }, draw(item, i, skin))
+              : h('td', { key: i }, draw(item, i, skin))
+          )
+        )
       if (cell.children)
         return h(
           'div',
@@ -19413,7 +19528,7 @@ function localStore(ir, c, plan, inputs, options, createWrites, createRows) {
           }))
         )
       : null
-    if (['Column', 'Row', 'Grid'].includes(v.name)) {
+    if (['Column', 'Row', 'Grid', 'Table', 'TableRow'].includes(v.name)) {
       cell.children = children(v.children ?? [])
       return cell
     }
@@ -19742,6 +19857,38 @@ function createLocalComponent(React, ir, plan, options, helpers) {
           cell.initial
         )
       }
+      if (v.name === 'Table') {
+        const { label, headers, showLabel } = v.plain
+        return h(
+          'table',
+          { key, ...attrs, 'aria-label': showLabel ? undefined : label },
+          showLabel ? h('caption', null, label) : null,
+          h(
+            'thead',
+            null,
+            h(
+              'tr',
+              null,
+              headers.map((text, i) => h('th', { key: i, scope: 'col' }, text))
+            )
+          ),
+          h(
+            'tbody',
+            null,
+            cell.children.map((item, i) => draw(item, i, skin))
+          )
+        )
+      }
+      if (v.name === 'TableRow')
+        return h(
+          'tr',
+          { key, ...attrs },
+          cell.children.map((item, i) =>
+            v.header && i === 0
+              ? h('th', { key: i, scope: 'row' }, draw(item, i, skin))
+              : h('td', { key: i }, draw(item, i, skin))
+          )
+        )
       if (cell.children)
         return h(
           'div',

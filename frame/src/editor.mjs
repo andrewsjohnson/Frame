@@ -132,6 +132,8 @@ const library = Object.entries(builtins).map(([name, b]) => {
     name,
     param: b.moments ? 'T' : b.param,
     ...(b.moments && { only: moments }),
+    // A number is written from an Int or a Float, and nothing else.
+    ...(b.numbers && { only: ['Int', 'Float'] }),
     result: any(b.result),
     params: b.args.map((s) => {
       const [name, t] = s.split(':')

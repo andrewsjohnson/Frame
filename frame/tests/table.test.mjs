@@ -4,6 +4,9 @@ import { compile, createServerPage, mount, splitProgram } from '../src/index.mjs
 import { drawTable, drawTableRow } from '../src/controls.mjs'
 import { runTests } from '../src/testing.mjs'
 import { emitReact } from '../src/web.mjs'
+import { localPlan } from '../src/local-plan.mjs'
+import { createLocalComponent } from '../src/local-react.mjs'
+import { localRows } from '../src/local-rows.mjs'
 
 const page = (body, args = '') => `record Rx { id: Int, drug: String, dose: String }
 component Sheet(items: List<Rx>, wide: Bool = true) {
@@ -214,4 +217,100 @@ test('only a program with a table carries the code that draws one', () => {
     compile('component A() { state n = 0 view { Palette("Ink", bind ink) } state ink = #000000 }')
   )
   assert.doesNotMatch(without, /function drawTable\(/)
+})
+
+const issues = (open, row) => `record Issue { id: Int, title: String, closed: Bool }
+component Issues(initial: List<Issue>) {
+    state issues = initial
+    let remaining = count(filter(issues, issue => !issue.closed))
+    view {
+        Title("{remaining} open")
+        ${open} {
+            for issue in issues key issue.id {
+                ${row} {
+                    Text("#{issue.id} {issue.title}")
+                    Toggle("Closed", bind issue.closed)
+                }
+            }
+        }
+    }
+}`
+const tableOf = 'Table("Issues", headers: ["Issue", "Closed"], rowHeader: true, showLabel: true)'
+
+test('a table with a plain name and headers takes the smaller renderer, fixed rows included', () => {
+  const table = localPlan(compile(issues(tableOf, 'TableRow')))
+  const list = localPlan(compile(issues('Column', 'Row')))
+  assert.ok(table?.rows)
+  // The same plan as the same rows in a list: one row can change on its own.
+  assert.deepEqual(table.rows, list.rows)
+  assert.match(emitReact(compile(issues(tableOf, 'TableRow'))), /createLocalComponent\(/)
+  assert.ok(
+    localPlan(
+      compile(
+        page(loop)
+          .replace('items: List<Rx>', 'start: List<Rx>')
+          .replace('state taken = 0', 'state taken = 0\n    state items = start')
+      )
+    )
+  )
+  // A name or a header that is worked out while running needs the full runtime.
+  const computed = `component A(t: String) {
+    state n = 0
+    action add() { edit { n += 1 } }
+    view {
+        Table(t, headers: ["A", "B"]) { TableRow { Text("{n}") Button("Add", onPress: add) } }
+    }
+}`
+  assert.equal(localPlan(compile(computed)), null)
+  assert.ok(localPlan(compile(computed.replace('Table(t,', 'Table("T",'))))
+})
+
+test('the smaller renderer writes the same table markup', () => {
+  const ir = compile(issues(tableOf, 'TableRow'))
+  let store
+  const React = {
+    Fragment: 'f',
+    useState: (init) => [(store ??= init())],
+    useEffect() {},
+    useLayoutEffect() {},
+    useRef: (current) => ({ current }),
+    createElement: (type, props, ...children) =>
+      typeof type === 'function'
+        ? type(props ?? {})
+        : { type, props: props ?? {}, children: children.flat(9).filter((x) => x != null) }
+  }
+  const App = createLocalComponent(React, ir, localPlan(ir), {}, { localRows })
+  const out = App({
+    initial: [
+      { id: 1, title: 'One', closed: false },
+      { id: 2, title: 'Two', closed: true }
+    ]
+  })
+  const find = (node, type, found = []) => {
+    if (!node || typeof node !== 'object') return found
+    if (node.type === type) found.push(node)
+    for (const child of node.children ?? []) find(child, type, found)
+    return found
+  }
+  const [table] = find(out, 'table')
+  assert.equal(table.props['aria-label'], undefined)
+  assert.deepEqual(
+    table.children.map((child) => child.type),
+    ['caption', 'thead', 'tbody']
+  )
+  assert.equal(text(table.children[0]), 'Issues')
+  assert.deepEqual(
+    find(table.children[1], 'th').map((cell) => cell.props.scope + ' ' + text(cell)),
+    ['col Issue', 'col Closed']
+  )
+  const rows = find(table.children[2], 'tr')
+  assert.equal(rows.length, 2)
+  assert.deepEqual(
+    rows[0].children.map((cell) => [cell.type, cell.props.scope]),
+    [
+      ['th', 'row'],
+      ['td', undefined]
+    ]
+  )
+  assert.equal(find(rows[1], 'input').length, 1)
 })
