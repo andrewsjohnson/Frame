@@ -924,6 +924,49 @@ Parts that stay in view cover what scrolls under them, so the table is given the
 
 A table with described columns, a sticky header or a pinned row uses the full runtime.
 
+##### Sort from a header
+
+Mark a column `sortable: true` and its header becomes a button. The table binds which column is sorted and which way. The program holds both and sorts the rows, so the same form works when a server does the sorting.
+
+```frame
+record Order {
+    id: Int,
+    drug: String,
+    price: Float
+}
+
+component Orders(items: List<Order>) {
+    state by = ""
+    state down = false
+    let sorted = match by {
+        "Drug" => items.sortBy(o => o.drug)
+        "Price" => items.sortBy(o => o.price)
+        else => items
+    }
+    let shown = if down { sorted.reverse() } else { sorted }
+
+    view {
+        Table("Orders", sort: bind by, descending: bind down) {
+            TableColumn("Drug", sortable: true)
+            TableColumn("Price", numeric: true, sortable: true)
+            for o in shown key o.id {
+                TableRow {
+                    Text(o.drug)
+                    Text(currencyText(o.price, "USD"))
+                }
+            }
+        }
+    }
+}
+```
+
+| Part | Meaning |
+| --- | --- |
+| `sort: bind by` | Text that names the sorted column. It is empty while nothing is sorted. |
+| `descending: bind down` | A Bool for the direction. Bind both. |
+| `sortable: true` | Pressing the header sorts by this column, then the other way, then not at all. The sorted header says which way to assistive technology. |
+| `sortKey: "price"` | The text bound for this column, in place of its name. Give one when the name is not fixed text, such as a name in the reader's language. |
+
 ##### Pages
 
 Show a long list a page at a time with `pageOf` and a `Pager`.

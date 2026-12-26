@@ -2,7 +2,7 @@ import { FrameError } from './parser.mjs'
 import { mount, equal } from './machine.mjs'
 import { createResourceCache } from './pool.mjs'
 import { checkTests, plainSpaces } from './test-syntax.mjs'
-import { pagerParts, readerText } from './controls.mjs'
+import { nextSort, pagerParts, readerText } from './controls.mjs'
 import { timeBuiltins } from './time.mjs'
 
 const pickers = {
@@ -161,6 +161,18 @@ function tree(ir, options) {
             part('Text', { text: x.status })
             part('Button', { label: x.next, enabled: x.page < x.pages, onPress: go(x.page + 1) })
           }
+          // A header that sorts reads as a button with the column's name.
+          if (v.kind === 'Table')
+            for (const [i, col] of (v.args.cols ?? []).entries()) {
+              if (!col.sort) continue
+              const onPress = () => {
+                const next = nextSort(v.args, col.sort)
+                owner.bind(v.args.sort.path, next.by)
+                owner.bind(v.args.descending.path, next.down)
+              }
+              const node = { kind: 'Button', args: { label: v.args.headers[i], onPress }, children: [] }
+              widgets.push({ node, owner, ...describe(node, options.reader) })
+            }
           const start = widgets.length
           visit(v.children, owner, base)
           if (['Button', 'Link'].includes(v.kind) && v.children.length)
