@@ -149,35 +149,80 @@ export function settleControl(v, args, equal, clocks) {
   args.clearable = v.clearable
 }
 
+// What a column asks of each of its cells: where text sits, figures of
+// equal width, and where a pinned cell stays.
+function columnAttrs(col) {
+  if (!col) return null
+  const align = col.align ?? (col.numeric ? 'end' : undefined)
+  const style = {}
+  if (col.width !== undefined) {
+    style.width = style.minWidth = style.maxWidth = col.width + 'px'
+    style.boxSizing = 'border-box'
+  }
+  if (col.pin) style[col.pin === 'start' ? 'insetInlineStart' : 'insetInlineEnd'] = col.offset + 'px'
+  return {
+    'data-align': align,
+    'data-numeric': col.numeric ? 'true' : undefined,
+    'data-pin': col.pin,
+    'data-pin-edge': col.edge ? col.pin : undefined,
+    style: col.pin || col.width !== undefined ? style : undefined
+  }
+}
 // A table with its name, a header for each column, and its rows. Without a
-// shown label the name is still given to assistive technology.
+// shown label the name is still given to assistive technology. Rows pinned to
+// the top stay with the header, and rows pinned to the bottom form the foot.
 export function drawTable(h, v, attrs, key, row) {
   const p = v.args
-  return h(
-    'table',
-    { key, ...attrs, 'aria-label': p.showLabel ? undefined : p.label },
+  const top = []
+  const bottom = []
+  const body = []
+  for (const child of v.children)
+    (child.args?.pin === 'top' ? top : child.args?.pin === 'bottom' ? bottom : body).push(child)
+  const parts = [
     p.showLabel ? h('caption', null, p.label) : null,
     h(
       'thead',
-      null,
+      p.stickyHeader || top.length ? { 'data-stick': 'true' } : null,
       h(
         'tr',
         null,
-        p.headers.map((text, i) => h('th', { key: i, scope: 'col' }, text))
-      )
+        p.headers.map((text, i) => h('th', { key: i, scope: 'col', ...columnAttrs(p.cols?.[i]) }, text))
+      ),
+      top.length ? top.map(row) : null
     ),
-    h('tbody', null, v.children.map(row))
+    h('tbody', null, body.map(row)),
+    bottom.length ? h('tfoot', null, bottom.map(row)) : null
+  ]
+  const name = p.showLabel ? undefined : p.label
+  // Parts that stay in view cover what scrolls under them.
+  const sticks = p.scrolls || p.stickyHeader || top.length || bottom.length ? 'true' : undefined
+  if (!p.scrolls)
+    return h('table', { key, ...attrs, 'data-sticks': sticks, 'aria-label': name }, ...parts)
+  // A box that scrolls is reached and scrolled from the keyboard, and named.
+  return h(
+    'div',
+    {
+      key,
+      ...attrs,
+      'data-sticks': sticks,
+      'data-scroll': 'true',
+      role: 'region',
+      'aria-label': p.label,
+      tabIndex: 0
+    },
+    h('table', { 'aria-label': name }, ...parts)
   )
 }
 // Each child is one cell. The first can be the header of its row.
 export function drawTableRow(h, v, attrs, key, cell) {
+  const { cols, header } = v.args
   return h(
     'tr',
     { key, ...attrs },
     v.children.map((child, i) =>
-      v.args.header && i === 0
-        ? h('th', { key: i, scope: 'row' }, cell(child))
-        : h('td', { key: i }, cell(child))
+      header && i === 0
+        ? h('th', { key: i, scope: 'row', ...columnAttrs(cols?.[i]) }, cell(child))
+        : h('td', { key: i, ...columnAttrs(cols?.[i]) }, cell(child))
     )
   )
 }

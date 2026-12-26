@@ -2251,6 +2251,83 @@ component Sheet(items: List&lt;Rx&gt;) {
 </tbody>
 </table></div>
 <p>Rows are written directly, in a <code>for</code> loop, or in an <code>if</code> or <code>match</code>. Give a loop a <code>key</code>, and a row keeps its place in the page when the list changes or is sorted. A server component can draw a table.</p>
+<h5 id="language--columns-that-align-stay-and-line-up-figures">Columns that align, stay and line up figures</h5>
+<p>When a column needs more than a name, describe it with a <code>TableColumn</code> before the rows. Use <code>TableColumn</code> or <code>headers:</code>, not both.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Order {
+    id: Int,
+    drug: String,
+    qty: Int,
+    price: Float
+}
+
+component Orders(items: List&lt;Order&gt;) {
+    view {
+        Table(&quot;Orders&quot;, stickyHeader: true, height: 320px) {
+            TableColumn(&quot;Drug&quot;, pin: &quot;start&quot;)
+            TableColumn(&quot;Qty&quot;, numeric: true)
+            TableColumn(&quot;Price&quot;, numeric: true)
+            TableColumn(&quot;Status&quot;, align: &quot;center&quot;)
+            for o in items key o.id {
+                TableRow {
+                    Text(o.drug)
+                    Text(&quot;{o.qty}&quot;)
+                    Text(currencyText(o.price, &quot;USD&quot;))
+                    Text(&quot;Filled&quot;)
+                }
+            }
+            TableRow(pin: &quot;bottom&quot;) {
+                Text(&quot;Total&quot;)
+                Text(&quot;{sum(items.map(o =&gt; o.qty))}&quot;)
+                Text(currencyText(sum(items.map(o =&gt; o.price)), &quot;USD&quot;))
+                Text(&quot;&quot;)
+            }
+        }
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TableColumn(&quot;Price&quot;, …)</code></td>
+<td>One column and its header. The name can be any text. The rest is written as fixed values.</td>
+</tr>
+<tr>
+<td><code>numeric: true</code></td>
+<td>Align the column to the end and give every digit the same width, so amounts line up. Format the amount itself with <a href="#language--numbers-for-a-reader"><code>currencyText</code> or <code>numberText</code></a>, which sets the decimal places.</td>
+</tr>
+<tr>
+<td><code>align: &quot;start&quot;</code>, <code>&quot;center&quot;</code>, <code>&quot;end&quot;</code></td>
+<td>Where the column's text sits. It follows the reading direction.</td>
+</tr>
+<tr>
+<td><code>pin: &quot;start&quot;</code>, <code>&quot;end&quot;</code></td>
+<td>Keep the column in view while the others scroll sideways. Pinned columns come first or last. When two are pinned on one side, give the outer one a <code>width:</code>.</td>
+</tr>
+<tr>
+<td><code>width: 160px</code></td>
+<td>A fixed width for the column.</td>
+</tr>
+<tr>
+<td><code>stickyHeader: true</code></td>
+<td>Keep the header row in view while the rows scroll.</td>
+</tr>
+<tr>
+<td><code>TableRow(pin: &quot;top&quot;)</code>, <code>&quot;bottom&quot;</code></td>
+<td>Keep a row in view under the header or at the foot, such as a total. Write it directly in the table, outside a loop. A row pinned to the top keeps the header in view too.</td>
+</tr>
+<tr>
+<td><code>height: 320px</code></td>
+<td>The table scrolls inside this height.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A table with a pinned column or a <code>height:</code> scrolls inside its own box. The box is named for assistive technology and takes keyboard focus, so arrow keys and Page Down scroll it. With <code>stickyHeader: true</code> and neither of those, the header stays at the top of the page while the page scrolls. A pinned column shows its header in view only when the table also has a <code>height:</code>.</p>
+<p>Parts that stay in view cover what scrolls under them, so the table is given the browser's page color. If the page has its own color, set the same <code>background:</code> on the table.</p>
+<p>A table with described columns, a sticky header or a pinned row uses the full runtime.</p>
 <p>A table whose name and headers are plain text can use the <a href="#updates">smaller renderer</a> when the rest of the program qualifies. A fixed, keyed list of rows then changes one row without touching the others, as a list in a <code>Column</code> does. Otherwise a table uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.</p>
 <p>The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.</p>
 <h3 id="language--select-link-and-image">Select, Link and Image</h3>
@@ -12355,6 +12432,22 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-table [data-align=center]{text-align:center}
+  .frame-table [data-align=end]{text-align:end}
+  .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
+  .frame-table[data-sticks]{background-color:Canvas;--frame-table-rule:color-mix(in srgb,currentColor 25%,transparent)}
+  .frame-table[data-sticks] :is(table,thead,tbody,tfoot,tr,th,td){background-color:inherit}
+  .frame-table[data-scroll]{overflow:auto}
+  .frame-table[data-scroll]:focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-table[data-scroll]>table{border-collapse:separate;border-spacing:0;min-width:100%}
+  .frame-table[data-scroll] :is(th,td){padding-inline:8px}
+  .frame-table thead[data-stick]{position:sticky;inset-block-start:0;z-index:2}
+  .frame-table thead[data-stick] tr:last-child :is(th,td){box-shadow:inset 0 -1px 0 var(--frame-table-rule)}
+  .frame-table tfoot{position:sticky;inset-block-end:0;z-index:2}
+  .frame-table tfoot tr:first-child :is(th,td){box-shadow:inset 0 1px 0 var(--frame-table-rule)}
+  .frame-table [data-pin]{position:sticky;z-index:1}
+  .frame-table [data-pin-edge=start]{border-inline-end:1px solid var(--frame-table-rule)}
+  .frame-table [data-pin-edge=end]{border-inline-start:1px solid var(--frame-table-rule)}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -14097,6 +14190,8 @@ function mount(ir, options = {}) {
         })
       )
       if (v.header) args.header = true
+      if (v.cols) args.cols = v.cols
+      if (v.scrolls) args.scrolls = true
       if (v.settles) {
         settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
@@ -15627,6 +15722,22 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-table [data-align=center]{text-align:center}
+  .frame-table [data-align=end]{text-align:end}
+  .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
+  .frame-table[data-sticks]{background-color:Canvas;--frame-table-rule:color-mix(in srgb,currentColor 25%,transparent)}
+  .frame-table[data-sticks] :is(table,thead,tbody,tfoot,tr,th,td){background-color:inherit}
+  .frame-table[data-scroll]{overflow:auto}
+  .frame-table[data-scroll]:focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-table[data-scroll]>table{border-collapse:separate;border-spacing:0;min-width:100%}
+  .frame-table[data-scroll] :is(th,td){padding-inline:8px}
+  .frame-table thead[data-stick]{position:sticky;inset-block-start:0;z-index:2}
+  .frame-table thead[data-stick] tr:last-child :is(th,td){box-shadow:inset 0 -1px 0 var(--frame-table-rule)}
+  .frame-table tfoot{position:sticky;inset-block-end:0;z-index:2}
+  .frame-table tfoot tr:first-child :is(th,td){box-shadow:inset 0 1px 0 var(--frame-table-rule)}
+  .frame-table [data-pin]{position:sticky;z-index:1}
+  .frame-table [data-pin-edge=start]{border-inline-end:1px solid var(--frame-table-rule)}
+  .frame-table [data-pin-edge=end]{border-inline-start:1px solid var(--frame-table-rule)}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -16939,6 +17050,22 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-table [data-align=center]{text-align:center}
+  .frame-table [data-align=end]{text-align:end}
+  .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
+  .frame-table[data-sticks]{background-color:Canvas;--frame-table-rule:color-mix(in srgb,currentColor 25%,transparent)}
+  .frame-table[data-sticks] :is(table,thead,tbody,tfoot,tr,th,td){background-color:inherit}
+  .frame-table[data-scroll]{overflow:auto}
+  .frame-table[data-scroll]:focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-table[data-scroll]>table{border-collapse:separate;border-spacing:0;min-width:100%}
+  .frame-table[data-scroll] :is(th,td){padding-inline:8px}
+  .frame-table thead[data-stick]{position:sticky;inset-block-start:0;z-index:2}
+  .frame-table thead[data-stick] tr:last-child :is(th,td){box-shadow:inset 0 -1px 0 var(--frame-table-rule)}
+  .frame-table tfoot{position:sticky;inset-block-end:0;z-index:2}
+  .frame-table tfoot tr:first-child :is(th,td){box-shadow:inset 0 1px 0 var(--frame-table-rule)}
+  .frame-table [data-pin]{position:sticky;z-index:1}
+  .frame-table [data-pin-edge=start]{border-inline-end:1px solid var(--frame-table-rule)}
+  .frame-table [data-pin-edge=end]{border-inline-start:1px solid var(--frame-table-rule)}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -18251,6 +18378,22 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-table [data-align=center]{text-align:center}
+  .frame-table [data-align=end]{text-align:end}
+  .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
+  .frame-table[data-sticks]{background-color:Canvas;--frame-table-rule:color-mix(in srgb,currentColor 25%,transparent)}
+  .frame-table[data-sticks] :is(table,thead,tbody,tfoot,tr,th,td){background-color:inherit}
+  .frame-table[data-scroll]{overflow:auto}
+  .frame-table[data-scroll]:focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-table[data-scroll]>table{border-collapse:separate;border-spacing:0;min-width:100%}
+  .frame-table[data-scroll] :is(th,td){padding-inline:8px}
+  .frame-table thead[data-stick]{position:sticky;inset-block-start:0;z-index:2}
+  .frame-table thead[data-stick] tr:last-child :is(th,td){box-shadow:inset 0 -1px 0 var(--frame-table-rule)}
+  .frame-table tfoot{position:sticky;inset-block-end:0;z-index:2}
+  .frame-table tfoot tr:first-child :is(th,td){box-shadow:inset 0 1px 0 var(--frame-table-rule)}
+  .frame-table [data-pin]{position:sticky;z-index:1}
+  .frame-table [data-pin-edge=start]{border-inline-end:1px solid var(--frame-table-rule)}
+  .frame-table [data-pin-edge=end]{border-inline-start:1px solid var(--frame-table-rule)}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
