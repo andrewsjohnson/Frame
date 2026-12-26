@@ -193,6 +193,14 @@ export function createReactHost(React, ir, defaults = {}) {
           host: { partProps: host.partProps, components: registry },
           path: childPath(base, key)
         })
+      // A table's checkboxes write the list of chosen row ids.
+      const choose = (list) => {
+        try {
+          owner.bind(p.selected.path, list)
+        } catch (e) {
+          report(e)
+        }
+      }
       switch (v.kind) {
         case 'Grid':
         case 'Column':
@@ -212,10 +220,13 @@ export function createReactHost(React, ir, defaults = {}) {
               } catch (e) {
                 report(e)
               }
-            }
+            },
+            select: choose
           })
         case 'TableRow':
-          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
+          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false), {
+            select: choose
+          })
         case 'Spinner':
           return h(
             'span',
