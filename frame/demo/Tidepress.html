@@ -3013,6 +3013,7 @@ function engine(ir, extensions, useWasm, readHost, observer) {
             args.splice(0, 3, items, (item) => collationKey(table, key(item)))
           }
           if (e.indexed) args.push(true)
+          if (e.name === 'sum') return args[0].reduce((total, x) => binary('+', total, x, e.float), 0)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           if (pass && ['filter', 'sortBy', 'map', 'reduce'].includes(e.name)) {
             const current = pass
@@ -4163,7 +4164,7 @@ function createTextInput(React) {
       placeholder: p.placeholder ?? (p.showLabel ? undefined : p.label),
       value: shown,
       autoComplete: p.autofill ?? autofill[p.kind] ?? 'off',
-      maxLength: 65536,
+      maxLength: p.maxLength ?? 65536,
       required: p.required ?? false,
       disabled: p.enabled === false,
       'aria-invalid': invalid || undefined,

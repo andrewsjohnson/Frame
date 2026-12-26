@@ -352,6 +352,7 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
             args.splice(0, 3, items, (item) => collationKey(table, key(item)))
           }
           if (e.indexed) args.push(true)
+          if (e.name === 'sum') return args[0].reduce((total, x) => binary('+', total, x, e.float), 0)
           if (e.name === 'trace') fuel -= Math.max(0, args[0]) * 150
           // Collection operations in a callback can execute thousands of
           // times per field. Only track the outer pipeline, after its input
