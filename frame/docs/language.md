@@ -795,6 +795,42 @@ For this storage adapter, a new draft made while the write is pending remains in
 
 People who use a screen reader often move through a page by its headings, so the levels are the page's outline. Give a page one `Title` at level 1 that names it. Use 2 for its main sections and 3 for parts of a section, and do not skip a level on the way down. The level is written as a number in the program, and it does not change how a title looks. Style a `Title` to change that.
 
+#### Tables
+
+Use a `Table` for data that has columns. It is written as a real table, so a screen reader can say which column and row a cell is in. A `Row` or a `Grid` only looks like one.
+
+```frame
+record Rx {
+    id: Int,
+    drug: String,
+    dose: String
+}
+
+component Sheet(items: List<Rx>) {
+    view {
+        Table("Prescriptions", headers: ["Drug", "Dose"], rowHeader: true, showLabel: true) {
+            for item in items key item.id {
+                TableRow {
+                    Text(item.drug)
+                    Text(item.dose)
+                }
+            }
+        }
+    }
+}
+```
+
+| Part | Meaning |
+| --- | --- |
+| `Table("Prescriptions", …)` | The table's name. It is read out with the table. `showLabel: true` also shows it as a caption. |
+| `headers: ["Drug", "Dose"]` | One header for each column, written as a list. Give every column a name, including a column of buttons. |
+| `rowHeader: true` | The first cell of each row names the row. Use it when one column identifies the row, such as a name. |
+| `TableRow { … }` | One row. Each child is one cell, and there is one for each header. A cell can be any control, or a `Column` or `Row` that holds several. |
+
+Rows are written directly, in a `for` loop, or in an `if` or `match`. Give a loop a `key`, and a row keeps its place in the page when the list changes or is sorted. A server component can draw a table.
+
+A `Table` uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.
+
 The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.
 
 ### Select, Link and Image

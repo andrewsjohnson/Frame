@@ -149,6 +149,39 @@ export function settleControl(v, args, equal, clocks) {
   args.clearable = v.clearable
 }
 
+// A table with its name, a header for each column, and its rows. Without a
+// shown label the name is still given to assistive technology.
+export function drawTable(h, v, attrs, key, row) {
+  const p = v.args
+  return h(
+    'table',
+    { key, ...attrs, 'aria-label': p.showLabel ? undefined : p.label },
+    p.showLabel ? h('caption', null, p.label) : null,
+    h(
+      'thead',
+      null,
+      h(
+        'tr',
+        null,
+        p.headers.map((text, i) => h('th', { key: i, scope: 'col' }, text))
+      )
+    ),
+    h('tbody', null, v.children.map(row))
+  )
+}
+// Each child is one cell. The first can be the header of its row.
+export function drawTableRow(h, v, attrs, key, cell) {
+  return h(
+    'tr',
+    { key, ...attrs },
+    v.children.map((child, i) =>
+      v.args.header && i === 0
+        ? h('th', { key: i, scope: 'row' }, cell(child))
+        : h('td', { key: i }, cell(child))
+    )
+  )
+}
+
 // A choice's own error, tied to it as a text field's is.
 function SelectWithError({ React, p, attrs, bind }) {
   const id = React.useId()

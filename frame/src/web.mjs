@@ -63,7 +63,9 @@ const usesTime = (data) =>
 // Select, Link and Image are marked by the checker. A live preview receives its
 // program later, so it always has their code.
 const usesControls = (node) =>
-  !!node && typeof node === 'object' && (node.settles === true || Object.values(node).some(usesControls))
+  !!node &&
+  typeof node === 'object' &&
+  (node.settles === true || node.name === 'Table' || Object.values(node).some(usesControls))
 function inlineRuntime(side, plan, sorts, controls, time) {
   const local = side === 'local'
   const files = local

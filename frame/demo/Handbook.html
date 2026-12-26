@@ -2150,6 +2150,53 @@ component Lookup() {
 </table></div>
 <h4 id="language--heading-levels">Heading levels</h4>
 <p>People who use a screen reader often move through a page by its headings, so the levels are the page's outline. Give a page one <code>Title</code> at level 1 that names it. Use 2 for its main sections and 3 for parts of a section, and do not skip a level on the way down. The level is written as a number in the program, and it does not change how a title looks. Style a <code>Title</code> to change that.</p>
+<h4 id="language--tables">Tables</h4>
+<p>Use a <code>Table</code> for data that has columns. It is written as a real table, so a screen reader can say which column and row a cell is in. A <code>Row</code> or a <code>Grid</code> only looks like one.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Rx {
+    id: Int,
+    drug: String,
+    dose: String
+}
+
+component Sheet(items: List&lt;Rx&gt;) {
+    view {
+        Table(&quot;Prescriptions&quot;, headers: [&quot;Drug&quot;, &quot;Dose&quot;], rowHeader: true, showLabel: true) {
+            for item in items key item.id {
+                TableRow {
+                    Text(item.drug)
+                    Text(item.dose)
+                }
+            }
+        }
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Table(&quot;Prescriptions&quot;, …)</code></td>
+<td>The table's name. It is read out with the table. <code>showLabel: true</code> also shows it as a caption.</td>
+</tr>
+<tr>
+<td><code>headers: [&quot;Drug&quot;, &quot;Dose&quot;]</code></td>
+<td>One header for each column, written as a list. Give every column a name, including a column of buttons.</td>
+</tr>
+<tr>
+<td><code>rowHeader: true</code></td>
+<td>The first cell of each row names the row. Use it when one column identifies the row, such as a name.</td>
+</tr>
+<tr>
+<td><code>TableRow { … }</code></td>
+<td>One row. Each child is one cell, and there is one for each header. A cell can be any control, or a <code>Column</code> or <code>Row</code> that holds several.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Rows are written directly, in a <code>for</code> loop, or in an <code>if</code> or <code>match</code>. Give a loop a <code>key</code>, and a row keeps its place in the page when the list changes or is sorted. A server component can draw a table.</p>
+<p>A <code>Table</code> uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.</p>
 <p>The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.</p>
 <h3 id="language--select-link-and-image">Select, Link and Image</h3>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Person { id: Int, name: String }
@@ -12250,6 +12297,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-textfield,.frame-select{min-width:0}
   .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-table{border-collapse:collapse;max-width:100%}
+  .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
+  .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -13987,6 +14037,7 @@ function mount(ir, options = {}) {
           return [name, data]
         })
       )
+      if (v.header) args.header = true
       if (v.settles) {
         settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
@@ -14912,6 +14963,10 @@ function createReactHost(React, ir, defaults = {}) {
             { key, ...attrs },
             v.children.map((child) => draw(child, owner, base, design, inline))
           )
+        case 'Table':
+          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false))
+        case 'TableRow':
+          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
         case 'Spinner':
           return h(
             'span',
@@ -15510,6 +15565,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-textfield,.frame-select{min-width:0}
   .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-table{border-collapse:collapse;max-width:100%}
+  .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
+  .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -16787,6 +16845,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-textfield,.frame-select{min-width:0}
   .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-table{border-collapse:collapse;max-width:100%}
+  .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
+  .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -18064,6 +18125,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-textfield,.frame-select{min-width:0}
   .frame-select{max-width:100%}
   .frame-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .frame-table{border-collapse:collapse;max-width:100%}
+  .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
+  .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
