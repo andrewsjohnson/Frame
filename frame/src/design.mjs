@@ -150,7 +150,7 @@ export const frameLayout = `@layer frameBase, frame;
   .frame-pager{display:flex;align-items:center;gap:12px}
   .frame-pager button{font:inherit;cursor:pointer}
   .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
-  .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+  .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
   .frame-table th button [aria-hidden]{opacity:.6}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
