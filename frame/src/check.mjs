@@ -20,7 +20,9 @@ const controls = {
     'headers:List<String>',
     'showLabel:Bool?',
     'rowHeader:Bool?',
-    'stickyHeader:Bool?'
+    'stickyHeader:Bool?',
+    'sort:Binding<String>?',
+    'descending:Binding<Bool>?'
   ],
   TableRow: ['pin:String?'],
   // The page is counted from 1.
@@ -32,7 +34,15 @@ const controls = {
     'next:String?',
     'status:String?'
   ],
-  TableColumn: ['name:String', 'align:String?', 'numeric:Bool?', 'pin:String?', 'width:Length?'],
+  TableColumn: [
+    'name:String',
+    'align:String?',
+    'numeric:Bool?',
+    'pin:String?',
+    'width:Length?',
+    'sortable:Bool?',
+    'sortKey:String?'
+  ],
   Row: ['gap:Length?'],
   Title: ['text:String', 'level:Int?'],
   Text: ['text:String'],
@@ -1920,6 +1930,18 @@ function checkTable(v) {
   if (header && header.value.k !== 'literal')
     fail(header, 'rowHeader is written as true or false', 'E0417')
   const count = columns.items.length
+  // The program holds which column is sorted and which way, and sorts the rows.
+  const sort = v.args.find((a) => a.name === 'sort')
+  const descending = v.args.find((a) => a.name === 'descending')
+  if (!sort !== !descending)
+    fail(sort ?? descending, 'Bind both sort: and descending: on a table that sorts', 'E0417')
+  const keys = (v.cols ?? []).map((col) => col.sort).filter(Boolean)
+  if (keys.length && !sort)
+    fail(v, 'A table with a sortable column binds sort: and descending:', 'E0417')
+  if (sort && !keys.length)
+    fail(sort, 'Mark a column with sortable: true for sort: to follow', 'E0417')
+  if (new Set(keys).size !== keys.length)
+    fail(v, 'Two sortable columns share a name. Give one a sortKey:', 'E0417')
   const sticky = v.args.find((a) => a.name === 'stickyHeader')
   // Pinned columns stay in view only inside a box that scrolls, and a table
   // given a height scrolls inside it.
@@ -1989,6 +2011,8 @@ function tableColumns(nodes, fixed) {
     if (!name) fail(node, 'Give the column a name, such as TableColumn("Price")', 'E0417')
     node.name_ = name.value
     const col = {}
+    let sortable = null
+    let key = null
     for (const a of node.args) {
       if (a === name) continue
       const text = fixed(a.value)
@@ -2008,9 +2032,25 @@ function tableColumns(nodes, fixed) {
       )
         col.width = a.value.value
       else if (a.name === 'width') fail(a, 'width is written as a length, such as 120px', 'E0417')
+      else if (a.name === 'sortable' && a.value.k === 'literal' && a.value.type === 'Bool') {
+        if (a.value.value) sortable = a
+      } else if (a.name === 'sortable') fail(a, 'sortable is written as true or false', 'E0417')
+      else if (a.name === 'sortKey' && text) key = text
+      else if (a.name === 'sortKey') fail(a, 'sortKey is written as quoted text', 'E0417')
       else
-        fail(a, 'A TableColumn takes a name, align:, numeric:, pin: and width:', 'E0417')
+        fail(
+          a,
+          'A TableColumn takes a name, align:, numeric:, pin:, width:, sortable: and sortKey:',
+          'E0417'
+        )
     }
+    // The bound text names the sorted column. A name that can change, such
+    // as one in the reader's language, needs a key that does not.
+    if (sortable) {
+      col.sort = key ?? fixed(name.value)
+      if (!col.sort)
+        fail(sortable, 'Give this column a sortKey:, because its name is not fixed text', 'E0417')
+    } else if (key) fail(node, 'sortKey: is for a column with sortable: true', 'E0417')
     return col
   })
   // Columns pinned to the start lead the table, and those pinned to the end

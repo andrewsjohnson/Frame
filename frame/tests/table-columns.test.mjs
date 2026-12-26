@@ -77,7 +77,7 @@ test('each mistake in a column has its own message', () => {
   )
   assert.equal(
     code(page('TableColumn("A", sort: true)', 'TableRow { Text("a") }')),
-    E + 'A TableColumn takes a name, align:, numeric:, pin: and width:'
+    E + 'A TableColumn takes a name, align:, numeric:, pin:, width:, sortable: and sortKey:'
   )
   assert.equal(
     code(page('TableColumn("A")\nTableColumn("B", pin: "start")', 'TableRow { Text("a") Text("b") }')),

@@ -168,10 +168,32 @@ function columnAttrs(col) {
     style: col.pin || col.width !== undefined ? style : undefined
   }
 }
+// Pressing a header sorts by it, then the other way, then not at all.
+export function nextSort(p, key) {
+  if (p.sort.value !== key) return { by: key, down: false }
+  return p.descending.value ? { by: '', down: false } : { by: key, down: true }
+}
 // A table with its name, a header for each column, and its rows. Without a
 // shown label the name is still given to assistive technology. Rows pinned to
 // the top stay with the header, and rows pinned to the bottom form the foot.
-export function drawTable(h, v, attrs, key, row) {
+function columnHeader(h, p, text, i, on) {
+  const col = p.cols?.[i]
+  const attrs = { key: i, scope: 'col', ...columnAttrs(col) }
+  if (!col?.sort) return h('th', attrs, text)
+  // Only the sorted column says so. The button says the others can be.
+  const way = p.sort.value !== col.sort ? null : p.descending.value ? 'descending' : 'ascending'
+  return h(
+    'th',
+    { ...attrs, 'aria-sort': way ?? undefined },
+    h(
+      'button',
+      { type: 'button', 'data-sort': way ?? 'none', onClick: on?.sort && (() => on.sort(col.sort)) },
+      text,
+      h('span', { 'aria-hidden': 'true' }, way === 'ascending' ? ' ▲' : way ? ' ▼' : ' ↕')
+    )
+  )
+}
+export function drawTable(h, v, attrs, key, row, on) {
   const p = v.args
   const top = []
   const bottom = []
@@ -186,7 +208,7 @@ export function drawTable(h, v, attrs, key, row) {
       h(
         'tr',
         null,
-        p.headers.map((text, i) => h('th', { key: i, scope: 'col', ...columnAttrs(p.cols?.[i]) }, text))
+        p.headers.map((text, i) => columnHeader(h, p, text, i, on))
       ),
       top.length ? top.map(row) : null
     ),

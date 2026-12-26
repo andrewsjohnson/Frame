@@ -7,7 +7,7 @@ import { createPaletteTabs } from './palette.mjs'
 import { createTextInput } from './text-input.mjs'
 // prettier-ignore
 // prettier-ignore
-import { drawImage, drawLink, drawPager, drawSelectField, drawTable, drawTableRow, drawTime } from './controls.mjs'
+import { drawImage, drawLink, drawPager, drawSelectField, drawTable, drawTableRow, drawTime, nextSort } from './controls.mjs'
 
 // React and storage are provided by the application. No global DOM or disk access on import.
 export function createReactHost(React, ir, defaults = {}) {
@@ -203,7 +203,17 @@ export function createReactHost(React, ir, defaults = {}) {
             v.children.map((child) => draw(child, owner, base, design, inline))
           )
         case 'Table':
-          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false))
+          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false), {
+            sort: (column) => {
+              const next = nextSort(p, column)
+              try {
+                owner.bind(p.sort.path, next.by)
+                owner.bind(p.descending.path, next.down)
+              } catch (e) {
+                report(e)
+              }
+            }
+          })
         case 'TableRow':
           return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
         case 'Spinner':
