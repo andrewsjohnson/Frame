@@ -867,7 +867,7 @@ component Sheet(items: List<Rx>) {
 
 Rows are written directly, in a `for` loop, or in an `if` or `match`. Give a loop a `key`, and a row keeps its place in the page when the list changes or is sorted. A server component can draw a table.
 
-A `Table` uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.
+A table whose name and headers are plain text can use the [smaller renderer](updates.md) when the rest of the program qualifies. A fixed, keyed list of rows then changes one row without touching the others, as a list in a `Column` does. Otherwise a table uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.
 
 The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.
 
