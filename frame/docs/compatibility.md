@@ -33,6 +33,18 @@ A string can now contain quoted text inside an interpolation, as in `"{if open {
 
 Records from a host can now contain fields that the program does not declare. Frame drops them and checks the declared fields as before. Earlier versions rejected the whole record. The top-level input of a server action still has to match its declaration exactly.
 
+## Upgrading to 1.4.0
+
+Existing Frame source remains valid. Replace the SDK, confirm that `node frame/bin/frame.mjs --version` prints `1.4.0`, regenerate React modules, declarations and server artifacts together, and rerun tests. Nothing was removed or renamed. These are the changes in behavior to know about.
+
+- **Unknown zone names.** A zone name that the host does not know used to stop the page with R0604. `Time` now writes the moment in UTC and marks it "UTC". `dateTimeIn` and `instantIn` still give `none`.
+- **Unknown record fields, several problems in one check, and quotes inside interpolation** are described in their own sections above.
+- **Generated modules** no longer carry the runtime's comment lines, and a checked program keeps `Time` wording in one list. Both are internal. As before, do not keep generated modules or saved programs from one release for use with another.
+- **A custom stand-in for React in tests** needs `useId` and `Fragment`, which React 19 has. Every `TextField` now uses them.
+- **Names.** `Select`, `Link`, `Image`, `Time`, `Table` and `TableRow` are new controls, and `sum`, `numberText`, `currencyText` and `percentText` are new functions. A program that already declares a component with one of these names keeps using its own.
+- **Tests.** `expect disabled` now also accepts `TextField`, `Toggle`, `Slider` and `Palette`. `enter` into a date or time field accepts only what a picker can give.
+- **Shared runtime.** `--shared-runtime` is optional. A module built with it checks that the installed `frame-language` is the release it was built with, so rebuild after every upgrade.
+
 ## Upgrading to 1.3.0
 
 Frame 1.3 includes incremental collections, fixed-row updates and an optional profiling observer. Existing applications can keep their Frame source. The default renderer, language and public host contracts match 1.3 RC3. [Direct React builds](direct.md) remain experimental and require explicit opt-in. Use the default build for source maps and expression profiling.
