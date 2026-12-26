@@ -867,6 +867,61 @@ component Sheet(items: List<Rx>) {
 
 Rows are written directly, in a `for` loop, or in an `if` or `match`. Give a loop a `key`, and a row keeps its place in the page when the list changes or is sorted. A server component can draw a table.
 
+##### Columns that align, stay and line up figures
+
+When a column needs more than a name, describe it with a `TableColumn` before the rows. Use `TableColumn` or `headers:`, not both.
+
+```frame
+record Order {
+    id: Int,
+    drug: String,
+    qty: Int,
+    price: Float
+}
+
+component Orders(items: List<Order>) {
+    view {
+        Table("Orders", stickyHeader: true, height: 320px) {
+            TableColumn("Drug", pin: "start")
+            TableColumn("Qty", numeric: true)
+            TableColumn("Price", numeric: true)
+            TableColumn("Status", align: "center")
+            for o in items key o.id {
+                TableRow {
+                    Text(o.drug)
+                    Text("{o.qty}")
+                    Text(currencyText(o.price, "USD"))
+                    Text("Filled")
+                }
+            }
+            TableRow(pin: "bottom") {
+                Text("Total")
+                Text("{sum(items.map(o => o.qty))}")
+                Text(currencyText(sum(items.map(o => o.price)), "USD"))
+                Text("")
+            }
+        }
+    }
+}
+```
+
+| Part | Meaning |
+| --- | --- |
+| `TableColumn("Price", …)` | One column and its header. The name can be any text. The rest is written as fixed values. |
+| `numeric: true` | Align the column to the end and give every digit the same width, so amounts line up. Format the amount itself with [`currencyText` or `numberText`](#numbers-for-a-reader), which sets the decimal places. |
+| `align: "start"`, `"center"`, `"end"` | Where the column's text sits. It follows the reading direction. |
+| `pin: "start"`, `"end"` | Keep the column in view while the others scroll sideways. Pinned columns come first or last. When two are pinned on one side, give the outer one a `width:`. |
+| `width: 160px` | A fixed width for the column. |
+| `stickyHeader: true` | Keep the header row in view while the rows scroll. |
+| `TableRow(pin: "top")`, `"bottom"` | Keep a row in view under the header or at the foot, such as a total. Write it directly in the table, outside a loop. A row pinned to the top keeps the header in view too. |
+| `height: 320px` | The table scrolls inside this height. |
+
+A table with a pinned column or a `height:` scrolls inside its own box. The box is named for assistive technology and takes keyboard focus, so arrow keys and Page Down scroll it. With `stickyHeader: true` and neither of those, the header stays at the top of the page while the page scrolls. A pinned column shows its header in view only when the table also has a `height:`.
+
+Parts that stay in view cover what scrolls under them, so the table is given the browser's page color. If the page has its own color, set the same `background:` on the table.
+
+A table with described columns, a sticky header or a pinned row uses the full runtime.
+
 A table whose name and headers are plain text can use the [smaller renderer](updates.md) when the rest of the program qualifies. A fixed, keyed list of rows then changes one row without touching the others, as a list in a `Column` does. Otherwise a table uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.
 
 The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.

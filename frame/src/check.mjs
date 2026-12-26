@@ -15,8 +15,15 @@ import { collectErrors, parse, fail, FrameError } from './parser.mjs'
 const controls = {
   Column: ['gap:Length?'],
   Grid: [],
-  Table: ['label:String', 'headers:List<String>', 'showLabel:Bool?', 'rowHeader:Bool?'],
-  TableRow: [],
+  Table: [
+    'label:String',
+    'headers:List<String>',
+    'showLabel:Bool?',
+    'rowHeader:Bool?',
+    'stickyHeader:Bool?'
+  ],
+  TableRow: ['pin:String?'],
+  TableColumn: ['name:String', 'align:String?', 'numeric:Bool?', 'pin:String?', 'width:Length?'],
   Row: ['gap:Length?'],
   Title: ['text:String', 'level:Int?'],
   Text: ['text:String'],
@@ -73,7 +80,7 @@ const controls = {
 // Controls added after 1.0. A program's own declaration of the same name wins.
 const numberStyles = { numberText: 'decimal', currencyText: 'currency', percentText: 'percent' }
 const settling = ['Select', 'Link', 'Image', 'Time']
-export const newerWidgets = new Set([...settling, 'Table', 'TableRow'])
+export const newerWidgets = new Set([...settling, 'Table', 'TableRow', 'TableColumn'])
 export const serverWidgets = Object.freeze([
   'Row',
   'Column',
@@ -1871,6 +1878,30 @@ function validate(ir, probeAt, verifyJS, editor) {
   // A table is its rows, and a row is one cell for each column. Rows come from
 // the loops and branches the language already has, so they keep their keys.
 function checkTable(v) {
+  const fixed = (x) =>
+    x.k === 'format' && x.parts.every((part) => typeof part === 'string') ? x.parts.join('') : null
+  const isColumn = (node) => node.k === 'widget' && node.name === 'TableColumn'
+  const described = (v.children ?? []).filter(isColumn)
+  if (described.length) {
+    const named = v.args.find((a) => a.name === 'headers' || (!a.name && a === v.args[1]))
+    if (named)
+      fail(named, 'Name the columns with headers: or with TableColumn, not with both', 'E0417')
+    const first = v.children.findIndex((node) => !isColumn(node))
+    const late = first < 0 ? null : v.children.slice(first).find(isColumn)
+    if (late) fail(late, 'Write every TableColumn before the rows', 'E0417')
+    v.cols = tableColumns(described, fixed)
+    // The names become the headers, and the rest is fixed when compiled.
+    const at = described[0].at
+    v.args.splice(1, 0, {
+      at,
+      name: 'headers',
+      value: { k: 'list', items: described.map((node) => node.name_), at },
+      valueAt: at,
+      end: at
+    })
+    for (const node of described) delete node.name_
+    v.children = v.children.filter((node) => !isColumn(node))
+  }
   const columns = v.args.find((a) => a.name === 'headers' || a === v.args[1])?.value
   if (columns?.k !== 'list' || !columns.items.length)
     fail(columns ?? v, 'Write the headers as a list, such as ["Drug", "Dose"]', 'E0417')
@@ -1878,16 +1909,32 @@ function checkTable(v) {
   if (header && header.value.k !== 'literal')
     fail(header, 'rowHeader is written as true or false', 'E0417')
   const count = columns.items.length
+  const sticky = v.args.find((a) => a.name === 'stickyHeader')
+  // Pinned columns stay in view only inside a box that scrolls, and a table
+  // given a height scrolls inside it.
+  if (
+    v.cols?.some((col) => col.pin) ||
+    v.args.some((a) => a.name === 'height' || a.name === 'maxHeight') ||
+    v.appearance?.some((style) =>
+      style.rules?.some((r) => r.origin === 'height' || r.origin === 'maxHeight')
+    )
+  )
+    v.scrolls = true
   // When its name and headers are plain text, a renderer that reads the
   // program can draw the table without evaluating anything.
-  const fixed = (x) =>
-    x.k === 'format' && x.parts.every((part) => typeof part === 'string') ? x.parts.join('') : null
   const label = fixed(v.args[0].value)
   const names = columns.items.map(fixed)
   const shown = v.args.find((a) => a.name === 'showLabel')
-  if (label !== null && !names.includes(null) && (!shown || shown.value.k === 'literal'))
+  if (
+    label !== null &&
+    !names.includes(null) &&
+    (!shown || shown.value.k === 'literal') &&
+    !v.cols &&
+    !sticky &&
+    !v.scrolls
+  )
     v.plain = { label, headers: names, ...(shown?.value.value === true && { showLabel: true }) }
-  const rows = (nodes) => {
+  const rows = (nodes, direct = false) => {
     for (const node of nodes ?? []) {
       if (node.k === 'for') rows(node.children)
       else if (node.k === 'if') {
@@ -1909,12 +1956,92 @@ function checkTable(v) {
             'E0417'
           )
         node.table = true
+        const pin = node.args.find((a) => a.name === 'pin')
+        if (pin && !['top', 'bottom'].includes(fixed(pin.value)))
+          fail(pin, 'pin on a row is written as "top" or "bottom"', 'E0417')
+        if (pin && !direct)
+          fail(pin, 'A pinned row is written directly in the Table, outside a loop or a branch', 'E0417')
+        if (v.cols) node.cols = v.cols
         // The first cell of each row names the row.
         if (header?.value.value === true) node.header = true
       } else fail(node, 'A Table holds TableRow, written directly or in a loop or a branch', 'E0417')
     }
   }
-  rows(v.children)
+  rows(v.children, true)
+}
+
+// What a column does beyond its name is fixed when the program is compiled.
+function tableColumns(nodes, fixed) {
+  const cols = nodes.map((node) => {
+    if (node.children) fail(node, 'A TableColumn has no content. Cells are written in each TableRow', 'E0417')
+    const name = node.args.find((a) => a.name === 'name' || (!a.name && a === node.args[0]))
+    if (!name) fail(node, 'Give the column a name, such as TableColumn("Price")', 'E0417')
+    node.name_ = name.value
+    const col = {}
+    for (const a of node.args) {
+      if (a === name) continue
+      const text = fixed(a.value)
+      if (a.name === 'align' && ['start', 'center', 'end'].includes(text)) col.align = text
+      else if (a.name === 'align')
+        fail(a, 'align is written as "start", "center" or "end"', 'E0417')
+      else if (a.name === 'pin' && ['start', 'end'].includes(text)) col.pin = text
+      else if (a.name === 'pin') fail(a, 'pin on a column is written as "start" or "end"', 'E0417')
+      else if (a.name === 'numeric' && a.value.k === 'literal' && a.value.type === 'Bool') {
+        if (a.value.value) col.numeric = true
+      } else if (a.name === 'numeric') fail(a, 'numeric is written as true or false', 'E0417')
+      else if (
+        a.name === 'width' &&
+        a.value.k === 'literal' &&
+        a.value.type === 'Length' &&
+        a.value.value > 0
+      )
+        col.width = a.value.value
+      else if (a.name === 'width') fail(a, 'width is written as a length, such as 120px', 'E0417')
+      else
+        fail(a, 'A TableColumn takes a name, align:, numeric:, pin: and width:', 'E0417')
+    }
+    return col
+  })
+  // Columns pinned to the start lead the table, and those pinned to the end
+  // close it. Each one sits past the pinned columns outside it, so those
+  // need a width that is known here.
+  const side = (pin, order) => {
+    let offset = 0
+    let open = true
+    let inner = null
+    for (const i of order) {
+      const col = cols[i]
+      if (col.pin !== pin) {
+        open = false
+        continue
+      }
+      if (!open)
+        fail(
+          nodes[i],
+          pin === 'start'
+            ? 'Columns pinned to the start come first'
+            : 'Columns pinned to the end come last',
+          'E0417'
+        )
+      if (offset === null)
+        fail(
+          nodes[i],
+          'Give width: to the pinned column ' +
+            (pin === 'start' ? 'before' : 'after') +
+            ' this one, so this one knows where to stay',
+          'E0417'
+        )
+      col.offset = offset
+      offset = col.width === undefined ? null : offset + col.width
+      // The innermost pinned column draws the line the rest slides under.
+      inner = col
+    }
+    if (inner) inner.edge = true
+  }
+  const order = cols.map((_, i) => i)
+  side('start', order)
+  side('end', order.toReversed())
+  return cols
 }
 
 function checkSelect(v, infer) {
@@ -2327,6 +2454,8 @@ function checkSelect(v, infer) {
         if (v.name === 'Table') checkTable(v)
         else if (v.name === 'TableRow' && !v.table)
           fail(v, 'A TableRow is written inside a Table', 'E0417')
+        else if (v.name === 'TableColumn')
+          fail(v, 'A TableColumn is written inside a Table, before its rows', 'E0417')
         const read = (x, t) => infer(x, scope, 'view', t)
         if (v.name === 'Select') checkSelect(v, read)
         else if (v.name === 'Time') checkTime(v, read, scope, server)

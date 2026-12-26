@@ -839,6 +839,9 @@ export function mount(ir, options = {}) {
       )
       // The table said that the first cell of each row names the row.
       if (v.header) args.header = true
+      // What each column does was fixed when the program was compiled.
+      if (v.cols) args.cols = v.cols
+      if (v.scrolls) args.scrolls = true
       if (v.settles) {
         settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
