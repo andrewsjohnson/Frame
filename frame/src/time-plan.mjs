@@ -20,3 +20,25 @@ export function withClocks(program, from = program.clocks) {
   if (table.length) program.clocks = table
   return program
 }
+
+// The same for how a language writes a number. Any expression can hold one,
+// in a component or in a function.
+export function withNumbers(program, from = program.numbers) {
+  const places = new Map()
+  const table = []
+  function visit(node) {
+    if (!node || typeof node !== 'object') return
+    if (node.k === 'call' && node.number !== undefined) {
+      const rules = typeof node.number === 'number' ? from[node.number] : node.number
+      const key = JSON.stringify(rules)
+      if (!places.has(key)) places.set(key, table.push(rules) - 1)
+      node.number = places.get(key)
+    }
+    for (const [name, child] of Object.entries(node)) if (name !== 'number') visit(child)
+  }
+  visit(program.components)
+  visit(program.functions)
+  delete program.numbers
+  if (table.length) program.numbers = table
+  return program
+}

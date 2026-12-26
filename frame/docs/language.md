@@ -383,6 +383,42 @@ Use `match` for data or views. Each case must appear exactly once, and bindings 
 
 `reverse(xs)` and `rotate(xs)` return a reversed list and a list with its first item moved to the end, respectively. `append(xs, x)` adds one item. `remove(xs, x)` removes every equal item. `count(xs)` gives the length. These operations leave the original list unchanged. Lists are limited to 2,048 elements. Duplicate keys in one list cause R0602 and prevent the edit from committing.
 
+### Numbers for a reader
+
+`fixed(x, 2)` gives digits and nothing else. To write a number the way a reader expects, with grouping, the right decimal mark, a currency or a percent sign, use these. Each gives a `String`.
+
+```frame
+record Line {
+    id: Int,
+    drug: String,
+    qty: Int,
+    price: Float
+}
+
+component Bill(lines: List<Line>, covered: Float) {
+    let total = sum(map(lines, l => float(l.qty) * l.price))
+
+    view {
+        Text("{numberText(count(lines))} lines")
+        Text("Total {currencyText(total, "USD")}")
+        Text("Gesamt {currencyText(total, "EUR", locale: "de-DE")}")
+        Text("{percentText(covered, decimals: 1)} covered")
+    }
+}
+```
+
+| Function | Gives | Decimals when not written |
+| --- | --- | --- |
+| `numberText(x)` | `1,234,567` or `1,234.50` | None for an `Int`, two for a `Float`. |
+| `currencyText(x, "USD")` | `$1,234.50` | As many as the currency has: two for dollars, none for yen. |
+| `percentText(x)` | `12%` for `0.12` | None. |
+
+Each takes `decimals:` from 0 to 20 and `locale:`, which is `"en-US"` when not written. The language, the currency and the decimals are written in the program. The compiler reads that language's rules and builds them into the app, as it does for [`Time`](#showing-dates-and-moments), so the server and every browser write the same text. A program holds each set of rules once.
+
+A half rounds away from zero, so `1.005` with two decimals is `1.01`. A value that rounds to zero is written without a minus sign.
+
+These functions write numbers. They do not read them. `toInt` and `toFloat` read plain digits with a point, whatever the language. A program that uses these functions takes the full runtime.
+
 ### Sort in a language
 
 Plain `sortBy` compares UTF-16 code units. That is fast and predictable, but it puts `Zoë` before `apple` and `Éclair` after `zebra`. Name a language to sort text the way its readers expect.

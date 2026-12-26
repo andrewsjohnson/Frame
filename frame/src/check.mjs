@@ -7,7 +7,8 @@ import { designChecker } from './style-check.mjs'
 import { checkPlacement } from './graph.mjs'
 import { linkScalars } from './wasm.mjs'
 import { sortLanguages, withCollations } from './collation-plan.mjs'
-import { withClocks } from './time-plan.mjs'
+import { withClocks, withNumbers } from './time-plan.mjs'
+import { numberFormat } from './number-format.mjs'
 import { collectErrors, parse, fail, FrameError } from './parser.mjs'
 
 // These signatures are shared by the checker, editor and hosts. '?' here means an optional argument.
@@ -70,6 +71,7 @@ const controls = {
 }
 // Controls added after 1.0. A program's own declaration of the name wins.
 // Controls added after 1.0. A program's own declaration of the same name wins.
+const numberStyles = { numberText: 'decimal', currencyText: 'currency', percentText: 'percent' }
 const settling = ['Select', 'Link', 'Image', 'Time']
 export const newerWidgets = new Set([...settling, 'Table', 'TableRow'])
 export const serverWidgets = Object.freeze([
@@ -109,6 +111,14 @@ export const builtins = {
   remove: { param: 'T', args: ['items:List<T>', 'value:T'], result: 'List<T>' },
   count: { param: 'T', args: ['items:List<T>'], result: 'Int' },
   sum: { param: 'T', args: ['items:List<T>'], result: 'T' },
+  numberText: { param: 'T', args: ['value:T', 'decimals:Int?', 'locale:String?'], result: 'String', numbers: true },
+  currencyText: {
+    param: 'T',
+    args: ['value:T', 'currency:String', 'decimals:Int?', 'locale:String?'],
+    result: 'String',
+    numbers: true
+  },
+  percentText: { param: 'T', args: ['value:T', 'decimals:Int?', 'locale:String?'], result: 'String', numbers: true },
   trace: { args: ['count:Int', 'seed:Int?'], result: 'Paths' },
   min: { args: ['a:Int', 'b:Int'], result: 'Int' },
   max: { args: ['a:Int', 'b:Int'], result: 'Int' },
@@ -1678,6 +1688,7 @@ function validate(ir, probeAt, verifyJS, editor) {
         )
           fail(e.args[1], 'sortBy requires a String, Int, Float, date or time key', 'E0312')
         if (e.target === 'builtin' && e.name === 'sortBy' && e.args[2]) checkLocale(e)
+        if (e.target === 'builtin' && Object.hasOwn(numberStyles, e.name)) checkNumberText(e)
         if (e.target === 'builtin' && e.name === 'lookup') {
           const key = e.args[1].value
           if (!['String', 'Int'].includes(signature(key.type).result))
@@ -1700,6 +1711,43 @@ function validate(ir, probeAt, verifyJS, editor) {
   }
   // The rules for each language are part of the program, so its name has to be
   // known while compiling. Regions such as en-US share their language's order.
+  // How a language writes a number is part of the program, so the language,
+  // the currency and the number of decimals are written in it.
+  function checkNumberText(call) {
+    const [value, ...rest] = call.args
+    if (!['Int', 'Float'].includes(value.value.type))
+      fail(value, call.name + ' writes an Int or a Float, found ' + value.value.type, 'E0301')
+    const style = numberStyles[call.name]
+    const names = builtins[call.name].args.slice(1).map((a) => a.split(':')[0])
+    const given = Object.fromEntries(rest.map((a, i) => [a.name ?? names[i], a]))
+    const quoted = (a) =>
+      a.value.k === 'format' && a.value.parts.every((p) => typeof p === 'string')
+        ? a.value.parts.join('')
+        : null
+    let decimals
+    if (given.decimals) {
+      decimals = given.decimals.value.k === 'literal' ? given.decimals.value.value : null
+      if (!Number.isInteger(decimals) || decimals < 0 || decimals > 20)
+        fail(given.decimals, 'decimals must be written as a whole number from 0 to 20', 'E0312')
+    } else if (style === 'decimal') decimals = value.value.type === 'Int' ? 0 : 2
+    else if (style === 'percent') decimals = 0
+    let currency
+    if (style === 'currency') {
+      currency = quoted(given.currency)
+      if (!currency || !/^[A-Z]{3}$/.test(currency))
+        fail(given.currency, 'Write the currency as its three-letter code, such as "USD"', 'E0312')
+    }
+    let locale = 'en-US'
+    if (given.locale) {
+      locale = quoted(given.locale)
+      if (!locale)
+        fail(given.locale, 'locale needs a quoted language', 'E0312', 'Write the language, as in locale: "en-US".')
+    }
+    const rules = numberFormat(locale, style, decimals, currency)
+    if (!rules) fail(given.locale ?? call, 'Unsupported language ' + locale, 'E0312')
+    call.number = rules
+    call.args = [value]
+  }
   function checkLocale(call) {
     const [, key, { value }] = call.args
     const name =
@@ -2782,7 +2830,7 @@ function checkSelect(v, infer) {
   else if (composition) ir.version = 7
   else if (extended) ir.version = 6
   checkPlacement(ir)
-  return withClocks(withCollations(ir))
+  return withNumbers(withClocks(withCollations(ir)))
 }
 export function compile(source, options = {}) {
   try {
