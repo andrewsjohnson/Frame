@@ -851,6 +851,7 @@ export function mount(ir, options = {}) {
       // What each column does was fixed when the program was compiled.
       if (v.cols) args.cols = v.cols
       if (v.scrolls) args.scrolls = true
+      if (v.blank) args.blank = true
       if (v.settles) {
         settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0

@@ -151,7 +151,7 @@ export function settleControl(v, args, equal, clocks) {
 
 // What a column asks of each of its cells: where text sits, figures of
 // equal width, and where a pinned cell stays.
-function columnAttrs(col) {
+function columnAttrs(col, shift = 0) {
   if (!col) return null
   const align = col.align ?? (col.numeric ? 'end' : undefined)
   const style = {}
@@ -159,7 +159,8 @@ function columnAttrs(col) {
     style.width = style.minWidth = style.maxWidth = col.width + 'px'
     style.boxSizing = 'border-box'
   }
-  if (col.pin) style[col.pin === 'start' ? 'insetInlineStart' : 'insetInlineEnd'] = col.offset + 'px'
+  if (col.pin === 'start') style.insetInlineStart = col.offset + shift + 'px'
+  if (col.pin === 'end') style.insetInlineEnd = col.offset + 'px'
   return {
     'data-align': align,
     'data-numeric': col.numeric ? 'true' : undefined,
@@ -168,6 +169,34 @@ function columnAttrs(col) {
     style: col.pin || col.width !== undefined ? style : undefined
   }
 }
+// The column of checkboxes has a fixed width, so columns pinned to the start
+// know where to stay beside it, and it stays with them.
+const selectWidth = 40
+const selectShift = (p) => (p.selected || p.blank ? selectWidth : 0)
+function selectAttrs(cols) {
+  const pinned = cols?.[0]?.pin === 'start'
+  return {
+    key: 'select',
+    'data-select': 'true',
+    'data-pin': pinned ? 'start' : undefined,
+    style: pinned ? { insetInlineStart: '0px' } : undefined
+  }
+}
+// The ids of the rows a table shows, in order.
+export const rowIds = (rows) => rows.filter((row) => row.args?.selected).map((row) => row.args.id)
+// A row's checkbox adds or removes its id and keeps the rest in order.
+export const toggleRow = (list, id) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
+// The header's checkbox chooses every row shown, or clears them when all are
+// chosen. Rows chosen on another page are left as they are.
+export const toggleRows = (list, ids) =>
+  ids.every((id) => list.includes(id))
+    ? list.filter((x) => !ids.includes(x))
+    : [...list, ...ids.filter((id) => !list.includes(id))]
+// What a row's checkbox is called: the table's word and the row's first cell.
+export const rowSelectLabel = (v) =>
+  (v.args.selectLabel ?? 'Select') +
+  ' ' +
+  (v.children[0]?.args?.text ?? v.children[0]?.args?.label ?? v.args.id)
 // Pressing a header sorts by it, then the other way, then not at all.
 export function nextSort(p, key) {
   if (p.sort.value !== key) return { by: key, down: false }
@@ -178,7 +207,7 @@ export function nextSort(p, key) {
 // the top stay with the header, and rows pinned to the bottom form the foot.
 function columnHeader(h, p, text, i, on) {
   const col = p.cols?.[i]
-  const attrs = { key: i, scope: 'col', ...columnAttrs(col) }
+  const attrs = { key: i, scope: 'col', ...columnAttrs(col, selectShift(p)) }
   if (!col?.sort) return h('th', attrs, text)
   // Only the sorted column says so. The button says the others can be.
   const way = p.sort.value !== col.sort ? null : p.descending.value ? 'descending' : 'ascending'
@@ -191,6 +220,26 @@ function columnHeader(h, p, text, i, on) {
       text,
       h('span', { 'aria-hidden': 'true' }, way === 'ascending' ? ' ▲' : way ? ' ▼' : ' ↕')
     )
+  )
+}
+function selectAll(h, p, ids, on) {
+  const list = p.selected.value
+  const chosen = ids.filter((id) => list.includes(id)).length
+  const all = ids.length > 0 && chosen === ids.length
+  return h(
+    'th',
+    { scope: 'col', ...selectAttrs(p.cols) },
+    h('input', {
+      type: 'checkbox',
+      checked: all,
+      disabled: !ids.length,
+      // Some rows chosen shows as neither, which only the element can say.
+      ref: (el) => {
+        if (el) el.indeterminate = chosen > 0 && !all
+      },
+      'aria-label': p.selectAllLabel ?? 'Select all rows',
+      onChange: () => on?.select?.(toggleRows(list, ids))
+    })
   )
 }
 export function drawTable(h, v, attrs, key, row, on) {
@@ -208,6 +257,7 @@ export function drawTable(h, v, attrs, key, row, on) {
       h(
         'tr',
         null,
+        p.selected ? selectAll(h, p, rowIds(body), on) : null,
         p.headers.map((text, i) => columnHeader(h, p, text, i, on))
       ),
       top.length ? top.map(row) : null
@@ -236,15 +286,30 @@ export function drawTable(h, v, attrs, key, row, on) {
   )
 }
 // Each child is one cell. The first can be the header of its row.
-export function drawTableRow(h, v, attrs, key, cell) {
-  const { cols, header } = v.args
+export function drawTableRow(h, v, attrs, key, cell, on) {
+  const { cols, header, selected, blank, id } = v.args
+  const shift = selectShift(v.args)
   return h(
     'tr',
-    { key, ...attrs },
+    { key, ...attrs, 'aria-selected': selected ? selected.value.includes(id) : undefined },
+    selected
+      ? h(
+          'td',
+          selectAttrs(cols),
+          h('input', {
+            type: 'checkbox',
+            checked: selected.value.includes(id),
+            'aria-label': rowSelectLabel(v),
+            onChange: () => on?.select?.(toggleRow(selected.value, id))
+          })
+        )
+      : blank
+        ? h('td', selectAttrs(cols))
+        : null,
     v.children.map((child, i) =>
       header && i === 0
-        ? h('th', { key: i, scope: 'row', ...columnAttrs(cols?.[i]) }, cell(child))
-        : h('td', { key: i, ...columnAttrs(cols?.[i]) }, cell(child))
+        ? h('th', { key: i, scope: 'row', ...columnAttrs(cols?.[i], shift) }, cell(child))
+        : h('td', { key: i, ...columnAttrs(cols?.[i], shift) }, cell(child))
     )
   )
 }

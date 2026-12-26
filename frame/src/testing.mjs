@@ -2,7 +2,8 @@ import { FrameError } from './parser.mjs'
 import { mount, equal } from './machine.mjs'
 import { createResourceCache } from './pool.mjs'
 import { checkTests, plainSpaces } from './test-syntax.mjs'
-import { nextSort, pagerParts, readerText } from './controls.mjs'
+// prettier-ignore
+import { nextSort, pagerParts, readerText, rowIds, rowSelectLabel, toggleRow, toggleRows } from './controls.mjs'
 import { timeBuiltins } from './time.mjs'
 
 const pickers = {
@@ -173,6 +174,18 @@ function tree(ir, options) {
               const node = { kind: 'Button', args: { label: v.args.headers[i], onPress }, children: [] }
               widgets.push({ node, owner, ...describe(node, options.reader) })
             }
+          // A checkbox that chooses rows reads as a button with its name.
+          const chooser = (label, next) => {
+            const onPress = () => owner.bind(v.args.selected.path, next())
+            const node = { kind: 'Button', args: { label, onPress }, children: [] }
+            widgets.push({ node, owner, ...describe(node, options.reader) })
+          }
+          if (v.kind === 'Table' && v.args.selected)
+            chooser(v.args.selectAllLabel ?? 'Select all rows', () =>
+              toggleRows(v.args.selected.value, rowIds(v.children))
+            )
+          if (v.kind === 'TableRow' && v.args.selected)
+            chooser(rowSelectLabel(v), () => toggleRow(v.args.selected.value, v.args.id))
           const start = widgets.length
           visit(v.children, owner, base)
           if (['Button', 'Link'].includes(v.kind) && v.children.length)

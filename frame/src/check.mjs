@@ -22,9 +22,13 @@ const controls = {
     'rowHeader:Bool?',
     'stickyHeader:Bool?',
     'sort:Binding<String>?',
-    'descending:Binding<Bool>?'
+    'descending:Binding<Bool>?',
+    'selected:Binding<List<T>>?',
+    'selectLabel:String?',
+    'selectAllLabel:String?'
   ],
-  TableRow: ['pin:String?'],
+  // The last two reach a row from its table and are not written on a row.
+  TableRow: ['pin:String?', 'id:T?', 'selected:Binding<List<T>>?', 'selectLabel:String?'],
   // The page is counted from 1.
   Pager: [
     'label:String',
@@ -1964,9 +1968,16 @@ function checkTable(v) {
     (!shown || shown.value.k === 'literal') &&
     !v.cols &&
     !sticky &&
-    !v.scrolls
+    !v.scrolls &&
+    !v.args.some((a) => a.name === 'selected')
   )
     v.plain = { label, headers: names, ...(shown?.value.value === true && { showLabel: true }) }
+  const selected = v.args.find((a) => a.name === 'selected')
+  const selectLabel = v.args.find((a) => a.name === 'selectLabel')
+  if (selected && selected.value.k !== 'bind')
+    fail(selected, 'selected: is written as bind and a list in state', 'E0417')
+  if (!selected && (selectLabel || v.args.some((a) => a.name === 'selectAllLabel')))
+    fail(selectLabel ?? v, 'selectLabel: and selectAllLabel: are for a table that binds selected:', 'E0417')
   const rows = (nodes, direct = false) => {
     for (const node of nodes ?? []) {
       if (node.k === 'for') rows(node.children)
@@ -1995,6 +2006,20 @@ function checkTable(v) {
         if (pin && !direct)
           fail(pin, 'A pinned row is written directly in the Table, outside a loop or a branch', 'E0417')
         if (v.cols) node.cols = v.cols
+        // Each row that can be chosen has an id, and writes the table's list.
+        const id = node.args.find((a) => a.name === 'id')
+        const own = node.args.find((a) => a.name === 'selected' || a.name === 'selectLabel')
+        if (own) fail(own, own.name + ': is written on the Table', 'E0417')
+        if (id && !selected) fail(id, 'id: is for a row in a table that binds selected:', 'E0417')
+        if (selected && pin) {
+          if (id) fail(id, 'A pinned row is not chosen, so it takes no id:', 'E0417')
+          node.blank = true
+        } else if (selected) {
+          if (!id) fail(node, 'Give each row an id:, such as TableRow(id: item.id)', 'E0417')
+          const pass = (a) => ({ at: a.at, name: a.name, value: { ...a.value }, valueAt: a.valueAt, end: a.end })
+          node.args.push(pass(selected))
+          if (selectLabel) node.args.push(pass(selectLabel))
+        }
         // The first cell of each row names the row.
         if (header?.value.value === true) node.header = true
       } else fail(node, 'A Table holds TableRow, written directly or in a loop or a branch', 'E0417')
@@ -2510,7 +2535,20 @@ function checkSelect(v, infer) {
         const read = (x, t) => infer(x, scope, 'view', t)
         if (v.name === 'Select') checkSelect(v, read)
         else if (v.name === 'Time') checkTime(v, read, scope, server)
-        else checkArgs(v, inputs, read)
+        else if (v.name === 'Table' || v.name === 'TableRow') {
+          // T is the type of a row's id, known only when rows can be chosen.
+          const choosing = v.args.some((x) => x.name === 'selected' || x.name === 'id')
+          if (choosing) checkArgs(v, inputs, read, { param: 'T' })
+          else
+            checkArgs(
+              v,
+              inputs.filter((x) => !['selected', 'id'].includes(x.name)),
+              read
+            )
+          const chosen = v.name === 'Table' && v.args.find((a) => a.name === 'selected')
+          if (chosen && !['Binding<List<Int>>', 'Binding<List<String>>'].includes(chosen.value.type))
+            fail(chosen, 'selected: binds a List<Int> or a List<String> of row ids', 'E0417')
+        } else checkArgs(v, inputs, read)
         if (v.name === 'TextField') checkTextField(v)
         // A heading's level is part of the page's outline, so it is written
         // in the program. Renderers that read the program find it on the node.

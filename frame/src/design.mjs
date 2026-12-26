@@ -152,6 +152,8 @@ export const frameLayout = `@layer frameBase, frame;
   .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
   .frame-table th button [aria-hidden]{opacity:.6}
+  .frame-table [data-select]{width:40px;min-width:40px;max-width:40px;box-sizing:border-box}
+  .frame-table [data-select] input{margin:0}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}

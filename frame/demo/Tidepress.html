@@ -1739,6 +1739,8 @@ const frameLayout = `@layer frameBase, frame;
   .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
   .frame-table th button [aria-hidden]{opacity:.6}
+  .frame-table [data-select]{width:40px;min-width:40px;max-width:40px;box-sizing:border-box}
+  .frame-table [data-select] input{margin:0}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
@@ -3506,6 +3508,7 @@ function mount(ir, options = {}) {
       if (v.header) args.header = true
       if (v.cols) args.cols = v.cols
       if (v.scrolls) args.scrolls = true
+      if (v.blank) args.blank = true
       if (v.settles) {
         settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
@@ -4422,6 +4425,13 @@ function createReactHost(React, ir, defaults = {}) {
           host: { partProps: host.partProps, components: registry },
           path: childPath(base, key)
         })
+      const choose = (list) => {
+        try {
+          owner.bind(p.selected.path, list)
+        } catch (e) {
+          report(e)
+        }
+      }
       switch (v.kind) {
         case 'Grid':
         case 'Column':
@@ -4441,10 +4451,13 @@ function createReactHost(React, ir, defaults = {}) {
               } catch (e) {
                 report(e)
               }
-            }
+            },
+            select: choose
           })
         case 'TableRow':
-          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
+          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false), {
+            select: choose
+          })
         case 'Spinner':
           return h(
             'span',
