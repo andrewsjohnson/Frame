@@ -1568,6 +1568,10 @@ component Example(start: Int = 2) {
 <td>The start of the list, or the rest.</td>
 </tr>
 <tr>
+<td><code>pageOf(page, size)</code>, <code>pageCount(size)</code></td>
+<td>One <a href="#language--pages">page of the list</a>, counted from 1, and how many pages there are.</td>
+</tr>
+<tr>
 <td><code>lookup(item =&gt; item.id, id)</code></td>
 <td>The first item with this key, or <code>none</code>.</td>
 </tr>
@@ -2166,6 +2170,10 @@ component Lookup() {
 <td>Bind one <a href="#language--select-link-and-image">choice from a list</a>.</td>
 </tr>
 <tr>
+<td><code>Pager(&quot;Orders&quot;, bind page, pages: 14)</code></td>
+<td>Move between the <a href="#language--pages">pages</a> of a long list.</td>
+</tr>
+<tr>
 <td><code>Link(&quot;Docs&quot;, to: &quot;/docs&quot;)</code></td>
 <td>Go to an address.</td>
 </tr>
@@ -2328,6 +2336,53 @@ component Orders(items: List&lt;Order&gt;) {
 <p>A table with a pinned column or a <code>height:</code> scrolls inside its own box. The box is named for assistive technology and takes keyboard focus, so arrow keys and Page Down scroll it. With <code>stickyHeader: true</code> and neither of those, the header stays at the top of the page while the page scrolls. A pinned column shows its header in view only when the table also has a <code>height:</code>.</p>
 <p>Parts that stay in view cover what scrolls under them, so the table is given the browser's page color. If the page has its own color, set the same <code>background:</code> on the table.</p>
 <p>A table with described columns, a sticky header or a pinned row uses the full runtime.</p>
+<h5 id="language--pages">Pages</h5>
+<p>Show a long list a page at a time with <code>pageOf</code> and a <code>Pager</code>.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Order {
+    id: Int,
+    drug: String
+}
+
+component Orders(items: List&lt;Order&gt;) {
+    state page = 1
+
+    view {
+        Table(&quot;Orders&quot;, headers: [&quot;Drug&quot;]) {
+            for o in items.pageOf(page, 25) key o.id {
+                TableRow {
+                    Text(o.drug)
+                }
+            }
+        }
+        Pager(&quot;Orders&quot;, bind page, pages: items.pageCount(25))
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>items.pageOf(page, 25)</code></td>
+<td>The items on that page. Pages are counted from 1. A page past the end gives the last page, so a list that shrinks still shows something.</td>
+</tr>
+<tr>
+<td><code>items.pageCount(25)</code></td>
+<td>How many pages the list fills. An empty list is one empty page.</td>
+</tr>
+<tr>
+<td><code>Pager(&quot;Orders&quot;, bind page, pages: n)</code></td>
+<td>Navigation named &quot;Orders&quot; with a Previous button, &quot;Page 2 of 14&quot; and a Next button. It binds an Int. The page text is announced when it changes.</td>
+</tr>
+<tr>
+<td><code>previous:</code>, <code>next:</code>, <code>status:</code></td>
+<td>Replace the three texts, for another language or other words. <code>status: &quot;Sida {page} av {n}&quot;</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Only the rows of the page shown are built, so a paged table stays far below the limit on controls in one view. When the server holds the list, ask it for one page and give <code>Pager</code> the number of pages it reports.</p>
 <p>A table whose name and headers are plain text can use the <a href="#updates">smaller renderer</a> when the rest of the program qualifies. A fixed, keyed list of rows then changes one row without touching the others, as a list in a <code>Column</code> does. Otherwise a table uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.</p>
 <p>The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.</p>
 <h3 id="language--select-link-and-image">Select, Link and Image</h3>
@@ -4658,6 +4713,10 @@ node bin/frame.mjs catalog tests/Quick.test.frame</code></pre></div><p>The last 
 <tr>
 <td><code>expect ErrorText(&quot;Enter your full name&quot;)</code></td>
 <td>Find error text, including a field's own <code>error:</code>.</td>
+</tr>
+<tr>
+<td><code>press &quot;Next&quot;</code>, <code>expect Text(&quot;Page 2 of 14&quot;)</code></td>
+<td>A <code>Pager</code> reads as its two buttons and the page between them. At either end, <code>expect disabled Button(&quot;Next&quot;)</code>.</td>
 </tr>
 <tr>
 <td><code>expect calls api.search == 1</code></td>
@@ -12432,6 +12491,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-pager{display:flex;align-items:center;gap:12px}
+  .frame-pager button{font:inherit;cursor:pointer}
+  .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
@@ -13498,6 +13560,13 @@ const lib = {
   at: (xs, i) => (i < 0 ? null : (xs[i] ?? null)),
   take: (xs, n) => freeze(xs.slice(0, Math.max(0, n))),
   drop: (xs, n) => freeze(xs.slice(Math.max(0, n))),
+  pageOf: (xs, page, size) => {
+    const each = Math.max(1, size)
+    const last = Math.max(1, Math.ceil(xs.length / each))
+    const start = (Math.min(Math.max(1, page), last) - 1) * each
+    return freeze(xs.slice(start, start + each))
+  },
+  pageCount: (xs, size) => Math.max(1, Math.ceil(xs.length / Math.max(1, size))),
   find: (xs, matches) => xs.find((x) => matches(x)) ?? null,
   any: (xs, matches) => xs.some((x) => matches(x)),
   all: (xs, matches) => xs.every((x) => matches(x)),
@@ -15183,6 +15252,8 @@ function createReactHost(React, ir, defaults = {}) {
             }),
             h('output', {}, p.value.value)
           )
+        case 'Pager':
+          return drawPager(h, p, { key, ...attrs }, bind)
         case 'Toggle':
           return h(
             'label',
@@ -15722,6 +15793,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-pager{display:flex;align-items:center;gap:12px}
+  .frame-pager button{font:inherit;cursor:pointer}
+  .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
@@ -17050,6 +17124,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-pager{display:flex;align-items:center;gap:12px}
+  .frame-pager button{font:inherit;cursor:pointer}
+  .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
@@ -18378,6 +18455,9 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-pager{display:flex;align-items:center;gap:12px}
+  .frame-pager button{font:inherit;cursor:pointer}
+  .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
   .frame-table [data-align=center]{text-align:center}
   .frame-table [data-align=end]{text-align:end}
   .frame-table [data-numeric]{font-variant-numeric:tabular-nums}

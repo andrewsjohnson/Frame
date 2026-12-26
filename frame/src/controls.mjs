@@ -227,6 +227,41 @@ export function drawTableRow(h, v, attrs, key, cell) {
   )
 }
 
+// What a pager shows: the page held to what exists, and its three texts.
+export function pagerParts(p) {
+  const pages = Math.max(1, p.pages)
+  const page = Math.min(Math.max(1, p.value.value), pages)
+  return {
+    page,
+    pages,
+    previous: p.previous ?? 'Previous',
+    next: p.next ?? 'Next',
+    status: p.status ?? 'Page ' + page + ' of ' + pages
+  }
+}
+// Named navigation between pages. A button at either end stays in the tab
+// order and says it is unavailable, so focus is not lost on the last page.
+export function drawPager(h, p, attrs, bind) {
+  const x = pagerParts(p)
+  const button = (text, to, off) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        'aria-disabled': off ? 'true' : undefined,
+        onClick: off ? undefined : () => bind(to)
+      },
+      text
+    )
+  return h(
+    'nav',
+    { ...attrs, 'aria-label': p.label },
+    button(x.previous, x.page - 1, x.page <= 1),
+    h('span', { role: 'status' }, x.status),
+    button(x.next, x.page + 1, x.page >= x.pages)
+  )
+}
+
 // A choice's own error, tied to it as a text field's is.
 function SelectWithError({ React, p, attrs, bind }) {
   const id = React.useId()

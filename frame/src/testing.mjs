@@ -2,7 +2,7 @@ import { FrameError } from './parser.mjs'
 import { mount, equal } from './machine.mjs'
 import { createResourceCache } from './pool.mjs'
 import { checkTests, plainSpaces } from './test-syntax.mjs'
-import { readerText } from './controls.mjs'
+import { pagerParts, readerText } from './controls.mjs'
 import { timeBuiltins } from './time.mjs'
 
 const pickers = {
@@ -148,6 +148,18 @@ function tree(ir, options) {
           if (['TextField', 'Select'].includes(v.kind) && v.args.error) {
             const node = { kind: 'ErrorText', args: { text: v.args.error }, children: [] }
             widgets.push({ node, owner, ...describe(node, options.reader) })
+          }
+          // A pager reads as its two buttons and the page between them.
+          if (v.kind === 'Pager') {
+            const x = pagerParts(v.args)
+            const part = (kind, args) => {
+              const node = { kind, args, children: [] }
+              widgets.push({ node, owner, ...describe(node, options.reader) })
+            }
+            const go = (to) => () => owner.bind(v.args.value.path, to)
+            part('Button', { label: x.previous, enabled: x.page > 1, onPress: go(x.page - 1) })
+            part('Text', { text: x.status })
+            part('Button', { label: x.next, enabled: x.page < x.pages, onPress: go(x.page + 1) })
           }
           const start = widgets.length
           visit(v.children, owner, base)

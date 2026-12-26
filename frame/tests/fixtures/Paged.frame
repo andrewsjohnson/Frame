@@ -1,0 +1,13 @@
+record Order { id: Int, drug: String }
+
+component Orders(items: List<Order>) {
+    state page = 1
+    view {
+        Table("Orders", headers: ["Drug"]) {
+            for o in pageOf(items, page, 2) key o.id {
+                TableRow { Text(o.drug) }
+            }
+        }
+        Pager("Orders", bind page, pages: pageCount(items, 2))
+    }
+}

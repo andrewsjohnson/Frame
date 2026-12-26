@@ -236,6 +236,7 @@ Call these as functions or in a chain, as in `name.trim().length()`.
 | `first`, `last`, `at(index)`, `find(item => ...)` | An optional item. Indexes start at 0. |
 | `any(item => ...)`, `all(item => ...)` | A Bool. `all` is true for an empty list. |
 | `take(count)`, `drop(count)` | The start of the list, or the rest. |
+| `pageOf(page, size)`, `pageCount(size)` | One [page of the list](#pages), counted from 1, and how many pages there are. |
 | `lookup(item => item.id, id)` | The first item with this key, or `none`. |
 
 Use `lookup` to join two lists. Frame indexes the list once, so it stays fast where a `filter` or `find` inside another list function would compare every pair. The key must be an Int or String and can read only its item. Write the key function at the call, as here. A key function passed in as a parameter also works, but compares each item in turn.
@@ -819,6 +820,7 @@ For this storage adapter, a new draft made while the write is pending remains in
 | `Slider("Step", bind step, 1..10)` | Bind Int state. `enabled: false` turns it off. |
 | `Toggle("Visible", bind visible)` | Bind Bool state. `enabled: false` turns it off. |
 | `Select("Size", bind size, ["S", "M", "L"])` | Bind one [choice from a list](#select-link-and-image). |
+| `Pager("Orders", bind page, pages: 14)` | Move between the [pages](#pages) of a long list. |
 | `Link("Docs", to: "/docs")` | Go to an address. |
 | `Image("/canyon.jpg", alt: "A red canyon")` | Show a picture with its description. |
 | `Palette("Ink", bind ink)` | Bind Color state. `enabled: false` turns it off. |
@@ -921,6 +923,41 @@ A table with a pinned column or a `height:` scrolls inside its own box. The box 
 Parts that stay in view cover what scrolls under them, so the table is given the browser's page color. If the page has its own color, set the same `background:` on the table.
 
 A table with described columns, a sticky header or a pinned row uses the full runtime.
+
+##### Pages
+
+Show a long list a page at a time with `pageOf` and a `Pager`.
+
+```frame
+record Order {
+    id: Int,
+    drug: String
+}
+
+component Orders(items: List<Order>) {
+    state page = 1
+
+    view {
+        Table("Orders", headers: ["Drug"]) {
+            for o in items.pageOf(page, 25) key o.id {
+                TableRow {
+                    Text(o.drug)
+                }
+            }
+        }
+        Pager("Orders", bind page, pages: items.pageCount(25))
+    }
+}
+```
+
+| Part | Meaning |
+| --- | --- |
+| `items.pageOf(page, 25)` | The items on that page. Pages are counted from 1. A page past the end gives the last page, so a list that shrinks still shows something. |
+| `items.pageCount(25)` | How many pages the list fills. An empty list is one empty page. |
+| `Pager("Orders", bind page, pages: n)` | Navigation named "Orders" with a Previous button, "Page 2 of 14" and a Next button. It binds an Int. The page text is announced when it changes. |
+| `previous:`, `next:`, `status:` | Replace the three texts, for another language or other words. `status: "Sida {page} av {n}"` |
+
+Only the rows of the page shown are built, so a paged table stays far below the limit on controls in one view. When the server holds the list, ask it for one page and give `Pager` the number of pages it reports.
 
 A table whose name and headers are plain text can use the [smaller renderer](updates.md) when the rest of the program qualifies. A fixed, keyed list of rows then changes one row without touching the others, as a list in a `Column` does. Otherwise a table uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.
 
