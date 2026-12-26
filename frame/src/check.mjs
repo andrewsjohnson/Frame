@@ -1878,6 +1878,15 @@ function checkTable(v) {
   if (header && header.value.k !== 'literal')
     fail(header, 'rowHeader is written as true or false', 'E0417')
   const count = columns.items.length
+  // When its name and headers are plain text, a renderer that reads the
+  // program can draw the table without evaluating anything.
+  const fixed = (x) =>
+    x.k === 'format' && x.parts.every((part) => typeof part === 'string') ? x.parts.join('') : null
+  const label = fixed(v.args[0].value)
+  const names = columns.items.map(fixed)
+  const shown = v.args.find((a) => a.name === 'showLabel')
+  if (label !== null && !names.includes(null) && (!shown || shown.value.k === 'literal'))
+    v.plain = { label, headers: names, ...(shown?.value.value === true && { showLabel: true }) }
   const rows = (nodes) => {
     for (const node of nodes ?? []) {
       if (node.k === 'for') rows(node.children)

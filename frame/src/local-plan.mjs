@@ -258,7 +258,9 @@ export function localPlan(ir, explain) {
       plan.views.push(deps)
       return children(child.views, inner)
     }
-    if (layouts.has(v.name) ? v.args.length : !leaves.has(v.name) || v.children)
+    // A table whose name and headers are plain text is a layout like the rest.
+    const table = (v.name === 'Table' && v.plain) || (v.name === 'TableRow' && !v.args.length)
+    if (table ? false : layouts.has(v.name) ? v.args.length : !leaves.has(v.name) || v.children)
       return reject(v, 'widget', v.name + ' uses a control or layout outside the local widget set.')
     for (const style of v.appearance ?? []) {
       if (
@@ -288,7 +290,8 @@ export function localPlan(ir, explain) {
       (plan.direct ??= []).push(plan.views.length)
     else if (v.name === 'TextField') plan.textInput = true
     let deps = 0
-    for (const { name, value } of v.args) {
+    // A plain table's name and headers are fixed text, with nothing to follow.
+    for (const { name, value } of v.name === 'Table' ? [] : v.args) {
       if (name === 'onPress' || name === 'onSubmit') {
         if (
           scope !== bits ||
