@@ -41,8 +41,11 @@ Existing Frame source remains valid. Replace the SDK, confirm that `node frame/b
 - **Unknown record fields, several problems in one check, and quotes inside interpolation** are described in their own sections above.
 - **Generated modules** no longer carry the runtime's comment lines, and a checked program keeps `Time` wording in one list. Both are internal. As before, do not keep generated modules or saved programs from one release for use with another.
 - **A custom stand-in for React in tests** needs `useId` and `Fragment`, which React 19 has. Every `TextField` now uses them.
-- **Names.** `Select`, `Link`, `Image`, `Time`, `Table` and `TableRow` are new controls, and `sum`, `numberText`, `currencyText` and `percentText` are new functions. A program that already declares a component with one of these names keeps using its own.
+- **Names.** `Select`, `Link`, `Image`, `Time`, `Table`, `TableRow`, `TableColumn` and `Pager` are new controls, and `sum`, `numberText`, `currencyText`, `percentText`, `pageOf` and `pageCount` are new functions. A program that already declares a component with one of these names keeps using its own.
 - **Tests.** `expect disabled` now also accepts `TextField`, `Toggle`, `Slider` and `Palette`. `enter` into a date or time field accepts only what a picker can give.
+- **Limits.** Nothing that compiled is refused. A program that was refused for its size, for a list of more than 2,048 items, or for a sum or text match that was too long, now compiles. A check prints every problem where it stopped at twelve. Text that mixes quotes and braces in ways no program would write can be read differently by the new string reader: in 1.6 million generated strings, two that were accepted are now refused.
+- **Text match.** A text match that produces a value reads its subject once. It used to read it for each case it tested, which only the work limit could notice.
+- **Direct and native C** leave a chain of more than 128 operators to the general path. Both are experiments.
 - **Shared runtime.** `--shared-runtime` is optional. A module built with it checks that the installed `frame-language` is the release it was built with, so rebuild after every upgrade.
 
 ## Upgrading to 1.3.0

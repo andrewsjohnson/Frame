@@ -16,7 +16,7 @@ Continue these tracks in parallel where dependencies allow. Preserve the 1.x com
 
 External adoption gates include verified CI, reproducible demos, clean installation, licensing and device validation. The reported language gaps need reproductions; they are not all verified defects. Do not change visibility or publish packages without an owner decision. Automatic server placement, a native graphical renderer and full compiler self-hosting remain separate future directions.
 
-## Frame 1.4.0 · prepared December 26, 2026
+## Frame 1.4.0 · prepared December 27, 2026
 
 Everything merged since 1.3.0. It adds to the language and the tools and removes nothing. Use [the upgrade notes](compatibility.md) to rebuild client, server and TypeScript outputs together. No Frame source migration is required.
 
@@ -29,6 +29,8 @@ Everything merged since 1.3.0. It adds to the language and the tools and removes
 - [Sorting text in a language](language.md#sort-in-a-language), the same on the server and in every browser. Accents and case always count.
 - [Numbers for a reader](language.md#numbers-for-a-reader): `numberText`, `currencyText` and `percentText`, in a named language, the same on the server and in every browser.
 - [Dates and times](language.md#showing-dates-and-moments): `Date`, `Instant`, `TimeOfDay`, `DateTime` and `Duration`, with zone conversion and duration arithmetic.
+- `pageOf` and `pageCount`, for showing a long list a page at a time.
+- A text match that produces a value reads its subject once and looks the case up, however many cases it has.
 
 ### Controls
 
@@ -38,10 +40,12 @@ Everything merged since 1.3.0. It adds to the language and the tools and removes
 - [`enabled:` on every field and `error:` on a field](language.md#a-field-that-is-off-or-wrong), tied to it for assistive technology.
 - [Heading levels](language.md#heading-levels) for `Title`.
 - A [`Table`](language.md#tables) with real table markup, for data that has columns. It works in both renderers, fixed rows included.
+- Table columns are declared with `TableColumn` and can [align, stay in place and line up figures](language.md#columns-that-align-stay-and-line-up-figures). A header can stay while the rows scroll, and a row can be pinned to the top or the bottom.
+- A table header [sorts](language.md#sort-from-a-header), rows can be [chosen for bulk actions](language.md#choose-rows-for-bulk-actions), and a [`Pager`](language.md#pages) moves through pages.
 
 ### Tools
 
-- A check reports up to twelve independent problems, and carries on after text it cannot read.
+- A check reports every independent problem, and carries on after text it cannot read.
 - Frame tests can [set the present moment and the reader's zone](testing.md#dates-and-the-present-moment), check `Time` text, and carry dates in their data.
 - The development tools hide card and code fields and anything [marked sensitive](implementation.md#what-the-development-tools-hide), and can [hide every value](implementation.md#hide-every-value).
 - `frame build --shared-runtime` lets several React modules [share one runtime](cli.md#share-the-runtime-between-modules).
@@ -53,6 +57,14 @@ Everything merged since 1.3.0. It adds to the language and the tools and removes
 - Records from a host may carry fields the program does not declare.
 - Generated modules are about 17% smaller as built: the tightest budgeted module went from 50,609 to about 41,800 bytes of gzip. A program keeps each `Time` wording once. See the [record](../../benchmarks/react/measurements/runtime-2.0/README.md).
 
+### Limits
+
+- The compiler has [no size limits](implementation.md#the-compiler-has-no-size-limits). The limits on the size of a file and a project, the number of files, a list written in source, the members of a model, a component tree, text inside a string, style conditions and a checked host function are gone. Eight places where time grew faster than the program were fixed in the same change: 6,000 actions in one component check in 169 ms where they took 2.5 s.
+- A long sum or condition, and a text match that produces a value, can be any length. They were refused past about 900 terms and 2,500 cases.
+- A list holds 50,000 items, up from 2,048. The [work one update may do](language.md#long-lists) is what keeps an update short.
+- Ranges that were only round numbers are gone or follow the platform: `lines:`, `Columns`, `Scale`, the length of an animation or a debounce, history and cache sizes, and the 512 components of a server render, a live preview and a test.
+- The measurements are [recorded](../../benchmarks/react/measurements/compiler-scale/README.md).
+
 ### Project
 
 - Hosted CI on every pull request, with the [release gates](implementation.md#release-gates) written down.
@@ -60,7 +72,7 @@ Everything merged since 1.3.0. It adds to the language and the tools and removes
 
 ### Not in this release
 
-[Device checks](device.md) on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. A radio group, choosing several options, and a dialog are in the backlog.
+[Device checks](device.md) on physical Safari and with assistive technology, performance on quiet and constrained hardware, and a supported way to install and distribute the SDK remain open. A radio group, choosing several options, and a dialog are in the backlog. For tables, search and filters, columns a reader can hide, resize or reorder, and drawing only the rows in view are [planned](https://github.com/andrewsjohnson/Frame/issues/72). Code that is truly nested, an `else if` ladder and a chain of method calls are still followed on the JavaScript call stack and stop at [its depth](https://github.com/andrewsjohnson/Frame/issues/86).
 
 ## Frame 1.3.0 stable · December 23, 2026
 
