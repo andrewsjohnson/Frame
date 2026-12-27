@@ -1,6 +1,6 @@
-# Device follow-up for 1.3.0
+# Device follow-up for 1.4.0
 
-These manual checks remain open for 1.3.0. Use a fresh Safari profile with fictional data. Record the OS, browser version, device, zoom, input source and assistive technology. Use a separate row for each environment. If a step fails, capture the smallest reproduction and the first unexpected result.
+These manual checks remain open for 1.4.0. Use a fresh Safari profile with fictional data. Record the OS, browser version, device, zoom, input source and assistive technology. Use a separate row for each environment. If a step fails, capture the smallest reproduction and the first unexpected result.
 
 ## Slots and keyboard navigation
 

@@ -2,9 +2,9 @@
 
 # A programming language built around React
 
-**[1.3.0 stable](frame/docs/compatibility.md)** · [Get started](#get-started) · [↓ Playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Playground.html) · [↓ Handbook](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Handbook.html) · [Add to React](frame/docs/react-start.md)
+**[1.4.0](frame/docs/compatibility.md)** · [Get started](#get-started) · [↓ Playground](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Playground.html) · [↓ Handbook](https://github.com/andrewsjohnson/Frame/raw/refs/heads/main/frame/demo/Handbook.html) · [Add to React](frame/docs/react-start.md)
 
-> Read the [1.3 release notes](frame/docs/roadmap.md). [Inspect an edit](frame/docs/profiling.md), [learn which lists can reuse work](frame/docs/collections.md) or [compare production React implementations](benchmarks/react/measurements/1.3.0-rc.3/README.md).
+> Read the [1.4 release notes](frame/docs/roadmap.md). [Inspect an edit](frame/docs/profiling.md), [learn which lists can reuse work](frame/docs/collections.md) or [compare production React implementations](benchmarks/react/measurements/1.3.0-rc.3/README.md).
 
 Frame turns typed components into React 19 modules with TypeScript declarations. Write a slider in one line. Give a save button a rollback policy. Let the compiler tell you when you’ve missed a way the server can say no.
 
@@ -173,7 +173,7 @@ Open [Relay](http://127.0.0.1:8180/Relay.html) twice. Start a new issue in each 
 - **Learn the language** with the [language guide](frame/docs/language.md), [editor setup](frame/docs/editor.md) and [testing guide](frame/docs/testing.md).
 - **Explore the implementation** in the [SDK](frame/README.md) and [compiler notes](frame/docs/implementation.md). To work on the compiler, use Node 22 or 24 and run `npm test` inside `frame/`. Relay has its own lockfile. Run `npm ci` and `npm test` inside `Relay/`.
 - **Measure React updates** with the [browser benchmarks](benchmarks/react/README.md). Compare generated code and handwritten TSX on the same interactions, including a quote calculator with multiple dependent values.
-- **Upgrade to 1.3.0** using the [1.x compatibility contract](frame/docs/compatibility.md). Rebuild earlier 1.x projects to use the new renderer. Keep the compiler, generated modules, declarations and runtimes together.
+- **Upgrade to 1.4.0** using the [1.x compatibility contract](frame/docs/compatibility.md). Rebuild earlier 1.x projects to use the new renderer. Keep the compiler, generated modules, declarations and runtimes together.
 - **Review release coverage** in the [verification record](frame/docs/roadmap.md). [Manual device checks](frame/docs/device.md) remain for Safari on Apple hardware, VoiceOver, high zoom and native input. Tidepress can pause during PNG encoding if the browser blocks workers.
 
 ## License

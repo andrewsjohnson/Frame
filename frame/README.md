@@ -1,4 +1,4 @@
-# Frame 1.3.0
+# Frame 1.4.0
 
 **1.3 stable** · Try [incremental lists](docs/collections.md), [profile an update](docs/profiling.md) and inspect the [production update plan](docs/updates.md). Try [Direct React builds](docs/direct.md) with `--direct` for small controls. Direct remains opt-in and experimental.
 
