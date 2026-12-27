@@ -71,7 +71,8 @@ function problem(file, at, message, code = 'E0901', related) {
   throw error
 }
 function fileError(e, file) {
-  if (e instanceof RangeError) e = new FrameError('E0102', 'Expression nesting limit exceeded')
+  if (e instanceof RangeError)
+    e = Object.assign(new FrameError('E0102', 'Expression nesting limit exceeded'), { cause: e })
   if (e instanceof FrameError) for (const error of allErrors(e)) error.file ??= file
   throw e
 }

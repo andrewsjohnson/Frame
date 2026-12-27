@@ -89,6 +89,13 @@ export function localPlan(ir, explain) {
         return mask(e.a, scope)
       case 'binary':
         return mask(e.a, scope) | mask(e.b, scope)
+      case 'chain':
+        return e.links.reduce((m, link) => m | mask(link.b, scope), mask(e.first, scope))
+      case 'cases':
+        return e.arms.reduce(
+          (m, arm) => m | mask(arm.body, scope),
+          mask(e.value, scope) | mask(e.no, scope)
+        )
       case 'choose':
         if (e.capture) break
         return mask(e.test, scope) | mask(e.yes, scope) | mask(e.no, scope)

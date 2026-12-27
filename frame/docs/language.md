@@ -343,7 +343,7 @@ component Preview(note: Note?) {
 
 In JavaScript a missing value is `null`. The host can also leave out an optional component input or record field. Frame ignores record fields that the program does not declare and still checks every declared one.
 
-Use `match` for a variant type or for text. A text match compares quoted cases in order and needs `else`, because any other String can arrive.
+Use `match` for a variant type or for text. A text match needs `else`, because any other String can arrive. One that produces a value reads its subject once and looks the case up, so a match with thousands of cases costs the same as one with three. One that draws views tests its cases in order.
 
 ```frame
 component Status(phase: String = "open", owner: String = "") {

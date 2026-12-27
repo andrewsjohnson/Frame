@@ -58,15 +58,29 @@ export function directModule(ir, plan, fallback) {
           scalar(e.no, initial) +
           ')'
         )
+      // Direct writes each operator inside the one after it, and a browser
+      // reads only so much nesting, so the general renderer takes a long chain.
+      if (e.k === 'chain') {
+        need(e.links.length <= 128, 'a chain of more than 128 operators')
+        // Each operator is a step and has an Int or a Bool, as it does alone.
+        need((remaining -= e.links.length - 1) >= 0, 'more than 4,096 expression steps')
+        return e.links.reduce(
+          (a, link) => {
+            need(link.type === 'Int' || link.type === 'Bool')
+            return operator(link.op, a, scalar(link.b, initial))
+          },
+          scalar(e.first, initial)
+        )
+      }
       need(e.k === 'binary', 'an expression Direct does not write, such as a call')
-      need(!['/', '%'].includes(e.op), 'division, which can fail')
-      const a = scalar(e.a, initial),
-        b = scalar(e.b, initial)
-      if (e.op === '*') return 'Math.imul(' + a + ',' + b + ')'
-      if (e.op === '+' || e.op === '-') return '((' + a + e.op + '(' + b + '))|0)'
-      need(['<', '<=', '>', '>=', '==', '!=', '&&', '||'].includes(e.op))
-      const op = e.op === '==' || e.op === '!=' ? e.op + '=' : e.op
-      return '(' + a + op + b + ')'
+      return operator(e.op, scalar(e.a, initial), scalar(e.b, initial))
+    }
+    function operator(op, a, b) {
+      need(!['/', '%'].includes(op), 'division, which can fail')
+      if (op === '*') return 'Math.imul(' + a + ',' + b + ')'
+      if (op === '+' || op === '-') return '((' + a + op + '(' + b + '))|0)'
+      need(['<', '<=', '>', '>=', '==', '!=', '&&', '||'].includes(op))
+      return '(' + a + (op === '==' || op === '!=' ? op + '=' : op) + b + ')'
     }
     c.params.forEach((p, i) => {
       need(

@@ -38,24 +38,39 @@ Removing the limits exposed eight places where time grew with the square of the 
 
 The first two and the editor's were reachable by ordinary programs. The rest need a single line of text nested thousands deep or hundreds of kilobytes long, which the earlier limits used to cut short.
 
-One case is known and not fixed: editor completion on a single line of 256 KB that holds 32,000 unclosed braces takes 22 seconds. It is listed in issue #87.
+One more case was fixed afterwards, for issue #87: editor completion on a single line of 256 KB that holds 32,000 unclosed braces took 22 seconds and takes 155 ms.
 
 ## Depth
 
-The compiler has no limit on depth of its own, but each pass follows nested code on the JavaScript call stack, and a chain counts as nesting. This is the most of each that compiles before the host stack gives out and the compiler reports `Expression nesting limit exceeded`.
+Measured December 27, 2026, for issue #86.
+
+A run of operators and a text match that produces a value are held as lists, so their length is not depth. The search stops at 262,144 and found no ceiling for either. Before, each was a tower of nodes, and the type checker was the first pass to give out.
+
+| Shape | Before | Now |
+| --- | --- | --- |
+| Terms in `a + b + c` | 895 | no ceiling found |
+| Terms in `a && b && c` | 927 | no ceiling found |
+| Terms in `s + s + s` | not measured | no ceiling found |
+| Arms in a `match` on text, for a value | 2,511 | no ceiling found |
+
+At 100,000 terms a sum takes about 160 ms to parse, 195 ms to check, 100 ms to emit and 530 ms to format. A text match of 100,000 cases takes about 1,050 ms to parse, 160 ms to check, 80 ms to emit and 4,560 ms to format.
+
+Running a chain is bounded by the work one update is allowed, which is 200,000 steps. A chain of n terms is 2n - 1 of them, as it was when each operator was its own node. A text match is one step and a lookup, whatever its size. It used to test each case before the one it wanted: 250 cases shown in 600 rows passed the work limit and the update was refused.
+
+Code that is truly nested is still followed on the JavaScript call stack by each pass. This is the most of each that compiles before the compiler reports `Expression nesting limit exceeded`. The figures move by about a tenth between runs, because the room a call takes depends on how the engine has compiled it at that moment.
 
 | Nesting | Most that compiles |
 | --- | --- |
-| Terms in `a + b + c` | 895 |
-| Terms in `a && b && c` | 927 |
-| Calls in `s.trim().trim()` | 639 |
+| Calls in `s.trim().trim()` | 767 |
 | Calls in `f(f(f(n)))` | 767 |
-| Parentheses | 2,447 |
+| Parentheses | 2,031 |
+| Parentheses round a sum, `((n + 1) + 1)` | 767 |
 | Arms in `if`, `else if` | 2,063 |
-| Arms in a `match` on text | 2,511 |
+| Arms in an `if` value | 959 |
+| Arms in a `match` on text, in a view | 2,063 |
 | Containers inside containers | 2,063 |
 
-The parser itself reads a chain of 20,000 terms, and the string reader reads text nested to any depth. The passes after them do not. Making them follow chains without the call stack is issue #86.
+Side by side in one process, the change left these where they were or a little deeper, with one exception. A sum that is nested by parentheses went from 895 to 767, because the check of one operator is now its own function and a parenthesised operator pays for it at each level. The same sum written without the parentheses has no ceiling.
 
 ## Not measured
 

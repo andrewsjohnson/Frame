@@ -191,7 +191,7 @@ The compiler does not refuse a program for its size. There is no limit on the le
 
 Two things are not size limits and still stop a program:
 
-- **Depth.** Each pass of the compiler and the runtime follows nested code on the JavaScript call stack, and a chain such as `a + b + c` counts as nesting. Past the depth the host allows, the compiler reports `Expression nesting limit exceeded` in place of a crash. The measured depths are in the same folder.
+- **Depth.** A run of operators such as `a + b + c` and a text match that produces a value are held as lists, so they can be any length. Code that is truly nested is followed on the JavaScript call stack by each pass of the compiler and the runtime: parentheses, a call inside a call, a chain of method calls, a container inside a container and an `else if` ladder. Past the depth the host allows, the compiler reports `Expression nesting limit exceeded` in place of a crash. The measured depths are in the same folder.
 - **Runtime bounds.** One update's work, a list, a text and a view each have a [bound that keeps an update short](language.md#long-lists). Those belong to the running program, not to the compiler.
 
 ## Verification
