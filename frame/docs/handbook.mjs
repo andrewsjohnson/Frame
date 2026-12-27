@@ -26,6 +26,7 @@ const groups = {
     arguments: 'Arguments & children',
     modules: 'Modules',
     composition: 'React controls',
+    kit: 'The Kit',
     callbacks: 'Callback effects',
     capabilities: 'Time & randomness'
   },

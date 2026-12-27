@@ -714,7 +714,7 @@ dialog::backdrop {
   </g>
 </svg>
 </a><span class="name">Developer handbook</span><span class="version">1.3.0</span><button id="find" aria-label="Search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg>Search<kbd>/</kbd></button></header>
-<div id="layout"><nav id="chapters" aria-label="Chapters"><section><h2>Start here</h2><a href="#why">Why Frame?</a><a href="#start">Your first app</a><a href="#react-start">Add to React</a><a href="#cli">Commands</a><a href="#troubleshooting">Troubleshooting</a></section><section><h2>Language</h2><a href="#language">Syntax &amp; state</a><a href="#arguments">Arguments &amp; children</a><a href="#modules">Modules</a><a href="#composition">React controls</a><a href="#callbacks">Callback effects</a><a href="#capabilities">Time &amp; randomness</a></section><section><h2>Data flow</h2><a href="#recovery">Typed failures</a><a href="#recovery25">Reads &amp; rollback</a><a href="#cancellation">Cancellation</a><a href="#parallel">Parallel reads</a><a href="#actions">Server actions</a><a href="#server">Server rendering</a></section><section><h2>JavaScript &amp; TypeScript</h2><a href="#imports">Import JavaScript</a><a href="#effects">Effect checking</a><a href="#typescript">React declarations</a><a href="#functions">Export a library</a></section><section><h2>Workflow</h2><a href="#editor">Editor setup</a><a href="#updates">Update impact</a><a href="#collections">Incremental lists</a><a href="#profiling">Profile an update</a><a href="#direct">Direct React builds</a><a href="#vite">Vite and TypeScript</a><a href="#format">Formatting</a><a href="#testing">Tests</a><a href="#catalog">Component catalog</a><a href="#source-maps">Source maps</a><a href="#starter-agents">Agent guidance</a></section><section><h2>Projects &amp; release</h2><a href="#relay">Relay</a><a href="#tidepress">Tidepress</a><a href="#compatibility">Upgrading</a><a href="#roadmap">Release record</a><a href="#device">Device checks</a><a href="#implementation">Implementation notes</a></section></nav><main id="content" tabindex="-1"><article id="why"><p class="eyebrow">Start here &nbsp;/&nbsp; Why Frame?</p><h1>Why Frame?</h1>
+<div id="layout"><nav id="chapters" aria-label="Chapters"><section><h2>Start here</h2><a href="#why">Why Frame?</a><a href="#start">Your first app</a><a href="#react-start">Add to React</a><a href="#cli">Commands</a><a href="#troubleshooting">Troubleshooting</a></section><section><h2>Language</h2><a href="#language">Syntax &amp; state</a><a href="#arguments">Arguments &amp; children</a><a href="#modules">Modules</a><a href="#composition">React controls</a><a href="#kit">The Kit</a><a href="#callbacks">Callback effects</a><a href="#capabilities">Time &amp; randomness</a></section><section><h2>Data flow</h2><a href="#recovery">Typed failures</a><a href="#recovery25">Reads &amp; rollback</a><a href="#cancellation">Cancellation</a><a href="#parallel">Parallel reads</a><a href="#actions">Server actions</a><a href="#server">Server rendering</a></section><section><h2>JavaScript &amp; TypeScript</h2><a href="#imports">Import JavaScript</a><a href="#effects">Effect checking</a><a href="#typescript">React declarations</a><a href="#functions">Export a library</a></section><section><h2>Workflow</h2><a href="#editor">Editor setup</a><a href="#updates">Update impact</a><a href="#collections">Incremental lists</a><a href="#profiling">Profile an update</a><a href="#direct">Direct React builds</a><a href="#vite">Vite and TypeScript</a><a href="#format">Formatting</a><a href="#testing">Tests</a><a href="#catalog">Component catalog</a><a href="#source-maps">Source maps</a><a href="#starter-agents">Agent guidance</a></section><section><h2>Projects &amp; release</h2><a href="#relay">Relay</a><a href="#tidepress">Tidepress</a><a href="#compatibility">Upgrading</a><a href="#roadmap">Release record</a><a href="#device">Device checks</a><a href="#implementation">Implementation notes</a></section></nav><main id="content" tabindex="-1"><article id="why"><p class="eyebrow">Start here &nbsp;/&nbsp; Why Frame?</p><h1>Why Frame?</h1>
 <p><strong>Write less wiring for everyday controls. Catch more mistakes when requests overlap.</strong> Frame gives React developers a compact way to describe how a screen looks, what changes it, and what happens when a change fails.</p>
 <h2 id="why--a-slider-in-one-line">A slider in one line</h2>
 <p>Move the slider. Then switch between Frame and React with TypeScript to compare the code for the same labeled range input, state and live readout.</p>
@@ -2055,6 +2055,7 @@ component Game() {
 }</code></pre></div><p>The proposal, result binding and final edit are optional. A server write takes one direct call. Each block uses <code>=</code> once per whole local state field. Frame orders concurrent results per field using invocation order. A rejection removes its own proposal. Commands on the server still require an application-level policy for persistence and concurrency. See <a href="#actions">server actions</a> for all rules and a runnable example.</p>
 <h2 id="language--composition-and-react-controls">Composition and React controls</h2>
 <p>Declare <code>children: View</code> to accept a trailing block. Place <code>slot children</code> in the receiving view. A named parameter like <code>tools: View?</code> receives a direct <code>tools { ... }</code> block inside the same call. The explicit <code>slot tools { ... }</code> form also works. A slot retains the caller’s bindings and actions. Frame checks names, required content and duplicate blocks. The <a href="#composition">composition guide</a> has complete examples.</p>
+<p><a href="#kit">The Kit</a> is a folder of components written this way: a page, a card, a callout, a badge and a list of facts, with tokens for their look.</p>
 <p>Write <code>react component Picker(value: String, onChange: Action&lt;String&gt;)</code> without a body to declare a host-provided control. Use it in a view like any other component. Define the control in the React host and register it by its declared name. Use <code>--target types</code> for <a href="#typescript">typed React props</a>.</p>
 <h2 id="language--asynchronous-resources">Asynchronous resources</h2>
 <p>Declare a source at file scope. Its name identifies a service supplied by the host. Parameters and results are typed data. A resource reads one such source on behalf of its component. The full example lives in <a href="#source-examples-search-frame">Search.frame</a>.</p>
@@ -2948,6 +2949,158 @@ node bin/frame.mjs build examples/Studio.frame --target types -o examples/react/
 </tr>
 </tbody>
 </table></div>
+<a class="next" href="#kit">Next &nbsp; · &nbsp; The Kit <span>→</span></a></article><article id="kit" hidden><p class="eyebrow">Language &nbsp;/&nbsp; The Kit</p><h1>The Kit: components written in Frame</h1>
+<p>The Kit is a folder of Frame source, <code>kit/</code>, that turns the built-in controls into the pieces a screen is made of: a page, a card, a callout, a badge, a list of facts. It has no React code and no JavaScript dependency, so a Kit component works in <a href="#testing">Frame tests</a>, the HTML target, the <a href="#catalog">catalog</a> and history replay like a component of your own.</p>
+<p>This is the first slice. What is here, what is waiting on the language and the order of work are in <a href="https://github.com/andrewsjohnson/Frame/issues/81">the Kit issue</a>.</p>
+<h2 id="kit--try-it">Try it</h2>
+<div class="block"><div class="codebar"><span>sh</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>node bin/frame.mjs dev kit/Gallery.frame
+node bin/frame.mjs test tests/Kit.test.frame
+node bin/frame.mjs catalog kit/Gallery.frame</code></pre></div><p><a href="#source-kit-gallery-frame">Gallery.frame</a> shows every component in light and dark.</p>
+<h2 id="kit--add-it-to-a-project">Add it to a project</h2>
+<p>Copy the <code>kit</code> folder next to your entry file. Imports stay inside one project root, so the folder has to sit under the directory of the entry.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { Kit, Tone, Size, toneText } from &quot;./kit/Tokens&quot;
+import { textStyle, TextVariant } from &quot;./kit/Type&quot;
+import { buttonStyle, ButtonVariant } from &quot;./kit/Button&quot;
+import { Callout } from &quot;./kit/Feedback&quot;
+import { Page, PageHeader, PageWidth, Card, Surface, DescriptionList, Fact } from &quot;./kit/Layout&quot;
+
+component Settings(name: String, plan: String) {
+    state saved = false
+
+    action save() {
+        edit {
+            saved = true
+        }
+    }
+
+    view {
+        Page(Narrow) {
+            PageHeader(&quot;Settings&quot;, eyebrow: &quot;Account&quot;)
+            if saved {
+                Callout(Success, title: &quot;Saved&quot;) {
+                    Text(&quot;Your changes are live.&quot;, style: [textStyle(BodySm), toneText(Success)])
+                }
+            }
+            Card {
+                DescriptionList {
+                    Fact(&quot;Name&quot;, name)
+                    Fact(&quot;Plan&quot;, plan)
+                }
+            }
+            Button(&quot;Save&quot;, onPress: save, enabled: !saved, style: buttonStyle(Solid, Md))
+        }
+    }
+}</code></pre></div><p>Import a type to use its cases. <code>Callout(Success)</code> needs <code>Tone</code>, and <code>textStyle(BodySm)</code> needs <code>TextVariant</code>.</p>
+<h2 id="kit--tokens-and-your-own-look">Tokens and your own look</h2>
+<p><code>theme Kit</code> in <a href="#source-kit-tokens-frame">Tokens.frame</a> adds names to the built-in <code>colors</code>, <code>space</code> and <code>radius</code>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Names</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Surfaces</td>
+<td><code>page</code>, <code>surface</code>, <code>raised</code>, <code>sunken</code>, <code>inverse</code> and <code>onInverse</code></td>
+</tr>
+<tr>
+<td>Text</td>
+<td><code>text</code>, <code>secondary</code>, <code>muted</code>, <code>link</code></td>
+</tr>
+<tr>
+<td>Borders</td>
+<td><code>borderSubtle</code>, <code>border</code>, <code>borderStrong</code></td>
+</tr>
+<tr>
+<td>Each tone</td>
+<td><code>infoSubtle</code>, <code>infoText</code>, <code>infoSolid</code>, <code>infoBorder</code>, and the same four for <code>neutral</code>, <code>brand</code>, <code>success</code>, <code>warning</code> and <code>danger</code>. <code>onSolid</code> is the text on any solid.</td>
+</tr>
+<tr>
+<td>Space</td>
+<td><code>s2</code>, <code>s6</code>, <code>s12</code>, <code>s20</code>, <code>s40</code>, <code>s48</code> beside the built-in <code>xs</code> to <code>xl</code></td>
+</tr>
+<tr>
+<td>Radius</td>
+<td><code>xl</code> beside the built-in <code>sm</code> to <code>pill</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Every pairing the Kit uses meets a contrast of 4.5 to 1 in both modes.</p>
+<p>A component takes meaning, never a color. <code>Tone</code> is <code>Neutral</code>, <code>Brand</code>, <code>Info</code>, <code>Success</code>, <code>Warning</code> or <code>Danger</code>, and <code>Size</code> is <code>Sm</code>, <code>Md</code> or <code>Lg</code>. To change how the Kit looks, override its tokens in a theme of your own and apply it to a control near the root.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { Kit } from &quot;./kit/Tokens&quot;
+import { Page, PageWidth } from &quot;./kit/Layout&quot;
+
+theme Mine {
+    colors {
+        primary = #0b6b5a
+        primaryHover = #095547
+    }
+    dark {
+        colors.primary = #1f7d6c
+    }
+}
+
+component App() {
+    view {
+        Column(theme: Mine) {
+            Page(Narrow) {
+                Text(&quot;Every Kit component inside uses your primary color.&quot;)
+            }
+        }
+    }
+}</code></pre></div><h2 id="kit--what-is-in-it">What is in it</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Exports</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#source-kit-tokens-frame">Tokens</a></td>
+<td><code>Kit</code>, <code>Tone</code>, <code>Size</code>, and the tone styles <code>toneBox</code>, <code>toneRow</code>, <code>toneSolid</code>, <code>toneText</code></td>
+</tr>
+<tr>
+<td><a href="#source-kit-type-frame">Type</a></td>
+<td><code>textStyle(Body)</code>, <code>textColor(Muted)</code> and <code>titleStyle(H2)</code>, for the built-in <code>Text</code> and <code>Title</code></td>
+</tr>
+<tr>
+<td><a href="#source-kit-button-frame">Button</a></td>
+<td><code>buttonStyle(Solid, Md)</code>, <code>inlineButton</code> and <code>toneButton(Warning)</code>, for the built-in <code>Button</code></td>
+</tr>
+<tr>
+<td><a href="#source-kit-feedback-frame">Feedback</a></td>
+<td><code>Callout</code>, <code>Banner</code>, <code>Badge</code>, <code>CountBadge</code>, <code>StatusIndicator</code>, <code>ChangeNote</code>, <code>EmptyState</code>, <code>Skeleton</code></td>
+</tr>
+<tr>
+<td><a href="#source-kit-layout-frame">Layout</a></td>
+<td><code>Page</code>, <code>PageHeader</code>, <code>Card</code>, <code>CardHeader</code>, <code>Section</code>, <code>DescriptionList</code>, <code>Fact</code>, <code>ActionBar</code>, <code>Divider</code>, <code>IndexMarker</code>, <code>Avatar</code>, <code>AddRow</code>, <code>Money</code>, <code>Kbd</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Each component carries its own guidance as <code>///</code> lines, which the catalog and the editor show.</p>
+<p>Some names you may look for are built-in controls already. A stack is a <code>Column</code> and an inline group is a <code>Row</code>. A checkbox or a switch is a <code>Toggle</code>. A text input, a search input, a paragraph field and a date field are <code>TextField</code> with a <code>kind:</code> or <code>lines:</code>. A relative date is <code>Time(value, relative: true)</code>.</p>
+<h2 id="kit--rules-the-kit-follows">Rules the Kit follows</h2>
+<ul>
+<li>A heading's look and its level are separate. <code>Title(&quot;Settings&quot;, level: 1, style: titleStyle(H2))</code> is a level-1 heading drawn at the second size. <code>Section</code> takes <code>level:</code> from 2 to 4.</li>
+<li>Kit text names its color. Give your own text inside a toned box the same tone, as in <code>style: [textStyle(BodySm), toneText(Warning)]</code>, and text on a card <code>textColor(Primary)</code>, <code>Secondary</code> or <code>Muted</code>. Text with no color takes whatever the host page gives it.</li>
+<li>A tone never stands alone. <code>Badge</code>, <code>StatusIndicator</code> and <code>Callout</code> all say the state in words.</li>
+<li>Optional content is a slot. <code>Callout</code> takes its buttons in <code>actions</code>, and <code>ChangeNote</code> takes its Undo button in <code>undo</code>.</li>
+</ul>
+<h2 id="kit--in-a-react-page">In a React page</h2>
+<p>A Frame style sets a button's size and weight but not its typeface, and a browser gives buttons and fields their own. Give them the page's typeface in a layer declared before Frame's, so Frame's styles still win.</p>
+<div class="block"><div class="codebar"><span>css</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>@layer host {
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+}</code></pre></div><h2 id="kit--not-here-yet">Not here yet</h2>
+<p>These wait on the language, and the Kit will not imitate them: icons, radio and multiple choice, a pressed button, dialogs and sheets, popups and menus, a combobox, tabs, a disclosure, toasts and file choice. A few looks wait too: a dashed border, a sticky bar, same-width digits and truncated text. The Kit issue lists each one and what it holds up.</p>
 <a class="next" href="#callbacks">Next &nbsp; · &nbsp; Callback effects <span>→</span></a></article><article id="callbacks" hidden><p class="eyebrow">Language &nbsp;/&nbsp; Callback effects</p><h1>Callback effects</h1>
 <p>A helper can run in a render with one callback and need a host capability with another. Frame infers this dependency from the helper body. You can keep its ordinary arrow type.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>fn score(sides: List&lt;Int&gt;, value: (Int) -&gt; Int) -&gt; Int =
@@ -6430,6 +6583,1621 @@ export default function Host() {
       &lt;/footer&gt;
     &lt;/main&gt;
   )
+}</code></pre></div></article><article id="source-kit-gallery-frame" hidden><p class="eyebrow">Archive file</p><h1>kit/Gallery.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { Kit, Tone, Size, toneText } from &quot;./Tokens&quot;
+import { textStyle, textColor, titleStyle, TextVariant, TitleVariant, Emphasis } from &quot;./Type&quot;
+import { buttonStyle, inlineButton, toneButton, ButtonVariant } from &quot;./Button&quot;
+import {
+    Callout,
+    Banner,
+    Badge,
+    CountBadge,
+    StatusIndicator,
+    ChangeNote,
+    EmptyState,
+    Skeleton,
+    Shape
+} from &quot;./Feedback&quot;
+import {
+    Page,
+    PageHeader,
+    PageWidth,
+    Card,
+    CardHeader,
+    Surface,
+    Section,
+    DescriptionList,
+    Fact,
+    ActionBar,
+    Divider,
+    IndexMarker,
+    MarkerState,
+    Avatar,
+    AddRow,
+    Money,
+    Kbd
+} from &quot;./Layout&quot;
+
+style pair: Grid {
+    columns: 2
+    gap: space.md
+    when container.width &lt; 640px {
+        columns: 1
+    }
+}
+
+/// Every Kit component on one page. Run it with `frame dev kit/Gallery.frame`.
+component Gallery() {
+    state warned = true
+    state picked = false
+    state added = 1
+    state amount = 60
+
+    action dismiss() {
+        edit {
+            warned = false
+        }
+    }
+
+    action addItem() {
+        edit {
+            added += 1
+        }
+    }
+
+    action change() {
+        edit {
+            amount = 60
+        }
+    }
+
+    action undo() {
+        edit {
+            amount = 30
+        }
+    }
+
+    action clear() {
+        edit {
+            added = 0
+        }
+    }
+
+    view {
+        Page(Standard) {
+            PageHeader(
+                &quot;Kit gallery&quot;,
+                eyebrow: &quot;Frame Kit&quot;,
+                description: &quot;Tokens, feedback and layout, built from Frame's own controls.&quot;
+            ) {
+                badges {
+                    Badge(&quot;Slice 1&quot;, Brand)
+                }
+                actions {
+                    Button(&quot;Secondary&quot;, onPress: clear, style: buttonStyle(Outline, Md))
+                    Button(&quot;Primary&quot;, onPress: addItem, style: buttonStyle(Solid, Md))
+                }
+            }
+            Banner(
+                &quot;A banner says where you are&quot;,
+                description: &quot;Use one at the top of a page or a step.&quot;,
+                tone: Info
+            ) {
+                actions {
+                    Button(&quot;Learn more&quot;, onPress: addItem, style: toneButton(Info))
+                }
+            }
+            Section(&quot;Type&quot;, meta: &quot;One scale for the whole app&quot;) {
+                Card {
+                    Title(&quot;Display&quot;, level: 3, style: titleStyle(Display))
+                    Title(&quot;Heading one&quot;, level: 3, style: titleStyle(H1))
+                    Title(&quot;Heading two&quot;, level: 3, style: titleStyle(H2))
+                    Title(&quot;Heading three&quot;, level: 3, style: titleStyle(H3))
+                    Title(&quot;Heading four&quot;, level: 3, style: titleStyle(H4))
+                    Text(
+                        &quot;Body text for a sentence or two of explanation.&quot;,
+                        style: [textStyle(Body), textColor(Primary)]
+                    )
+                    Text(
+                        &quot;Small body text for a dense row.&quot;,
+                        style: [textStyle(BodySm), textColor(Secondary)]
+                    )
+                    Text(
+                        &quot;Caption for a note under a value.&quot;,
+                        style: [textStyle(Caption), textColor(Muted)]
+                    )
+                    Text(&quot;EYEBROW&quot;, style: [textStyle(Eyebrow), textColor(Muted)])
+                }
+            }
+            Section(&quot;Buttons&quot;, description: &quot;The built-in Button with a Kit style.&quot;) {
+                Row(justify: start, gap: space.sm) {
+                    Button(&quot;Solid&quot;, onPress: addItem, style: buttonStyle(Solid, Md))
+                    Button(&quot;Soft&quot;, onPress: addItem, style: buttonStyle(Soft, Md))
+                    Button(&quot;Outline&quot;, onPress: addItem, style: buttonStyle(Outline, Md))
+                    Button(&quot;Ghost&quot;, onPress: addItem, style: buttonStyle(Ghost, Md))
+                    Button(&quot;Delete&quot;, onPress: clear, style: buttonStyle(Destructive, Md))
+                    Button(&quot;Change&quot;, onPress: change, style: inlineButton)
+                }
+                Row(justify: start, gap: space.sm) {
+                    Button(&quot;Small&quot;, onPress: addItem, style: buttonStyle(Solid, Sm))
+                    Button(&quot;Medium&quot;, onPress: addItem, style: buttonStyle(Solid, Md))
+                    Button(&quot;Large&quot;, onPress: addItem, style: buttonStyle(Solid, Lg))
+                    Button(
+                        &quot;Turned off&quot;,
+                        onPress: addItem,
+                        enabled: false,
+                        style: buttonStyle(Solid, Md)
+                    )
+                }
+            }
+            Section(&quot;Feedback&quot;) {
+                if warned {
+                    Callout(Warning, title: &quot;Check before you continue&quot;) {
+                        Text(
+                            &quot;A warning says what may go wrong and lets the person go on.&quot;,
+                            style: [textStyle(BodySm), toneText(Warning)]
+                        )
+                        actions {
+                            Button(&quot;Dismiss&quot;, onPress: dismiss, style: toneButton(Warning))
+                        }
+                    }
+                }
+                Callout(Danger, title: &quot;Something went wrong&quot;) {
+                    Text(
+                        &quot;An error says what happened and what to do next.&quot;,
+                        style: [textStyle(BodySm), toneText(Danger)]
+                    )
+                }
+                Callout(Success, compact: true) {
+                    Text(&quot;Saved.&quot;, style: [textStyle(BodySm), toneText(Success)])
+                }
+                Row(justify: start, gap: space.sm) {
+                    Badge(&quot;Neutral&quot;)
+                    Badge(&quot;Brand&quot;, Brand)
+                    Badge(&quot;Info&quot;, Info)
+                    Badge(&quot;Success&quot;, Success)
+                    Badge(&quot;Warning&quot;, Warning)
+                    Badge(&quot;Danger&quot;, Danger)
+                    CountBadge(3)
+                    CountBadge(120, tone: Danger)
+                }
+                Row(justify: start, align: start, gap: space.lg) {
+                    StatusIndicator(&quot;Ready&quot;, Success)
+                    StatusIndicator(&quot;Needs attention&quot;, Warning, description: &quot;2 things left&quot;)
+                    StatusIndicator(&quot;Blocked&quot;, Danger)
+                }
+                if amount != 30 {
+                    ChangeNote(&quot;Value changed from 30 to {amount}.&quot;, previous: &quot;Was: 30&quot;) {
+                        undo {
+                            Button(&quot;Undo&quot;, onPress: undo, style: inlineButton)
+                        }
+                    }
+                }
+                ChangeNote(&quot;Changed from the original&quot;, tone: Warning, block: true) {
+                    undo {
+                        Button(&quot;Use original&quot;, onPress: undo, style: toneButton(Warning))
+                    }
+                }
+            }
+            Section(&quot;Cards and facts&quot;) {
+                Grid(style: pair) {
+                    Card(selected: picked) {
+                        header {
+                            CardHeader(&quot;Group 1&quot;, subtitle: &quot;{added} items&quot;) {
+                                leading {
+                                    IndexMarker(1, Active)
+                                }
+                                meta {
+                                    Badge(&quot;Draft&quot;)
+                                }
+                                actions {
+                                    Toggle(&quot;Selected&quot;, bind picked)
+                                }
+                            }
+                        }
+                        DescriptionList {
+                            Fact(&quot;Name&quot;, &quot;Northside&quot;)
+                            Fact(&quot;Status&quot;, &quot;Active&quot;)
+                            Fact(&quot;Owner&quot;, &quot;J. Reed&quot;)
+                            Fact(&quot;Notes&quot;, &quot;&quot;)
+                        }
+                        footer {
+                            AddRow(&quot;Add item&quot;, onPress: addItem, hint: &quot;to this group&quot;)
+                        }
+                    }
+                    Card(Raised) {
+                        header {
+                            CardHeader(&quot;Summary&quot;)
+                        }
+                        Fact(&quot;Plan&quot;, &quot;Standard&quot;, beside: true)
+                        Fact(&quot;Items&quot;, &quot;4&quot;, beside: true)
+                        Divider()
+                        Row {
+                            Text(&quot;Total&quot;, style: [textStyle(Label), textColor(Primary)])
+                            Money(currencyText(756.0, &quot;USD&quot;), strong: true)
+                        }
+                        Money(currencyText(189.0, &quot;USD&quot;), unit: &quot;each&quot;)
+                    }
+                }
+                Row(justify: start, gap: space.md) {
+                    IndexMarker(1, Complete)
+                    IndexMarker(2, Active)
+                    IndexMarker(3)
+                    IndexMarker(4, Failed)
+                    Avatar(&quot;Jane Rowe&quot;)
+                    Avatar(&quot;john d&quot;, size: Lg)
+                    Avatar(&quot;Susan&quot;, size: Sm)
+                    Kbd([&quot;Ctrl&quot;, &quot;Enter&quot;])
+                }
+            }
+            Section(&quot;Empty and loading&quot;) {
+                Grid(style: pair) {
+                    EmptyState(
+                        &quot;No items match&quot;,
+                        description: &quot;Remove a filter to see more.&quot;,
+                        carded: true
+                    ) {
+                        suggestions {
+                            Badge(&quot;Status: Active&quot;)
+                        }
+                        actions {
+                            Button(&quot;Reset filters&quot;, onPress: clear, style: buttonStyle(Outline, Sm))
+                        }
+                    }
+                    Card(Subtle) {
+                        Row(justify: start, gap: space.s12, wrap: nowrap) {
+                            Skeleton(Circle, size: 40px)
+                            Column(gap: space.sm) {
+                                Skeleton(width: 160px)
+                                Skeleton(width: 100px)
+                            }
+                        }
+                        Skeleton(Block, size: 64px)
+                    }
+                }
+            }
+            ActionBar {
+                leading {
+                    Money(currencyText(756.0, &quot;USD&quot;), strong: true)
+                }
+                meta {
+                    Text(&quot;Next: Review&quot;, style: [textStyle(Caption), textColor(Muted)])
+                }
+                secondary {
+                    Button(&quot;Save for later&quot;, onPress: clear, style: buttonStyle(Outline, Md))
+                }
+                Button(&quot;Continue&quot;, onPress: addItem, style: buttonStyle(Solid, Md))
+            }
+        }
+    }
+}</code></pre></div></article><article id="source-kit-tokens-frame" hidden><p class="eyebrow">Archive file</p><h1>kit/Tokens.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>/// The Kit's tokens. An app changes its look by overriding these names in
+/// its own theme, never by passing a color to a component.
+export theme Kit {
+    colors {
+        page = #f6f7f9
+        raised = #ffffff
+        sunken = #eef0f4
+        inverse = #1d2230
+        onInverse = #ffffff
+        secondary = #3b4152
+        link = #1f4fb0
+        borderSubtle = #e6e9ef
+        borderStrong = #7d8598
+        onSolid = #ffffff
+        neutralSubtle = #eef0f4
+        neutralText = #3b4152
+        neutralSolid = #4a5163
+        neutralBorder = #c9cfda
+        brandSubtle = #ece8f8
+        brandText = #4a3690
+        brandSolid = #5b45a8
+        brandBorder = #c5b9ea
+        infoSubtle = #e6f0fd
+        infoText = #1b4b9c
+        infoSolid = #2259b8
+        infoBorder = #b3cdf5
+        successSubtle = #e3f4ea
+        successText = #17603a
+        successSolid = #1d7446
+        successBorder = #a9d9bd
+        warningSubtle = #fdf1d8
+        warningText = #7a4a00
+        warningSolid = #8a5300
+        warningBorder = #ecc983
+        dangerSubtle = #fdeaea
+        dangerText = #9b1c28
+        dangerSolid = #b42334
+        dangerBorder = #f0b4b9
+    }
+    space {
+        s2 = 2px
+        s6 = 6px
+        s12 = 12px
+        s20 = 20px
+        s40 = 40px
+        s48 = 48px
+    }
+    radius {
+        xl = 24px
+    }
+    dark {
+        colors.page = #0e1017
+        colors.raised = #1d202c
+        colors.sunken = #0b0c12
+        colors.inverse = #f5f6fb
+        colors.onInverse = #151720
+        colors.secondary = #d5dae6
+        colors.link = #9cc0ff
+        colors.borderSubtle = #2b2f3f
+        colors.borderStrong = #8088a0
+        colors.neutralSubtle = #262a38
+        colors.neutralText = #d5dae6
+        colors.neutralBorder = #454b5f
+        colors.brandSubtle = #2a2247
+        colors.brandText = #cbbdf7
+        colors.brandBorder = #4d3f85
+        colors.infoSubtle = #14274a
+        colors.infoText = #a9c8ff
+        colors.infoBorder = #2b4a85
+        colors.successSubtle = #10301f
+        colors.successText = #8fdcae
+        colors.successBorder = #23583b
+        colors.warningSubtle = #3a2a08
+        colors.warningText = #f3cd7a
+        colors.warningBorder = #6b4e12
+        colors.dangerSubtle = #40161a
+        colors.dangerText = #ffb3b8
+        colors.dangerBorder = #7a2a31
+    }
+}
+
+/// What a message or a status means. A tone picks colors. It never stands
+/// alone: pair it with a word.
+export type Tone = Neutral | Brand | Info | Success | Warning | Danger
+
+/// A density step. Never a pixel value.
+export type Size = Sm | Md | Lg
+
+/// A tinted box for a tone: its soft background, its text color and its border.
+export fn toneBox(tone: Tone) -&gt; Style&lt;Column&gt; = match tone {
+    Neutral =&gt; style {
+        background: colors.neutralSubtle
+        color: colors.neutralText
+        border: stroke(1px, colors.neutralBorder)
+    }
+    Brand =&gt; style {
+        background: colors.brandSubtle
+        color: colors.brandText
+        border: stroke(1px, colors.brandBorder)
+    }
+    Info =&gt; style {
+        background: colors.infoSubtle
+        color: colors.infoText
+        border: stroke(1px, colors.infoBorder)
+    }
+    Success =&gt; style {
+        background: colors.successSubtle
+        color: colors.successText
+        border: stroke(1px, colors.successBorder)
+    }
+    Warning =&gt; style {
+        background: colors.warningSubtle
+        color: colors.warningText
+        border: stroke(1px, colors.warningBorder)
+    }
+    Danger =&gt; style {
+        background: colors.dangerSubtle
+        color: colors.dangerText
+        border: stroke(1px, colors.dangerBorder)
+    }
+}
+
+/// The same tinted box for a `Row`.
+export fn toneRow(tone: Tone) -&gt; Style&lt;Row&gt; = match tone {
+    Neutral =&gt; style {
+        background: colors.neutralSubtle
+        color: colors.neutralText
+        border: stroke(1px, colors.neutralBorder)
+    }
+    Brand =&gt; style {
+        background: colors.brandSubtle
+        color: colors.brandText
+        border: stroke(1px, colors.brandBorder)
+    }
+    Info =&gt; style {
+        background: colors.infoSubtle
+        color: colors.infoText
+        border: stroke(1px, colors.infoBorder)
+    }
+    Success =&gt; style {
+        background: colors.successSubtle
+        color: colors.successText
+        border: stroke(1px, colors.successBorder)
+    }
+    Warning =&gt; style {
+        background: colors.warningSubtle
+        color: colors.warningText
+        border: stroke(1px, colors.warningBorder)
+    }
+    Danger =&gt; style {
+        background: colors.dangerSubtle
+        color: colors.dangerText
+        border: stroke(1px, colors.dangerBorder)
+    }
+}
+
+/// A filled box for a tone, for a count or a marker.
+export fn toneSolid(tone: Tone) -&gt; Style&lt;Row&gt; = match tone {
+    Neutral =&gt; style {
+        background: colors.neutralSolid
+        color: colors.onSolid
+    }
+    Brand =&gt; style {
+        background: colors.brandSolid
+        color: colors.onSolid
+    }
+    Info =&gt; style {
+        background: colors.infoSolid
+        color: colors.onSolid
+    }
+    Success =&gt; style {
+        background: colors.successSolid
+        color: colors.onSolid
+    }
+    Warning =&gt; style {
+        background: colors.warningSolid
+        color: colors.onSolid
+    }
+    Danger =&gt; style {
+        background: colors.dangerSolid
+        color: colors.onSolid
+    }
+}
+
+/// A tone's text color on the page or a card.
+export fn toneText(tone: Tone) -&gt; Style&lt;Text&gt; = match tone {
+    Neutral =&gt; style {
+        color: colors.neutralText
+    }
+    Brand =&gt; style {
+        color: colors.brandText
+    }
+    Info =&gt; style {
+        color: colors.infoText
+    }
+    Success =&gt; style {
+        color: colors.successText
+    }
+    Warning =&gt; style {
+        color: colors.warningText
+    }
+    Danger =&gt; style {
+        color: colors.dangerText
+    }
+}</code></pre></div></article><article id="source-kit-type-frame" hidden><p class="eyebrow">Archive file</p><h1>kit/Type.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { Kit } from &quot;./Tokens&quot;
+
+/// The step of the type scale for running text.
+export type TextVariant = Body | BodySm | Caption | Label | Eyebrow | Overline
+
+/// The step of the type scale for a heading. It sets the look only. The
+/// heading's level is `Title`'s own `level:`.
+export type TitleVariant = Display | H1 | H2 | H3 | H4
+
+/// How strongly text stands out from the page.
+export type Emphasis = Primary | Secondary | Muted
+
+/// One place for the size, weight and line height of running text.
+/// `Text(&quot;Updated a moment ago&quot;, style: [textStyle(Caption), textColor(Muted)])`
+export fn textStyle(variant: TextVariant) -&gt; Style&lt;Text&gt; = match variant {
+    Body =&gt; style {
+        fontSize: 16px
+        lineHeight: 24px
+        weight: regular
+        letterSpacing: 0px
+    }
+    BodySm =&gt; style {
+        fontSize: 14px
+        lineHeight: 20px
+        weight: regular
+        letterSpacing: 0px
+    }
+    Caption =&gt; style {
+        fontSize: 12px
+        lineHeight: 16px
+        weight: regular
+        letterSpacing: 0px
+    }
+    Label =&gt; style {
+        fontSize: 14px
+        lineHeight: 20px
+        weight: semibold
+        letterSpacing: 0px
+    }
+    Eyebrow =&gt; style {
+        fontSize: 12px
+        lineHeight: 16px
+        weight: semibold
+        letterSpacing: 1px
+    }
+    Overline =&gt; style {
+        fontSize: 11px
+        lineHeight: 16px
+        weight: bold
+        letterSpacing: 1px
+    }
+}
+
+/// The content color step for text.
+export fn textColor(emphasis: Emphasis) -&gt; Style&lt;Text&gt; = style {
+    color: match emphasis {
+        Primary =&gt; colors.text
+        Secondary =&gt; colors.secondary
+        Muted =&gt; colors.muted
+    }
+}
+
+/// The look of a heading. Pair it with the level the page outline needs:
+/// `Title(&quot;Settings&quot;, level: 1, style: titleStyle(H2))`
+export fn titleStyle(variant: TitleVariant) -&gt; Style&lt;Title&gt; = match variant {
+    Display =&gt; style {
+        fontSize: 36px
+        lineHeight: 44px
+        weight: bold
+        color: colors.text
+        margin: 0px
+    }
+    H1 =&gt; style {
+        fontSize: 30px
+        lineHeight: 36px
+        weight: bold
+        color: colors.text
+        margin: 0px
+    }
+    H2 =&gt; style {
+        fontSize: 24px
+        lineHeight: 32px
+        weight: bold
+        color: colors.text
+        margin: 0px
+    }
+    H3 =&gt; style {
+        fontSize: 20px
+        lineHeight: 28px
+        weight: semibold
+        color: colors.text
+        margin: 0px
+    }
+    H4 =&gt; style {
+        fontSize: 16px
+        lineHeight: 24px
+        weight: semibold
+        color: colors.text
+        margin: 0px
+    }
+}</code></pre></div></article><article id="source-kit-button-frame" hidden><p class="eyebrow">Archive file</p><h1>kit/Button.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { Kit, Size, Tone } from &quot;./Tokens&quot;
+
+/// How much a button stands out. Use one `Solid` button for the main action
+/// of a view.
+export type ButtonVariant = Solid | Soft | Outline | Ghost | Destructive
+
+/// The look of a button at a size. Apply it to the built-in `Button`:
+/// `Button(&quot;Save&quot;, onPress: save, style: buttonStyle(Solid, Md))`
+export fn buttonStyle(variant: ButtonVariant, size: Size) -&gt; Style&lt;Button&gt; = match variant {
+    Solid =&gt; style {
+        background: colors.primary
+        color: colors.onPrimary
+        border: stroke(1px, colors.primary)
+        fontSize: match size {
+            Sm =&gt; 14px
+            Md =&gt; 14px
+            Lg =&gt; 16px
+        }
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.md
+        paddingX: match size {
+            Sm =&gt; space.s12
+            Md =&gt; space.md
+            Lg =&gt; space.s20
+        }
+        paddingY: match size {
+            Sm =&gt; space.s6
+            Md =&gt; space.sm
+            Lg =&gt; space.s12
+        }
+        transition: 120ms easeOut
+        when hover {
+            opacity: 0.88
+        }
+        when pressed {
+            scale: 0.98
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+        when reducedMotion {
+            transition: none
+        }
+    }
+    Soft =&gt; style {
+        background: colors.neutralSubtle
+        color: colors.text
+        border: stroke(1px, colors.neutralSubtle)
+        fontSize: match size {
+            Sm =&gt; 14px
+            Md =&gt; 14px
+            Lg =&gt; 16px
+        }
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.md
+        paddingX: match size {
+            Sm =&gt; space.s12
+            Md =&gt; space.md
+            Lg =&gt; space.s20
+        }
+        paddingY: match size {
+            Sm =&gt; space.s6
+            Md =&gt; space.sm
+            Lg =&gt; space.s12
+        }
+        transition: 120ms easeOut
+        when hover {
+            opacity: 0.88
+        }
+        when pressed {
+            scale: 0.98
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+        when reducedMotion {
+            transition: none
+        }
+    }
+    Outline =&gt; style {
+        background: colors.surface
+        color: colors.text
+        border: stroke(1px, colors.borderStrong)
+        fontSize: match size {
+            Sm =&gt; 14px
+            Md =&gt; 14px
+            Lg =&gt; 16px
+        }
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.md
+        paddingX: match size {
+            Sm =&gt; space.s12
+            Md =&gt; space.md
+            Lg =&gt; space.s20
+        }
+        paddingY: match size {
+            Sm =&gt; space.s6
+            Md =&gt; space.sm
+            Lg =&gt; space.s12
+        }
+        transition: 120ms easeOut
+        when hover {
+            opacity: 0.88
+        }
+        when pressed {
+            scale: 0.98
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+        when reducedMotion {
+            transition: none
+        }
+    }
+    Ghost =&gt; style {
+        background: colors.surface
+        color: colors.text
+        border: stroke(1px, colors.surface)
+        fontSize: match size {
+            Sm =&gt; 14px
+            Md =&gt; 14px
+            Lg =&gt; 16px
+        }
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.md
+        paddingX: match size {
+            Sm =&gt; space.s12
+            Md =&gt; space.md
+            Lg =&gt; space.s20
+        }
+        paddingY: match size {
+            Sm =&gt; space.s6
+            Md =&gt; space.sm
+            Lg =&gt; space.s12
+        }
+        transition: 120ms easeOut
+        when hover {
+            opacity: 0.88
+        }
+        when pressed {
+            scale: 0.98
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+        when reducedMotion {
+            transition: none
+        }
+    }
+    Destructive =&gt; style {
+        background: colors.dangerSolid
+        color: colors.onSolid
+        border: stroke(1px, colors.dangerSolid)
+        fontSize: match size {
+            Sm =&gt; 14px
+            Md =&gt; 14px
+            Lg =&gt; 16px
+        }
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.md
+        paddingX: match size {
+            Sm =&gt; space.s12
+            Md =&gt; space.md
+            Lg =&gt; space.s20
+        }
+        paddingY: match size {
+            Sm =&gt; space.s6
+            Md =&gt; space.sm
+            Lg =&gt; space.s12
+        }
+        transition: 120ms easeOut
+        when hover {
+            opacity: 0.88
+        }
+        when pressed {
+            scale: 0.98
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+        when reducedMotion {
+            transition: none
+        }
+    }
+}
+
+/// A button that reads as part of the text around it, such as Change, Edit
+/// or Undo.
+export style inlineButton: Button {
+    fontSize: 14px
+    weight: semibold
+    lineHeight: 20px
+    padding: 0px
+    background: colors.surface
+    color: colors.link
+    border: stroke(0px, colors.surface)
+    radius: radius.sm
+    when hover {
+        opacity: 0.8
+    }
+    when disabled {
+        opacity: 0.5
+    }
+    when focusVisible {
+        outline: ring.focus
+    }
+}
+
+/// A button inside a box of the same tone, such as Dismiss in a `Callout`.
+/// It takes the box's own background, so it reads as part of the message.
+export fn toneButton(tone: Tone) -&gt; Style&lt;Button&gt; = match tone {
+    Neutral =&gt; style {
+        background: colors.neutralSubtle
+        color: colors.neutralText
+        border: stroke(1px, colors.neutralBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+    Brand =&gt; style {
+        background: colors.brandSubtle
+        color: colors.brandText
+        border: stroke(1px, colors.brandBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+    Info =&gt; style {
+        background: colors.infoSubtle
+        color: colors.infoText
+        border: stroke(1px, colors.infoBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+    Success =&gt; style {
+        background: colors.successSubtle
+        color: colors.successText
+        border: stroke(1px, colors.successBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+    Warning =&gt; style {
+        background: colors.warningSubtle
+        color: colors.warningText
+        border: stroke(1px, colors.warningBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+    Danger =&gt; style {
+        background: colors.dangerSubtle
+        color: colors.dangerText
+        border: stroke(1px, colors.dangerBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+}</code></pre></div></article><article id="source-kit-feedback-frame" hidden><p class="eyebrow">Archive file</p><h1>kit/Feedback.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { Kit, Tone, Size, toneBox, toneRow, toneSolid, toneText } from &quot;./Tokens&quot;
+import { textStyle, textColor, titleStyle, TextVariant, TitleVariant, Emphasis } from &quot;./Type&quot;
+
+/// An inline message inside content: a warning on a line, a note in a card,
+/// a success after a submit. Say the consequence in `title` and the detail
+/// in the children. Put buttons in `actions`, including one that dismisses it.
+/// The tone is carried by the title's words as well as the color.
+export component Callout(
+    tone: Tone = Info,
+    title: String? = none,
+    compact: Bool = false,
+    children: View,
+    actions: View?
+) {
+    view {
+        Column(
+            style: toneBox(tone),
+            radius: radius.md,
+            gap: space.xs,
+            padding: if compact { space.sm } else { space.md },
+            part: callout
+        ) {
+            if let heading = title {
+                Text(heading, style: [textStyle(Label), toneText(tone)])
+            }
+            slot children
+            Row(justify: start, gap: space.sm) {
+                slot actions
+            }
+        }
+    }
+}
+
+/// A full-width strip at the top of a page or a step that says where the
+/// person is or what was carried over. One per view.
+export component Banner(
+    title: String,
+    description: String? = none,
+    tone: Tone = Info,
+    actions: View?
+) {
+    view {
+        Row(
+            style: toneRow(tone),
+            paddingX: space.md,
+            paddingY: space.s12,
+            gap: space.md,
+            radius: radius.md,
+            part: banner
+        ) {
+            Column(gap: space.s2) {
+                Text(title, style: [textStyle(Label), toneText(tone)])
+                if let detail = description {
+                    Text(detail, style: [textStyle(BodySm), toneText(tone)])
+                }
+            }
+            Row(gap: space.sm) {
+                slot actions
+            }
+        }
+    }
+}
+
+/// A short label inside a row or a header. Use it for an attribute such as
+/// &quot;New&quot;, or a state such as &quot;Needs review&quot;. The word carries the
+/// meaning. The tone only supports it.
+export component Badge(label: String, tone: Tone = Neutral, size: Size = Sm) {
+    view {
+        Row(
+            style: toneRow(tone),
+            radius: radius.pill,
+            paddingX: match size {
+                Sm =&gt; space.sm
+                Md =&gt; space.s12
+                Lg =&gt; space.s12
+            },
+            paddingY: match size {
+                Sm =&gt; space.s2
+                Md =&gt; space.xs
+                Lg =&gt; space.xs
+            },
+            justify: center,
+            part: badge
+        ) {
+            Text(label, style: [textStyle(Caption), toneText(tone)], weight: semibold)
+        }
+    }
+}
+
+/// A number on a tab or a button. Past `max` it shows &quot;99+&quot;.
+export component CountBadge(count: Int, max: Int = 99, tone: Tone = Neutral) {
+    let shown = if count &gt; max { &quot;{max}+&quot; } else { &quot;{count}&quot; }
+
+    view {
+        Row(
+            style: toneSolid(tone),
+            radius: radius.pill,
+            paddingX: space.s6,
+            minWidth: 20px,
+            height: 20px,
+            justify: center,
+            part: count
+        ) {
+            Text(shown, style: textStyle(Caption), weight: semibold, color: colors.onSolid)
+        }
+    }
+}
+
+/// A state in words with a tone: &quot;Ready&quot;, &quot;Needs attention&quot;, &quot;Blocked&quot;.
+/// The label always says the state, so it never depends on color alone.
+export component StatusIndicator(label: String, tone: Tone = Neutral, description: String? = none) {
+    view {
+        Row(justify: start, align: start, gap: space.sm, wrap: nowrap, part: status) {
+            Row(
+                style: toneSolid(tone),
+                width: 8px,
+                height: 8px,
+                radius: radius.pill,
+                margin: space.s6
+            ) {}
+            Column(gap: space.none) {
+                Text(label, style: [textStyle(Label), toneText(tone)])
+                if let detail = description {
+                    Text(detail, style: [textStyle(BodySm), textColor(Muted)])
+                }
+            }
+        }
+    }
+}
+
+/// Says that a value was changed from where it started, with what it was.
+/// Put an Undo button in `undo`.
+export component ChangeNote(
+    message: String,
+    previous: String? = none,
+    tone: Tone = Info,
+    block: Bool = false,
+    undo: View?
+) {
+    view {
+        if block {
+            Column(
+                style: toneBox(tone),
+                radius: radius.sm,
+                padding: space.sm,
+                gap: space.s2,
+                part: change
+            ) {
+                Row(justify: start, gap: space.sm) {
+                    Text(message, style: [textStyle(BodySm), toneText(tone)])
+                    slot undo
+                }
+                if let was = previous {
+                    Text(was, style: [textStyle(Caption), toneText(tone)])
+                }
+            }
+        } else {
+            Column(gap: space.s2, part: change) {
+                Row(justify: start, gap: space.sm) {
+                    Text(message, style: [textStyle(BodySm), toneText(tone)])
+                    slot undo
+                }
+                if let was = previous {
+                    Text(was, style: [textStyle(Caption), textColor(Muted)])
+                }
+            }
+        }
+    }
+}
+
+/// What a list or a panel shows when it has nothing: no results, nothing saved,
+/// nothing added yet. Say what is missing in `title` and what to do next in
+/// `description` or `actions`. `suggestions` holds ways back to a result,
+/// such as filters to remove.
+export component EmptyState(
+    title: String,
+    description: String? = none,
+    size: Size = Md,
+    carded: Bool = false,
+    actions: View?,
+    suggestions: View?
+) {
+    view {
+        Column(
+            align: center,
+            gap: space.sm,
+            padding: match size {
+                Sm =&gt; space.md
+                Md =&gt; space.xl
+                Lg =&gt; space.s48
+            },
+            radius: radius.lg,
+            background: if carded { colors.sunken } else { colors.surface },
+            part: empty
+        ) {
+            Title(title, level: 3, style: titleStyle(H4), textAlign: center)
+            if let detail = description {
+                Text(detail, style: [textStyle(BodySm), textColor(Muted)], textAlign: center)
+            }
+            Row(justify: center, gap: space.sm) {
+                slot suggestions
+            }
+            Row(justify: center, gap: space.sm) {
+                slot actions
+            }
+        }
+    }
+}
+
+/// The shape of a placeholder.
+export type Shape = Line | Block | Circle
+
+/// A grey placeholder where content is loading. `size` is the height of a
+/// line or a block and the width of a circle. A line or a block fills its
+/// parent unless it is given a `width`. Pair a group of them with one
+/// `Spinner(&quot;Loading…&quot;)`, which is what gets announced.
+export component Skeleton(shape: Shape = Line, size: Length = 12px, width: Length? = none) {
+    let across = match shape {
+        Line =&gt; width
+        Block =&gt; width
+        Circle =&gt; size
+    }
+
+    view {
+        if let fixed = across {
+            Column(
+                width: fixed,
+                height: size,
+                radius: match shape {
+                    Line =&gt; radius.sm
+                    Block =&gt; radius.md
+                    Circle =&gt; radius.pill
+                },
+                background: colors.borderSubtle,
+                part: skeleton
+            ) {}
+        } else {
+            Column(
+                height: size,
+                radius: match shape {
+                    Line =&gt; radius.sm
+                    Block =&gt; radius.md
+                    Circle =&gt; radius.pill
+                },
+                background: colors.borderSubtle,
+                part: skeleton
+            ) {}
+        }
+    }
+}</code></pre></div></article><article id="source-kit-layout-frame" hidden><p class="eyebrow">Archive file</p><h1>kit/Layout.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>import { Kit, Tone, Size, toneRow, toneText } from &quot;./Tokens&quot;
+import { textStyle, textColor, titleStyle, TextVariant, TitleVariant, Emphasis } from &quot;./Type&quot;
+import { buttonStyle, ButtonVariant } from &quot;./Button&quot;
+
+/// How wide a page's column of content is.
+export type PageWidth = Narrow | Standard | Wide | Full
+
+/// The centered column every screen sits in. Use `Narrow` for a single
+/// choice or a short form, and `Standard` for a form beside a summary.
+export component Page(width: PageWidth = Standard, children: View) {
+    view {
+        Row(
+            justify: center,
+            align: start,
+            wrap: nowrap,
+            background: colors.page,
+            color: colors.text,
+            part: page
+        ) {
+            Column(
+                gap: space.lg,
+                padding: space.lg,
+                width: match width {
+                    Narrow =&gt; 720px
+                    Standard =&gt; 1080px
+                    Wide =&gt; 1280px
+                    Full =&gt; 4096px
+                }
+            ) {
+                slot children
+            }
+        }
+    }
+}
+
+/// The top of a page: its one level-1 heading, with an optional line above
+/// and below. `back` holds the way back, `badges` sits beside the title and
+/// `actions` holds the page's buttons.
+export component PageHeader(
+    title: String,
+    eyebrow: String? = none,
+    description: String? = none,
+    back: View?,
+    badges: View?,
+    actions: View?
+) {
+    view {
+        Column(gap: space.sm, part: pageHeader) {
+            slot back
+            Row(align: end, gap: space.md) {
+                Column(gap: space.xs) {
+                    if let over = eyebrow {
+                        Text(over, style: [textStyle(Eyebrow), textColor(Muted)])
+                    }
+                    Row(justify: start, gap: space.sm) {
+                        Title(title, level: 1, style: titleStyle(H1))
+                        slot badges
+                    }
+                    if let detail = description {
+                        Text(detail, style: [textStyle(Body), textColor(Secondary)])
+                    }
+                }
+                Row(gap: space.sm) {
+                    slot actions
+                }
+            }
+        }
+    }
+}
+
+/// How a card sits on the page.
+export type Surface = Outlined | Raised | Subtle
+
+fn cardSurface(surface: Surface) -&gt; Style&lt;Column&gt; = match surface {
+    Outlined =&gt; style {
+        background: colors.surface
+        color: colors.text
+        border: stroke(1px, colors.border)
+    }
+    Raised =&gt; style {
+        background: colors.raised
+        color: colors.text
+        border: stroke(1px, colors.borderSubtle)
+        shadow: md
+    }
+    Subtle =&gt; style {
+        background: colors.sunken
+        color: colors.text
+        border: stroke(1px, colors.sunken)
+    }
+}
+
+fn cardState(selected: Bool, invalid: Bool) -&gt; Style&lt;Column&gt; = if invalid {
+    style {
+        border: stroke(2px, colors.dangerSolid)
+    }
+} else if selected {
+    style {
+        border: stroke(2px, colors.primary)
+    }
+} else {
+    style {
+        radius: radius.lg
+    }
+}
+
+/// A bordered group of related content. `header` and `footer` are optional
+/// rows above and below the children. `selected` and `invalid` change the
+/// border only, so say the state in words inside the card too.
+export component Card(
+    surface: Surface = Outlined,
+    padding: Size = Md,
+    selected: Bool = false,
+    invalid: Bool = false,
+    children: View,
+    header: View?,
+    footer: View?
+) {
+    view {
+        Column(
+            style: [cardSurface(surface), cardState(selected, invalid)],
+            radius: radius.lg,
+            gap: space.md,
+            padding: match padding {
+                Sm =&gt; space.s12
+                Md =&gt; space.md
+                Lg =&gt; space.lg
+            },
+            part: card
+        ) {
+            slot header
+            slot children
+            slot footer
+        }
+    }
+}
+
+/// The title row of a card. `leading` sits before the title, `meta` after
+/// it, and `actions` at the far end.
+export component CardHeader(
+    title: String,
+    subtitle: String? = none,
+    leading: View?,
+    meta: View?,
+    actions: View?
+) {
+    view {
+        Row(gap: space.s12, wrap: nowrap, part: cardHeader) {
+            Row(justify: start, gap: space.s12, wrap: nowrap) {
+                slot leading
+                Column(gap: space.none) {
+                    Row(justify: start, gap: space.sm) {
+                        Title(title, level: 3, style: titleStyle(H4))
+                        slot meta
+                    }
+                    if let detail = subtitle {
+                        Text(detail, style: [textStyle(BodySm), textColor(Muted)])
+                    }
+                }
+            }
+            Row(gap: space.sm) {
+                slot actions
+            }
+        }
+    }
+}
+
+/// A titled group inside a page or a card. `level` is the heading level,
+/// from 2 to 4, and follows the page's outline. `meta` is a short note
+/// beside the title, such as &quot;Optional&quot;.
+export component Section(
+    title: String,
+    level: Int = 2,
+    description: String? = none,
+    meta: String? = none,
+    children: View,
+    actions: View?
+) {
+    view {
+        Column(gap: space.s12, part: section) {
+            Row(align: end, gap: space.md) {
+                Column(gap: space.s2) {
+                    Row(justify: start, align: baseline, gap: space.sm) {
+                        if level &lt;= 2 {
+                            Title(title, level: 2, style: titleStyle(H3))
+                        } else if level == 3 {
+                            Title(title, level: 3, style: titleStyle(H4))
+                        } else {
+                            Title(title, level: 4, style: titleStyle(H4))
+                        }
+                        if let note = meta {
+                            Text(note, style: [textStyle(Caption), textColor(Muted)])
+                        }
+                    }
+                    if let detail = description {
+                        Text(detail, style: [textStyle(BodySm), textColor(Secondary)])
+                    }
+                }
+                Row(gap: space.sm) {
+                    slot actions
+                }
+            }
+            slot children
+        }
+    }
+}
+
+/// Label and value pairs: the facts on a card, a review or a summary. Each
+/// child is one `Fact`. The columns collapse to one when the nearest
+/// container is narrow. Mark a parent `container: true` to measure it
+/// instead of the page.
+export component DescriptionList(columns: Int = 2, children: View) {
+    view {
+        Grid(
+            style: style {
+                columns: columns
+                gap: space.md
+                when container.width &lt; 420px {
+                    columns: 1
+                }
+            },
+            part: facts
+        ) {
+            slot children
+        }
+    }
+}
+
+/// One label and its value in a `DescriptionList`. `beside: true` puts the
+/// label at the start and the value at the end of one line, for a summary.
+/// An empty value shows as a dash.
+export component Fact(label: String, value: String, beside: Bool = false) {
+    let shown = if length(trim(value)) == 0 { &quot;—&quot; } else { value }
+
+    view {
+        if beside {
+            Row(gap: space.md, align: baseline, part: fact) {
+                Text(label, style: [textStyle(BodySm), textColor(Muted)])
+                Text(shown, style: [textStyle(BodySm), textColor(Primary)], textAlign: end)
+            }
+        } else {
+            Column(gap: space.s2, part: fact) {
+                Text(label, style: [textStyle(Caption), textColor(Muted)])
+                Text(shown, style: [textStyle(BodySm), textColor(Primary)])
+            }
+        }
+    }
+}
+
+/// The bar that holds a view's main action. The children are the primary
+/// button. `secondary` sits before it, and `leading` and `meta` fill the
+/// start of the bar with a total, a status or the name of the next step.
+export component ActionBar(children: View, secondary: View?, leading: View?, meta: View?) {
+    view {
+        Row(
+            gap: space.md,
+            paddingX: space.md,
+            paddingY: space.s12,
+            background: colors.raised,
+            color: colors.text,
+            border: stroke(1px, colors.border),
+            radius: radius.md,
+            part: actionBar
+        ) {
+            Row(justify: start, gap: space.md) {
+                slot leading
+                slot meta
+            }
+            Row(gap: space.sm) {
+                slot secondary
+                slot children
+            }
+        }
+    }
+}
+
+/// A rule between groups.
+export component Divider(inset: Bool = false) {
+    view {
+        Column(paddingX: if inset { space.md } else { space.none }, part: divider) {
+            Column(height: 1px, background: colors.borderSubtle) {}
+        }
+    }
+}
+
+/// Where a numbered step or group stands.
+export type MarkerState = Idle | Active | Complete | Failed
+
+fn markerStyle(status: MarkerState) -&gt; Style&lt;Row&gt; = match status {
+    Idle =&gt; style {
+        background: colors.neutralSubtle
+        color: colors.neutralText
+    }
+    Active =&gt; style {
+        background: colors.primary
+        color: colors.onPrimary
+    }
+    Complete =&gt; style {
+        background: colors.successSolid
+        color: colors.onSolid
+    }
+    Failed =&gt; style {
+        background: colors.dangerSolid
+        color: colors.onSolid
+    }
+}
+
+fn markerText(status: MarkerState) -&gt; Style&lt;Text&gt; = match status {
+    Idle =&gt; style {
+        color: colors.neutralText
+    }
+    Active =&gt; style {
+        color: colors.onPrimary
+    }
+    Complete =&gt; style {
+        color: colors.onSolid
+    }
+    Failed =&gt; style {
+        color: colors.onSolid
+    }
+}
+
+/// The numbered circle on a group or a step. `status` changes its color
+/// only, so put a `Badge` or a `StatusIndicator` beside it when the state
+/// matters.
+export component IndexMarker(value: Int, status: MarkerState = Idle, size: Size = Md) {
+    let side = match size {
+        Sm =&gt; 20px
+        Md =&gt; 28px
+        Lg =&gt; 36px
+    }
+
+    view {
+        Row(
+            style: markerStyle(status),
+            width: side,
+            height: side,
+            radius: radius.pill,
+            justify: center,
+            part: marker
+        ) {
+            Text(&quot;{value}&quot;, style: [textStyle(Label), markerText(status)])
+        }
+    }
+}
+
+/// A person, shown as a picture or as initials taken from the name.
+export component Avatar(name: String, src: String? = none, size: Size = Md) {
+    let words = filter(split(trim(name), &quot; &quot;), word =&gt; length(word) &gt; 0)
+    let initials = upper(join(map(take(words, 2), word =&gt; first(split(word, &quot;&quot;)) ?? &quot;&quot;), &quot;&quot;))
+    let side = match size {
+        Sm =&gt; 24px
+        Md =&gt; 32px
+        Lg =&gt; 40px
+    }
+
+    view {
+        if let picture = src {
+            Image(picture, alt: name, width: side, height: side, radius: radius.pill, part: avatar)
+        } else {
+            Row(
+                style: toneRow(Brand),
+                width: side,
+                height: side,
+                radius: radius.pill,
+                justify: center,
+                part: avatar
+            ) {
+                Text(initials, style: [textStyle(Caption), toneText(Brand)], weight: semibold)
+            }
+        }
+    }
+}
+
+/// The full-width button that adds one more of something to a list:
+/// &quot;Add item&quot;. `hint` says who or what it is for.
+export component AddRow(label: String, onPress: Action, hint: String? = none, enabled: Bool = true) {
+    let caption = if let note = hint { &quot;{label} · {note}&quot; } else { label }
+
+    view {
+        Button(
+            caption,
+            onPress: onPress,
+            enabled: enabled,
+            style: buttonStyle(Outline, Lg),
+            part: addRow
+        )
+    }
+}
+
+/// An amount of money with an optional unit, such as &quot;each&quot; or &quot;per month&quot;.
+/// Format the amount with `currencyText`, which writes the currency and its
+/// decimals for the reader's language.
+export component Money(amount: String, unit: String? = none, strong: Bool = false) {
+    view {
+        Row(justify: start, align: baseline, gap: space.xs, wrap: nowrap, part: money) {
+            if strong {
+                Text(amount, style: [textStyle(Body), textColor(Primary)], weight: bold)
+            } else {
+                Text(amount, style: [textStyle(Body), textColor(Primary)])
+            }
+            if let per = unit {
+                Text(per, style: [textStyle(Caption), textColor(Muted)])
+            }
+        }
+    }
+}
+
+/// A keyboard hint, one box for each key: `Kbd([&quot;Ctrl&quot;, &quot;Enter&quot;])`.
+export component Kbd(keys: List&lt;String&gt;) {
+    view {
+        Row(justify: start, gap: space.xs, wrap: nowrap, part: kbd) {
+            for name in keys key name {
+                Row(
+                    paddingX: space.s6,
+                    paddingY: space.s2,
+                    radius: radius.sm,
+                    background: colors.sunken,
+                    border: stroke(1px, colors.border)
+                ) {
+                    Text(name, style: [textStyle(Caption), textColor(Secondary)])
+                }
+            }
+        }
+    }
 }</code></pre></div></article><article id="source-examples-pool-frame" hidden><p class="eyebrow">Archive file</p><h1>examples/Pool.frame</h1><div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>fn score(sides: List&lt;Int&gt;, value: (Int) -&gt; Int) -&gt; Int =
     reduce(sides, 0, (total, n) =&gt; total + value(n))
 

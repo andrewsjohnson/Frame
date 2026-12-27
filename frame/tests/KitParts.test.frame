@@ -1,0 +1,75 @@
+import "../kit/Samples.frame"
+
+test "A count past its limit shows the limit and a plus" {
+    mount Counts(count: 120)
+    expect Text("99+")
+    expect absent Text("120")
+}
+
+test "A count at its limit shows the number" {
+    mount Counts(count: 5, max: 5)
+    expect Text("5")
+    expect absent Text("5+")
+}
+
+test "An avatar takes the first letters of the first two words" {
+    mount People(name: "  jane   rowe smith ")
+    expect Text("JR")
+}
+
+test "An avatar for one name has one letter" {
+    mount People(name: "Susan")
+    expect Text("S")
+}
+
+test "An empty fact shows a dash" {
+    mount Facts(value: "   ")
+    expect Text("Notes")
+    expect Text("—")
+    expect Text("Northside")
+}
+
+test "A fact shows its value" {
+    mount Facts(value: "Second floor")
+    expect Text("Second floor")
+    expect absent Text("—")
+}
+
+test "A section keeps its title and note at every level" {
+    mount Levels(level: 4, note: "Optional")
+    expect Title("Details")
+    expect Text("Optional")
+    expect Text("Body")
+}
+
+test "Money shows its unit only when given one" {
+    mount Prices(unit: "each")
+    expect Text("$189.00")
+    expect Text("each")
+    expect Text("Ctrl")
+    expect Text("Enter")
+}
+
+test "Money without a unit shows the amount alone" {
+    mount Prices()
+    expect Text("$189.00")
+    expect absent Text("each")
+}
+
+test "A callout shows its title, its content and its actions" {
+    mount Messages(heading: "Something went wrong")
+    expect Text("Something went wrong")
+    expect Text("Try again")
+    expect Text("Try again later")
+    expect Title("Summary")
+    press "Dismiss"
+    expect absent Text("Something went wrong")
+    expect absent Text("Try again")
+    expect state.open == false
+}
+
+test "A callout without a title shows only its content" {
+    mount Messages()
+    expect Text("Try again")
+    expect absent Text("Something went wrong")
+}
