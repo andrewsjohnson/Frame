@@ -257,8 +257,8 @@ export function designChecker(ir, widgets) {
         const x = e.value
         if (
           (type === 'Opacity' && (x < 0 || x > 1)) ||
-          (type === 'Scale' && (x < 0 || x > 10)) ||
-          (type === 'Columns' && (x < 1 || x > 64))
+          (type === 'Scale' && x < 0) ||
+          (type === 'Columns' && x < 1)
         )
           bad(e, 'Value outside the range for ' + prop, 'E0802')
         css = styleScalar(type, x)
@@ -336,8 +336,7 @@ export function designChecker(ir, widgets) {
             cond = 'width ' + a.op + ' ' + a.width.value + 'px'
             query = true
           }
-          if (ctx.length >= 4 || ctx.includes(cond))
-            bad(a, 'Repeated or overly nested condition', 'E0803')
+          if (ctx.includes(cond)) bad(a, 'Repeated condition', 'E0803')
           visit(a.entries, [...ctx, cond], web)
           continue
         }

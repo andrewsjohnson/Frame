@@ -1,0 +1,18 @@
+record Order { id: Int, drug: String }
+
+component Orders(items: List<Order>) {
+    state picked: List<Int> = []
+    state page = 1
+    action clear() { edit { picked = [] } }
+    view {
+        Table("Orders", selected: bind picked) {
+            TableColumn("Drug")
+            for o in items.pageOf(page, 2) key o.id {
+                TableRow(id: o.id) { Text(o.drug) }
+            }
+            TableRow(pin: "bottom") { Text("{count(picked)} chosen") }
+        }
+        Pager("Orders", bind page, pages: items.pageCount(2))
+        Button("Clear", onPress: clear, enabled: count(picked) > 0)
+    }
+}

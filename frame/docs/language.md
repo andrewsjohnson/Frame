@@ -236,6 +236,7 @@ Call these as functions or in a chain, as in `name.trim().length()`.
 | `first`, `last`, `at(index)`, `find(item => ...)` | An optional item. Indexes start at 0. |
 | `any(item => ...)`, `all(item => ...)` | A Bool. `all` is true for an empty list. |
 | `take(count)`, `drop(count)` | The start of the list, or the rest. |
+| `pageOf(page, size)`, `pageCount(size)` | One [page of the list](#pages), counted from 1, and how many pages there are. |
 | `lookup(item => item.id, id)` | The first item with this key, or `none`. |
 
 Use `lookup` to join two lists. Frame indexes the list once, so it stays fast where a `filter` or `find` inside another list function would compare every pair. The key must be an Int or String and can read only its item. Write the key function at the call, as here. A key function passed in as a parameter also works, but compares each item in turn.
@@ -265,6 +266,19 @@ component Orders(orders: List<Order>, products: List<Product>) {
 ```
 
 Each update can evaluate up to 200,000 expressions. Beyond that, Frame stops with `Work limit reached`. Nested list functions are the usual cause.
+
+#### Long lists
+
+A list holds at most 50,000 items. Within that, the work limit decides what one update can do, because each item a callback visits counts toward it. An update that would pass the limit is refused and the state stays as it was.
+
+| In one update | Fits up to about |
+| --- | --- |
+| Show one page with `pageOf` | 50,000 items |
+| `sortBy` a field | 50,000 items |
+| `filter` on a number, then `sortBy` | 50,000 items |
+| `filter` with `contains(lower(…), lower(…))` | 39,000 items |
+
+A longer callback visits more expressions for each item and fits fewer. Past these sizes, have the server filter, sort and page, and hand the program one page. One view still holds at most 4,096 controls, so show a long list a [page at a time](#pages). The measurements are in `benchmarks/react/measurements/limits`.
 
 To change some fields of a record, copy it with `with`, as in `task.with(done: true)`. It works well inside `map`.
 
@@ -381,7 +395,7 @@ Functions accept multiple type parameters. A sum type can take one. Arguments ca
 
 Use `match` for data or views. Each case must appear exactly once, and bindings must match the constructor's arity. All expression cases must produce the same type. A view case may use a single control or a braced block of controls. Payload patterns are flat. A new branch can change which fields a derived calculation depends on.
 
-`reverse(xs)` and `rotate(xs)` return a reversed list and a list with its first item moved to the end, respectively. `append(xs, x)` adds one item. `remove(xs, x)` removes every equal item. `count(xs)` gives the length. These operations leave the original list unchanged. Lists are limited to 2,048 elements. Duplicate keys in one list cause R0602 and prevent the edit from committing.
+`reverse(xs)` and `rotate(xs)` return a reversed list and a list with its first item moved to the end, respectively. `append(xs, x)` adds one item. `remove(xs, x)` removes every equal item. `count(xs)` gives the length. These operations leave the original list unchanged. A list holds at most 50,000 items. What a program does with a long list is bounded by the [work done in one update](#long-lists). Duplicate keys in one list cause R0602 and prevent the edit from committing.
 
 ### Numbers for a reader
 
@@ -599,7 +613,7 @@ component Signup() {
 ```
 
 An error on the field is tied to it, so a screen reader reads the message when the field is reached and says that the field is invalid. `ErrorText` beside a field is only text near it. Use `ErrorText` for a message about the whole form, which is announced when it appears. A field's own error is not announced on its own, so that it does not interrupt someone who is still typing.
-| `lines: Int` | Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
+| `lines: Int` | Show a paragraph field with this many rows, 1 or more. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
 | `showLabel: Bool` | Show the label above the field. It stays visible while people type. Defaults to false. |
 | `sensitive: Bool` | `true` hides what is typed from the [development tools](implementation.md#what-the-development-tools-hide), for a value such as an access key or a member number. It changes nothing on the page. Write `true` or `false`, not a computed value. |
 
@@ -758,7 +772,7 @@ component Search() {
 The compiler checks the arguments and gives `results` the type `Resource<List<Preset>>`. Pattern matching works in both views and expressions. The three cases are `Loading`, `Failed(String)` and `Ready(T)`. An empty list is a successful response. An unregistered provider, rejected read or invalid payload produces a failure. Arm names are local to the resource type, so user-defined sum types can still use these names.
 
 - By default a resource starts in `Loading` on mount and whenever its evaluated arguments change. Changing unrelated state or adding whitespace that `trim` removes does not start another read. Returning to an earlier query starts a fresh request. Sharing is opt-in.
-- `.debounce(300ms)` waits for 300 milliseconds of quiet before calling the host. Use a whole duration from `0ms` through `60s`. The default is zero.
+- `.debounce(300ms)` waits for 300 milliseconds of quiet before calling the host. Use a whole duration from `0ms`. The default is zero.
 - `.latest()` is the cancellation rule, including when omitted. A replacement cancels any waiting timer and signals an active request to stop. Late successes and errors are discarded even if the provider ignores cancellation and the query changes from A to B and back to A.
 - Pass `results.retry` to an event input to start a fresh read immediately. It also works as refresh after success. It bypasses the debounce delay.
 - Resources live on components. Models cannot own them. A component or model can also await a source in a [latest action](cancellation.md). Group independent reads in a [parallel block](parallel.md) to run them concurrently. Removing an instance cancels its reads. Use actions for writes.
@@ -819,10 +833,11 @@ For this storage adapter, a new draft made while the write is pending remains in
 | `Slider("Step", bind step, 1..10)` | Bind Int state. `enabled: false` turns it off. |
 | `Toggle("Visible", bind visible)` | Bind Bool state. `enabled: false` turns it off. |
 | `Select("Size", bind size, ["S", "M", "L"])` | Bind one [choice from a list](#select-link-and-image). |
+| `Pager("Orders", bind page, pages: 14)` | Move between the [pages](#pages) of a long list. |
 | `Link("Docs", to: "/docs")` | Go to an address. |
 | `Image("/canyon.jpg", alt: "A red canyon")` | Show a picture with its description. |
 | `Palette("Ink", bind ink)` | Bind Color state. `enabled: false` turns it off. |
-| `Plot(paths, ink: ink, height: 88px)` | Draw 1–512 paths. Height is optional. Supply `paper: #f7f5ed` to draw a single ink on a solid ground. `trace(count, seed)` accepts an optional Int seed. |
+| `Plot(paths, ink: ink, height: 88px)` | Draw 1 or more paths. Height is optional. Supply `paper: #f7f5ed` to draw a single ink on a solid ground. `trace(count, seed)` accepts an optional Int seed. |
 | `if visible { Detail() } else { Text("Hidden") }` | Conditionally mount a subtree. Use `else if` for further conditions. |
 | `for item in items key item.id { ... }` | Render an ordered list of keyed children. |
 | `for item, i in items key item.id { ... }` | Also give each row its [position](#positions-in-a-list), from 0. |
@@ -866,6 +881,179 @@ component Sheet(items: List<Rx>) {
 | `TableRow { … }` | One row. Each child is one cell, and there is one for each header. A cell can be any control, or a `Column` or `Row` that holds several. |
 
 Rows are written directly, in a `for` loop, or in an `if` or `match`. Give a loop a `key`, and a row keeps its place in the page when the list changes or is sorted. A server component can draw a table.
+
+##### Columns that align, stay and line up figures
+
+When a column needs more than a name, describe it with a `TableColumn` before the rows. Use `TableColumn` or `headers:`, not both.
+
+```frame
+record Order {
+    id: Int,
+    drug: String,
+    qty: Int,
+    price: Float
+}
+
+component Orders(items: List<Order>) {
+    view {
+        Table("Orders", stickyHeader: true, height: 320px) {
+            TableColumn("Drug", pin: "start")
+            TableColumn("Qty", numeric: true)
+            TableColumn("Price", numeric: true)
+            TableColumn("Status", align: "center")
+            for o in items key o.id {
+                TableRow {
+                    Text(o.drug)
+                    Text("{o.qty}")
+                    Text(currencyText(o.price, "USD"))
+                    Text("Filled")
+                }
+            }
+            TableRow(pin: "bottom") {
+                Text("Total")
+                Text("{sum(items.map(o => o.qty))}")
+                Text(currencyText(sum(items.map(o => o.price)), "USD"))
+                Text("")
+            }
+        }
+    }
+}
+```
+
+| Part | Meaning |
+| --- | --- |
+| `TableColumn("Price", …)` | One column and its header. The name can be any text. The rest is written as fixed values. |
+| `numeric: true` | Align the column to the end and give every digit the same width, so amounts line up. Format the amount itself with [`currencyText` or `numberText`](#numbers-for-a-reader), which sets the decimal places. |
+| `align: "start"`, `"center"`, `"end"` | Where the column's text sits. It follows the reading direction. |
+| `pin: "start"`, `"end"` | Keep the column in view while the others scroll sideways. Pinned columns come first or last. When two are pinned on one side, give the outer one a `width:`. |
+| `width: 160px` | A fixed width for the column. |
+| `stickyHeader: true` | Keep the header row in view while the rows scroll. |
+| `TableRow(pin: "top")`, `"bottom"` | Keep a row in view under the header or at the foot, such as a total. Write it directly in the table, outside a loop. A row pinned to the top keeps the header in view too. |
+| `height: 320px` | The table scrolls inside this height. |
+
+A table with a pinned column or a `height:` scrolls inside its own box. The box is named for assistive technology and takes keyboard focus, so arrow keys and Page Down scroll it. With `stickyHeader: true` and neither of those, the header stays at the top of the page while the page scrolls. A pinned column shows its header in view only when the table also has a `height:`.
+
+Parts that stay in view cover what scrolls under them, so the table is given the browser's page color. If the page has its own color, set the same `background:` on the table.
+
+A table with described columns, a sticky header or a pinned row uses the full runtime.
+
+##### Sort from a header
+
+Mark a column `sortable: true` and its header becomes a button. The table binds which column is sorted and which way. The program holds both and sorts the rows, so the same form works when a server does the sorting.
+
+```frame
+record Order {
+    id: Int,
+    drug: String,
+    price: Float
+}
+
+component Orders(items: List<Order>) {
+    state by = ""
+    state down = false
+    let sorted = match by {
+        "Drug" => items.sortBy(o => o.drug)
+        "Price" => items.sortBy(o => o.price)
+        else => items
+    }
+    let shown = if down { sorted.reverse() } else { sorted }
+
+    view {
+        Table("Orders", sort: bind by, descending: bind down) {
+            TableColumn("Drug", sortable: true)
+            TableColumn("Price", numeric: true, sortable: true)
+            for o in shown key o.id {
+                TableRow {
+                    Text(o.drug)
+                    Text(currencyText(o.price, "USD"))
+                }
+            }
+        }
+    }
+}
+```
+
+| Part | Meaning |
+| --- | --- |
+| `sort: bind by` | Text that names the sorted column. It is empty while nothing is sorted. |
+| `descending: bind down` | A Bool for the direction. Bind both. |
+| `sortable: true` | Pressing the header sorts by this column, then the other way, then not at all. The sorted header says which way to assistive technology. |
+| `sortKey: "price"` | The text bound for this column, in place of its name. Give one when the name is not fixed text, such as a name in the reader's language. |
+
+##### Choose rows for bulk actions
+
+Bind a list of ids with `selected:` and give each row its `id:`. The table adds a column of checkboxes, with one in the header for every row shown. A bulk action is an ordinary button that reads the list.
+
+```frame
+record Order {
+    id: Int,
+    drug: String
+}
+
+component Orders(items: List<Order>) {
+    state picked: List<Int> = []
+
+    action clear() {
+        edit { picked = [] }
+    }
+
+    view {
+        Table("Orders", selected: bind picked) {
+            TableColumn("Drug")
+            for o in items key o.id {
+                TableRow(id: o.id) {
+                    Text(o.drug)
+                }
+            }
+        }
+        Button("Clear {count(picked)}", onPress: clear, enabled: count(picked) > 0)
+    }
+}
+```
+
+| Part | Meaning |
+| --- | --- |
+| `selected: bind picked` | A `List<Int>` or `List<String>` of the chosen rows' ids, in the order they were chosen. |
+| `TableRow(id: o.id)` | The id this row adds to the list. Every row needs one, except a pinned row, which is not chosen. |
+| The header's checkbox | Chooses every row shown, or clears them when all are chosen. With some chosen it shows the mixed state. Rows chosen on another [page](#pages) stay chosen. |
+| `selectLabel: "Select"`, `selectAllLabel: "Select all rows"` | The words for assistive technology. A row's checkbox is named with `selectLabel` and the text of the row's first cell, such as "Select Amoxicillin". |
+
+The list holds ids, so it survives sorting and paging, and an action can use it directly: `items.filter(o => picked.any(id => id == o.id))` gives the chosen orders.
+
+##### Pages
+
+Show a long list a page at a time with `pageOf` and a `Pager`.
+
+```frame
+record Order {
+    id: Int,
+    drug: String
+}
+
+component Orders(items: List<Order>) {
+    state page = 1
+
+    view {
+        Table("Orders", headers: ["Drug"]) {
+            for o in items.pageOf(page, 25) key o.id {
+                TableRow {
+                    Text(o.drug)
+                }
+            }
+        }
+        Pager("Orders", bind page, pages: items.pageCount(25))
+    }
+}
+```
+
+| Part | Meaning |
+| --- | --- |
+| `items.pageOf(page, 25)` | The items on that page. Pages are counted from 1. A page past the end gives the last page, so a list that shrinks still shows something. |
+| `items.pageCount(25)` | How many pages the list fills. An empty list is one empty page. |
+| `Pager("Orders", bind page, pages: n)` | Navigation named "Orders" with a Previous button, "Page 2 of 14" and a Next button. It binds an Int. The page text is announced when it changes. |
+| `previous:`, `next:`, `status:` | Replace the three texts, for another language or other words. `status: "Sida {page} av {n}"` |
+
+Only the rows of the page shown are built, so a paged table stays far below the limit on controls in one view. When the server holds the list, ask it for one page and give `Pager` the number of pages it reports.
 
 A table whose name and headers are plain text can use the [smaller renderer](updates.md) when the rest of the program qualifies. A fixed, keyed list of rows then changes one row without touching the others, as a list in a `Column` does. Otherwise a table uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.
 
@@ -977,10 +1165,10 @@ The first theme extends the built-in `colors`, `space` and `radius` groups. Defi
 | `border`, `outline` | `stroke(2px, colors.primary)` or `ring.focus` |
 | `weight`, `textAlign` | `regular`, `medium`, `semibold`, `bold` and `start`, `center`, `end`, `left`, `right` respectively |
 | `shadow`, `overflow` | `none`, `sm`, `md`, `lg` and `hidden`, `auto`, `visible`, `clip` respectively |
-| `opacity`, `scale` | Decimal literals from 0 to 1 or 0 to 10 respectively. An Int expression also works. |
+| `opacity`, `scale` | A decimal literal from 0 to 1 for opacity, or 0 or more for scale. An Int expression also works. |
 | `gap`, `container` | Row, Column and Grid accept a length and a Boolean literal respectively. |
 | `align`, `justify` | On layout groups, use `start`, `center` or `end`. Align also accepts `stretch` or `baseline`. Justify also accepts `spaceBetween`, `spaceAround` or `spaceEvenly`. |
-| `wrap`, `columns` | Row and Column take `wrap` or `nowrap`. Grid takes 1–64 columns. |
+| `wrap`, `columns` | Row and Column take `wrap` or `nowrap`. Grid takes 1 or more columns. |
 
 A conditional block can use `hover`, `pressed`, `focus`, `focusVisible`, `focusWithin`, `disabled`, `reducedMotion` or a container width comparison. The browser evaluates these conditions. Frame enables a root query container when needed. Put `container: true` on a layout group to make it the nearest container for its descendants. A grid responds to its ancestor’s width. For example, `style cells: Grid { columns: 3 when container.width < 440px { columns: 1 } }`. The comparison operators are `<`, `<=`, `>` and `>=`. Conditions can nest up to four levels.
 

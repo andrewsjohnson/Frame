@@ -157,8 +157,8 @@ export function createDebugSession(React, ir, options = {}, prior) {
     return result
   }
   const limit = options.limit ?? 100
-  if (!Number.isInteger(limit) || limit < 2 || limit > 1000)
-    throw RangeError('History limit must be 2 to 1000')
+  if (!Number.isInteger(limit) || limit < 2)
+    throw RangeError('History limit must be 2 or more')
   const nodes = new Map(),
     heads = new Map([[0, 0]])
   let session,

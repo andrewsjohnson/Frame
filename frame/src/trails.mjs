@@ -1,6 +1,6 @@
 // Deterministic demo library. Geometry is independent of ink and of the canvas.
 export function trace(count, seed = 4021) {
-  if (count < 1 || count > 512) throw Error('trace expects 1 to 512 paths')
+  if (count < 1) throw Error('trace expects 1 or more paths')
   const phase = seed === 4021 ? 0 : seed % 13
   const rnd = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   const lines = []

@@ -1,0 +1,114 @@
+{
+  "node": "v22.24.0",
+  "maxList": 50000,
+  "rows": [
+    {
+      "case": "page only",
+      "items": 2048,
+      "fits": true,
+      "ms": 2.3
+    },
+    {
+      "case": "page only",
+      "items": 10000,
+      "fits": true,
+      "ms": 4.7
+    },
+    {
+      "case": "page only",
+      "items": 50000,
+      "fits": true,
+      "ms": 22.8
+    },
+    {
+      "case": "sort by a number",
+      "items": 2048,
+      "fits": true,
+      "ms": 1.2
+    },
+    {
+      "case": "sort by a number",
+      "items": 10000,
+      "fits": true,
+      "ms": 6
+    },
+    {
+      "case": "sort by a number",
+      "items": 50000,
+      "fits": true,
+      "ms": 33.7
+    },
+    {
+      "case": "sort by text",
+      "items": 2048,
+      "fits": true,
+      "ms": 1.4
+    },
+    {
+      "case": "sort by text",
+      "items": 10000,
+      "fits": true,
+      "ms": 7.2
+    },
+    {
+      "case": "sort by text",
+      "items": 50000,
+      "fits": true,
+      "ms": 44.2
+    },
+    {
+      "case": "filter on a number",
+      "items": 2048,
+      "fits": true,
+      "ms": 1.8
+    },
+    {
+      "case": "filter on a number",
+      "items": 10000,
+      "fits": true,
+      "ms": 5.9
+    },
+    {
+      "case": "filter on a number",
+      "items": 50000,
+      "fits": true,
+      "ms": 28.6
+    },
+    {
+      "case": "filter on a number, then sort",
+      "items": 2048,
+      "fits": true,
+      "ms": 2
+    },
+    {
+      "case": "filter on a number, then sort",
+      "items": 10000,
+      "fits": true,
+      "ms": 7.2
+    },
+    {
+      "case": "filter on a number, then sort",
+      "items": 50000,
+      "fits": true,
+      "ms": 41.6
+    },
+    {
+      "case": "filter on text",
+      "items": 2048,
+      "fits": true,
+      "ms": 3.1
+    },
+    {
+      "case": "filter on text",
+      "items": 10000,
+      "fits": true,
+      "ms": 8.5
+    },
+    {
+      "case": "filter on text",
+      "items": 50000,
+      "fits": false,
+      "ms": null
+    }
+  ]
+}

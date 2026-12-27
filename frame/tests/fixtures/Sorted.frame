@@ -1,0 +1,22 @@
+record Order { id: Int, drug: String, price: Float }
+
+component Orders(items: List<Order>) {
+    state by = ""
+    state down = false
+    let sorted = match by {
+        "Drug" => items.sortBy(o => o.drug)
+        "price" => items.sortBy(o => o.price)
+        else => items
+    }
+    let shown = if down { sorted.reverse() } else { sorted }
+    view {
+        Table("Orders", sort: bind by, descending: bind down) {
+            TableColumn("Drug", sortable: true)
+            TableColumn("Price", numeric: true, sortable: true, sortKey: "price")
+            for o in shown key o.id {
+                TableRow { Text(o.drug) Text(currencyText(o.price, "USD")) }
+            }
+        }
+        Text("{join(shown.map(o => o.drug), " ")}")
+    }
+}

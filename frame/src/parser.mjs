@@ -37,19 +37,16 @@ export class FrameError extends Error {
       .join('\n')
   }
 }
-// One compile can report several independent problems. The first is thrown and
-// carries the rest, so a caller that shows one error keeps working.
-export const maxErrors = 12
+// One compile reports every independent problem it finds. The first is thrown
+// and carries the rest, so a caller that shows one error keeps working.
 export const allErrors = (error) => [error, ...(error?.additional ?? [])]
 export function collectErrors() {
   const found = []
+  const seen = new Set()
   let depended = null
   return {
     get failed() {
       return !!(found.length || depended)
-    },
-    get full() {
-      return found.length >= maxErrors
     },
     add(error) {
       // This problem follows from another one that is already listed.
@@ -57,9 +54,11 @@ export function collectErrors() {
         depended ??= error
         return
       }
-      for (const e of allErrors(error))
-        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
-          found.push(e)
+      for (const e of allErrors(error)) {
+        const same = e.file + '\n' + e.at + '\n' + e.message
+        if (!seen.has(same)) found.push(e)
+        seen.add(same)
+      }
       delete error.additional
     },
     finish() {
@@ -68,7 +67,7 @@ export function collectErrors() {
         if (depended) throw depended
         return
       }
-      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      if (more.length) first.additional = more
       throw first
     }
   }
@@ -82,139 +81,224 @@ const forbidden = new Set(['prototype', 'constructor', '__proto__'])
 // ordinary text, so "open {" must still end at its next quote. Only accept
 // inner quotes when the braces balance on this line around a complete
 // expression, and the quoted parts do not read as code between two strings.
-const maxStringNesting = 6,
-  maxInterpolation = 2048,
-  maxInnerQuotes = 64
-// Offsets repeat while nested candidates fail, so remember each answer.
-export function stringEnd(source, at, memo = new Map(), nesting = 0) {
-  const key = 's' + at + ':' + nesting
-  if (!memo.has(key)) memo.set(key, findStringEnd(source, at, memo, nesting))
-  return memo.get(key)
-}
-function findStringEnd(source, at, memo, nesting) {
-  for (let i = at + 1; i < source.length;) {
-    const c = source[i]
-    if (c === '\n') return -1
-    if (c === '"') return i + 1
-    if (c === '\\') i += source[i + 1] === '\n' ? 1 : 2
-    else i = (c === '{' && quotedInterpolation(source, i, memo, nesting)) || i + 1
+// A string ends past its interpolations, and an interpolation ends past its
+// strings, so the two are found together. Each answer depends only on where
+// it starts, and is worked out once. The work in progress is held on a stack
+// of its own, not the host's, so text nested to any depth on a line is read
+// in time that grows with its length.
+const STRING = 0, // where the string opened at this quote ends, or -1
+  BRACES = 1, // where the brace opened here closes, or 0
+  INTERPOLATION = 2, // the same, when what the braces hold is code with quoted text
+  QUOTED = 3, // whether the braces hold a string
+  OUTCOME = 4, // what reading an accepted interpolation's code came to
+  CHECKED = 5, // what reading a string's own interpolations came to
+  PARSED = 6, // what judging the expression that starts here came to
+  LAMBDA = 7, // whether the parenthesis opened here heads a lambda
+  REST = 8 // where a string that is read through this place ends, or -1
+function resolve(source, kind, at, memo) {
+  const asked = at * 16 + kind
+  if (memo.has(asked)) return memo.get(asked)
+  const stack = [[kind, at, at + 1, false, []]]
+  while (stack.length) {
+    const frame = stack[stack.length - 1]
+    const [kind, at] = frame
+    let i = frame[2]
+    // An answer ends this frame. Otherwise it waits for the one it names.
+    let answer
+    let wait = 0
+    if (kind === INTERPOLATION) {
+      const end = memo.get(at * 16 + BRACES)
+      if (end === undefined) wait = at * 16 + BRACES
+      else answer = end && memo.get(at * 16 + QUOTED) && accepts(source, at, end, memo) ? end : 0
+    } else
+      for (;;) {
+        const c = source[i]
+        if (c === undefined || c === '\n') {
+          answer = kind === STRING ? -1 : 0
+          break
+        }
+        if (kind === STRING) {
+          // Two strings read through the same place end together, so the
+          // second takes the first one's answer and reads no further.
+          const rest = memo.get(i * 16 + REST)
+          if (rest !== undefined) {
+            answer = rest
+            break
+          }
+          frame[4].push(i)
+          if (c === '"') {
+            answer = i + 1
+            break
+          }
+          if (c === '\\') i += source[i + 1] === '\n' ? 1 : 2
+          else if (c === '{') {
+            const end = memo.get(i * 16 + INTERPOLATION)
+            if (end === undefined) {
+              wait = i * 16 + INTERPOLATION
+              break
+            }
+            i = end || i + 1
+          } else i++
+        } else if (c === '}') {
+          answer = i + 1
+          break
+        } else if (c === '"' || c === '{') {
+          const key = i * 16 + (c === '"' ? STRING : BRACES)
+          const end = memo.get(key)
+          if (end === undefined) {
+            wait = key
+            break
+          }
+          // What never closes inside the braces keeps them from closing.
+          if (end <= 0) {
+            answer = 0
+            break
+          }
+          if (c === '"' || memo.get(i * 16 + QUOTED)) frame[3] = true
+          i = end
+        } else i++
+      }
+    if (answer === undefined) {
+      frame[2] = i
+      const next = Math.floor(wait / 16)
+      stack.push([wait % 16, next, next + 1, false, []])
+    } else {
+      if (kind === BRACES) memo.set(at * 16 + QUOTED, frame[3])
+      if (kind === STRING) for (const place of frame[4]) memo.set(place * 16 + REST, answer)
+      memo.set(at * 16 + kind, answer)
+      stack.pop()
+    }
   }
-  return -1
+  return memo.get(asked)
 }
-export function quotedInterpolation(source, at, memo = new Map(), nesting = 0) {
-  const key = 'i' + at + ':' + nesting
-  if (!memo.has(key)) memo.set(key, findInterpolation(source, at, memo, nesting))
-  return memo.get(key)
-}
+export const stringEnd = (source, at, memo = new Map()) => resolve(source, STRING, at, memo)
+export const quotedInterpolation = (source, at, memo = new Map()) =>
+  resolve(source, INTERPOLATION, at, memo)
 // In "{" + name + "}" the text between the inner quotes is ` + name + `. It
 // joins two strings, so keep reading those as separate. Parts that are only
 // punctuation, as in {", " + name}, join nothing if a name stands outside them.
-const joins = (text) => /^\s*(?:\+|==|!=|[,.)\]}])/.test(text) && /[+=,([>{]\s*$/.test(text)
-function separateStrings(code, inner) {
-  if (inner.every(joins)) {
-    const outside = inner.reduce((rest, text) => rest.replace('"' + text + '"', ' '), code)
-    if (inner.some((text) => /\w/.test(text)) || !/\w/.test(outside)) return true
+// Each test looks at the ends of a part, or stops at the first letter, so
+// reading a part does not cost more the longer it is.
+const space = /\s/
+const word = /\w/
+function joins(source, start, stop) {
+  let i = start
+  while (i < stop && space.test(source[i])) i++
+  const two = source.slice(i, i + 2)
+  if (i >= stop || !(two === '==' || two === '!=' || '+,.)]}'.includes(source[i]))) return false
+  let j = stop
+  while (j > start && space.test(source[j - 1])) j--
+  return j > start && '+=,([>{'.includes(source[j - 1])
+}
+function hasWord(source, start, stop) {
+  for (let i = start; i < stop; i++) if (word.test(source[i])) return true
+  return false
+}
+function separateStrings(source, from, to, inner) {
+  if (inner.every(([start, stop]) => joins(source, start, stop))) {
+    if (inner.some(([start, stop]) => hasWord(source, start, stop))) return true
+    // Is there a name outside the quoted parts?
+    let at = from
+    let outside = false
+    for (const [start, stop] of inner) {
+      outside ||= hasWord(source, at, start - 1)
+      at = stop + 1
+    }
+    if (!outside && !hasWord(source, at, to)) return true
   }
   // One quoted part alone, as between "{" and "}", needs to look like a word.
-  const alone = inner.length === 1 && code.replace(/^[\s(]+|[\s)]+$/g, '') === '"' + inner[0] + '"'
-  return alone && !/^\w[^(){}]*$/.test(inner[0])
+  if (inner.length !== 1) return false
+  let a = from
+  let b = to
+  while (a < to && (source[a] === '(' || space.test(source[a]))) a++
+  while (b > a && (source[b - 1] === ')' || space.test(source[b - 1]))) b--
+  const [start, stop] = inner[0]
+  return a === start - 1 && b === stop + 1 && !/^\w[^(){}]*$/.test(source.slice(start, stop))
 }
-function findInterpolation(source, at, memo, nesting) {
-  if (nesting >= maxStringNesting) return 0
-  let quote = memo.get('quote') ?? -1
-  if (quote < at) {
-    quote = source.indexOf('"', at)
-    if (quote < 0) quote = Infinity
-    memo.set('quote', quote)
-  }
-  if (quote > at + maxInterpolation) return 0
-  const inner = []
-  let depth = 0
-  const limit = Math.min(source.length, at + maxInterpolation)
-  for (let i = at; i < limit;) {
-    const c = source[i]
-    if (c === '\n') return 0
-    if (c === '"') {
-      const end = stringEnd(source, i, memo, nesting + 1)
-      if (end < 0) return 0
-      inner.push(source.slice(i + 1, end - 1))
-      i = end
-      continue
-    }
-    if (c === '{') depth++
-    if (c === '}') depth--
-    i++
-    if (!depth) {
-      const code = source.slice(at + 1, i - 1)
-      return inner.length && !separateStrings(code, inner) && isExpression(code) ? i : 0
-    }
-  }
-  return 0
-}
-// Nested text is checked at each level. Keep recent answers to stay linear.
-const expressions = new Map()
-function isExpression(text) {
-  if (!expressions.has(text)) {
-    const valid = parsesAsExpression(text)
-    if (expressions.size >= 256) expressions.clear()
-    expressions.set(text, valid)
-  }
-  return expressions.get(text)
-}
-function parsesAsExpression(text) {
-  if (text.split('"').length > maxInnerQuotes) return false
+// Braces that hold quoted text are an interpolation when the text between
+// them is a whole expression and the quoted parts are not separate strings.
+// The text is read where it stands, with the answers already found for the
+// strings inside it, so each level of nesting is read once.
+function accepts(source, at, end, memo) {
+  const from = at + 1
+  const to = end - 1
+  let outcome = null
   try {
-    const parser = new Parser(text)
+    const parser = new Parser(source, 0, null, memo, from, to, true)
     parser.expr()
-    return parser.t.k === 'end'
+    if (parser.t.k !== 'end') return false
   } catch (error) {
-    // A specific complaint, such as a missing else, means this was code.
-    if (error instanceof FrameError) return error.code !== 'E0100'
     if (error instanceof RangeError) return false
-    throw error
+    if (!(error instanceof FrameError)) throw error
+    // A specific complaint, such as a missing else, means this was code. The
+    // text around it meets the same complaint when it reads this far.
+    if (error.code === 'E0100') return false
+    outcome = error
   }
+  // Text that is not an expression was refused after a token or two. Only
+  // now is the whole of it read for its quoted parts.
+  const inner = []
+  for (let i = from; i < to;) {
+    if (source[i] === '"') {
+      const close = resolve(source, STRING, i, memo)
+      inner.push([i + 1, close - 1])
+      i = close
+    } else i++
+  }
+  if (separateStrings(source, from, to, inner)) return false
+  memo.set(at * 16 + OUTCOME, outcome)
+  return true
 }
 // An interpolation without quotes ends at the next brace. A conditional value
 // has braces of its own, so follow those pairs. Other nested braces stay text.
-export function* interpolations(text) {
+// The text is the part of the source from one place to another, read with
+// the answers the scan already found there.
+function* interpolationsIn(source, from, to, memo) {
   const simple = /\{([^{}]*)\}/y,
-    branches = /\{[^{}]*\b(?:if|match)\b[^{}]*\{/y,
-    memo = new Map()
-  for (let i = 0; i < text.length;) {
-    if (text[i] === '\\') {
+    branches = /\{[^{}]*\b(?:if|match)\b[^{}]*\{/y
+  // Where each brace closes, found for the whole text in one pass when first
+  // needed. A brace that never closes has no entry.
+  let closes = null
+  const closeOf = (at) => {
+    if (!closes) {
+      closes = new Map()
+      const open = []
+      for (let j = from; j < to; j++)
+        if (source[j] === '{') open.push(j)
+        else if (source[j] === '}' && open.length) closes.set(open.pop(), j + 1)
+    }
+    return closes.get(at) ?? 0
+  }
+  for (let i = from; i < to;) {
+    if (source[i] === '\\') {
       i += 2
       continue
     }
-    if (text[i] !== '{') {
+    if (source[i] !== '{') {
       i++
       continue
     }
     simple.lastIndex = branches.lastIndex = i
-    let end = quotedInterpolation(text, i, memo)
-    if (!end) end = simple.test(text) ? simple.lastIndex : 0
-    if (!end && branches.test(text)) {
-      let depth = 0,
-        j = i
-      do {
-        if (text[j] === '{') depth++
-        if (text[j] === '}') depth--
-        j++
-      } while (depth && j < Math.min(text.length, i + maxInterpolation))
-      if (!depth) end = j
-    }
-    if (end) yield { index: i, end, source: text.slice(i + 1, end - 1) }
+    let end = resolve(source, INTERPOLATION, i, memo)
+    if (end > to) end = 0
+    if (!end && simple.test(source) && simple.lastIndex <= to) end = simple.lastIndex
+    if (!end && branches.test(source) && branches.lastIndex <= to) end = closeOf(i)
+    if (end) yield { index: i, end, source: source.slice(i + 1, end - 1) }
     i = end || i + 1
   }
 }
+export const interpolations = (text) => interpolationsIn(text, 0, text.length, new Map())
 // JSON has no escape for a brace. "\{" and "\}" spell literal braces.
 export const unescapeString = (s) =>
   JSON.parse('"' + s.replace(/\\([^])/g, (pair, c) => (c === '{' || c === '}' ? c : pair)) + '"')
 // Text that cannot be read normally stops the scan. Given a list, the scan
 // notes the problem there, leaves a token in its place and carries on, so the
 // declarations around it can still be checked.
-export function scan(source, offset = 0, unreadable = null) {
-  const tokens = [],
-    memo = new Map()
+// The tokens of a part of the source, from one place to another, read with
+// the answers already found for its strings. Each step reads one token, so a
+// reader that stops early does not pay for the rest.
+function scanner(source, offset, unreadable, memo, from, to) {
+  const tokens = []
   const lex =
     /(\s+|\/\/[^\n]*)|([A-Za-z_][\w]*)|([0-9]+\.[0-9]+)|([0-9]+)|(#[a-fA-F0-9]{6}\b)|("(?:[^"\\\n]|\\.)*")|(=>|->|==|!=|<=|>=|\+=|-=|\*=|&&|\|\||\?\?|\.\.|[(){}\[\]|:,.!?<>=+*%\/-])/y
   const bad = (at, end, message) => {
@@ -224,34 +308,42 @@ export function scan(source, offset = 0, unreadable = null) {
     tokens.push({ at: offset + at, v: source.slice(at, end), k: 'unreadable' })
     return end
   }
-  let i = 0
-  while (i < source.length) {
+  let i = from
+  let done = false
+  const step = () => {
+    if (i >= to) {
+      tokens.push({ at: offset + i, k: 'end', v: '<end>' })
+      done = true
+      return
+    }
     lex.lastIndex = i
     const m = lex.exec(source)
     if (m?.[6] || source[i] === '"') {
       const end = stringEnd(source, i, memo)
-      if (end < 0) {
+      if (end < 0 || end > to) {
         // A string ends on its own line, so the next line can be read again.
         const line = source.indexOf('\n', i)
-        i = bad(i, line < 0 ? source.length : line, 'Unclosed string')
-        continue
+        i = bad(i, line < 0 || line > to ? to : line, 'Unclosed string')
+        return
       }
       tokens.push({ at: offset + i, v: source.slice(i, end), k: 'string' })
       i = end
-      continue
+      return
     }
     if (!m) {
       // Several such characters in a row are one problem.
       let end = i + 1
-      for (lex.lastIndex = end; end < source.length && source[end] !== '"' && !lex.test(source);)
+      for (lex.lastIndex = end; end < to && source[end] !== '"' && !lex.test(source);)
         lex.lastIndex = ++end
       // Name the whole character. Half of an emoji is not text.
       i = bad(i, end, `Unexpected character '${String.fromCodePoint(source.codePointAt(i))}'`)
-      continue
+      return
     }
+    // Only a comment can run past the end of a part.
+    const next = Math.min(lex.lastIndex, to)
     const t = {
       at: offset + i,
-      v: m[0],
+      v: next === lex.lastIndex ? m[0] : source.slice(i, next),
       k: m[1]
         ? 'space'
         : m[2]
@@ -266,12 +358,39 @@ export function scan(source, offset = 0, unreadable = null) {
                   ? 'string'
                   : 'punc'
     }
-    i = lex.lastIndex
+    i = next
     if (t.k === 'id' && forbidden.has(t.v)) bad(t.at - offset, i, 'Reserved identifier ' + t.v)
     else if (!m[1]) tokens.push(t)
   }
-  tokens.push({ at: offset + i, k: 'end', v: '<end>' })
+  // Carry on from a later place, for a reader that already knows what lies
+  // between.
+  const seek = (at) => {
+    if (at > i) i = at
+  }
+  return { tokens, step, seek, finished: () => done }
+}
+export function scan(
+  source,
+  offset = 0,
+  unreadable = null,
+  memo = new Map(),
+  from = 0,
+  to = source.length
+) {
+  const { tokens, step, finished } = scanner(source, offset, unreadable, memo, from, to)
+  while (!finished()) step()
   return tokens
+}
+// Tokens that are read when first asked for, by their place in the list.
+function scanAsNeeded({ tokens, step, finished }) {
+  return new Proxy(tokens, {
+    get(list, key) {
+      if (key === 'length') while (!finished()) step()
+      else if (typeof key === 'string' && key.charCodeAt(0) < 58)
+        while (list.length <= +key && !finished()) step()
+      return list[key]
+    }
+  })
 }
 // Whole milliseconds in each unit a duration can be written in.
 const spans = { ms: 1, s: 1000, min: 60000, h: 3600000 }
@@ -338,8 +457,24 @@ function lowerSteps(steps, top = false) {
 }
 const declarationStart = /^(?:component|server|client|react|style|theme|model|type|source|js|fn|record)$/
 export class Parser {
-  constructor(source, offset = 0, unreadable = null) {
-    this.ts = scan(source, offset, unreadable)
+  // Where strings and their interpolations end is found while scanning, and
+  // those answers are kept for every parser that reads a part of the same
+  // source. A judging parser only finds whether its part reads as an
+  // expression. It builds nothing, and what it learns about each string and
+  // interpolation is kept, so text nested inside other text is read once.
+  constructor(
+    source,
+    offset = 0,
+    unreadable = null,
+    memo = new Map(),
+    from = 0,
+    to = source.length,
+    judging = false
+  ) {
+    this.memo = memo
+    this.judging = judging
+    this.reader = judging ? scanner(source, offset, null, memo, from, to) : null
+    this.ts = judging ? scanAsNeeded(this.reader) : scan(source, offset, unreadable, memo, from, to)
     this.unreadable = unreadable
     this.i = 0
     this.source = source
@@ -630,8 +765,16 @@ export class Parser {
     )
   }
   string(token) {
-    const text = token.v.slice(1, -1),
-      parts = []
+    const parts = []
+    // The text between the quotes, where it stands in the source.
+    const { source, memo, judging } = this
+    const start = token.at - this.offset + 1
+    const stop = start + token.v.length - 2
+    const checked = (start - 1) * 16 + CHECKED
+    if (judging && memo.has(checked)) {
+      if (memo.get(checked)) throw memo.get(checked)
+      return { k: 'format', parts, at: token.at }
+    }
     const add = (s) => {
       if (s) {
         try {
@@ -641,15 +784,25 @@ export class Parser {
         }
       }
     }
-    let i = 0
-    for (const m of interpolations(text)) {
-      add(text.slice(i, m.index))
-      const nested = new Parser(m.source, token.at + 2 + m.index)
-      parts.push(nested.expr())
-      nested.need('<end>')
-      i = m.end
+    try {
+      let i = start
+      for (const m of interpolationsIn(source, start, stop, memo)) {
+        add(source.slice(i, m.index))
+        const known = judging && memo.has(m.index * 16 + OUTCOME)
+        if (known && memo.get(m.index * 16 + OUTCOME)) throw memo.get(m.index * 16 + OUTCOME)
+        if (!known) {
+          const nested = new Parser(source, this.offset, null, memo, m.index + 1, m.end - 1, judging)
+          parts.push(nested.expr())
+          nested.need('<end>')
+        }
+        i = m.end
+      }
+      add(source.slice(i, stop))
+    } catch (error) {
+      if (judging && error instanceof FrameError) memo.set(checked, error)
+      throw error
     }
-    add(text.slice(i))
+    if (judging) memo.set(checked, null)
     return { k: 'format', parts, at: token.at }
   }
   atom() {
@@ -719,18 +872,69 @@ export class Parser {
   }
   // A lambda prefix is recognized only when the closing ')' precedes '=>'.
   // Ordinary parenthesized expressions keep their existing precedence.
+  // A parenthesis heads a lambda when => follows the one that closes it. One
+  // pass answers for every parenthesis inside as well, so parentheses nested
+  // to any depth are each matched once.
   lambdaHead() {
     if (this.t.k === 'id' && this.ts[this.i + 1]?.v === '=>') return true
     if (this.t.v !== '(') return false
-    let depth = 0
-    for (let n = this.i; n < this.ts.length; n++) {
-      const v = this.ts[n].v
-      if (v === '(') depth++
-      if (v === ')' && --depth === 0) return this.ts[n + 1]?.v === '=>'
+    const { memo, offset } = this
+    const key = (this.t.at - offset) * 16 + LAMBDA
+    if (!memo.has(key)) {
+      const open = []
+      for (let n = this.i; this.ts[n] && this.ts[n].k !== 'end'; n++) {
+        const t = this.ts[n]
+        if (t.v === '(') open.push(t.at - offset)
+        else if (t.v === ')' && open.length) {
+          memo.set(open.pop() * 16 + LAMBDA, this.ts[n + 1]?.v === '=>')
+          if (!open.length) break
+        }
+      }
+      for (const at of open) memo.set(at * 16 + LAMBDA, false)
     }
-    return false
+    return memo.get(key)
   }
+  // Make the token that starts at a place in the source the next one read.
+  skipTo(place) {
+    const { tokens, seek } = this.reader
+    const at = place + this.offset
+    if (tokens.length && tokens[tokens.length - 1].at >= at) {
+      let low = this.i
+      let high = tokens.length - 1
+      while (low < high) {
+        const middle = (low + high) >> 1
+        if (tokens[middle].at < at) low = middle + 1
+        else high = middle
+      }
+      this.i = low
+    } else {
+      seek(place)
+      this.i = tokens.length
+    }
+  }
+  // When judging, what an expression came to is kept by where it starts. Text
+  // tried again from inside itself, as each brace of a deep nest is, finds
+  // the answer waiting and does not read the same code twice.
   expr(min = 1) {
+    if (!this.judging || min !== 1) return this.exprNow(min)
+    const { memo, offset } = this
+    const key = (this.t.at - offset) * 16 + PARSED
+    const known = memo.get(key)
+    if (known !== undefined) {
+      if (known instanceof Error) throw known
+      this.skipTo(known.end)
+      return known.node
+    }
+    try {
+      const node = this.exprNow(1)
+      memo.set(key, { node, end: this.t.at - offset })
+      return node
+    } catch (error) {
+      if (error instanceof FrameError || error instanceof RangeError) memo.set(key, error)
+      throw error
+    }
+  }
+  exprNow(min = 1) {
     if (min === 1 && this.lambdaHead()) {
       const at = this.t.at
       const parameter = () => {
@@ -979,7 +1183,8 @@ export class Parser {
         const n = this.t,
           unit = this.ts[this.i + 1],
           units = { ms: 1, s: 1000, min: 60000, h: 3600000 }
-        const max = op === 'debounce' ? 60000 : 86400000
+        // A timer holds a wait of up to 2,147,483,647 ms, a little under 25 days.
+        const max = 2147483647
         if (
           n.k !== 'int' ||
           !unit ||
@@ -989,7 +1194,7 @@ export class Parser {
         )
           fail(
             n,
-            op + ' needs a whole duration from 0ms to ' + (op === 'debounce' ? '60s' : '24h'),
+            op + ' needs a whole duration from 0ms, up to the 596h a timer can wait',
             'E0701',
             'Use ms, s, min or h immediately after the number.'
           )
@@ -1083,11 +1288,10 @@ export class Parser {
       const n = this.t
       if (
         n.k !== 'int' ||
-        +n.v > 60000 ||
         this.ts[this.i + 1]?.v !== 'ms' ||
         this.ts[this.i + 1].at !== n.at + n.v.length
       )
-        fail(n, 'Use a duration from 0ms to 60000ms', 'E0805')
+        fail(n, 'Use a whole duration in ms, such as 200ms', 'E0805')
       this.i += 2
       const easing =
         this.t.k === 'id' && this.ts[this.i + 1]?.v !== ':' && !['when', 'web'].includes(this.t.v)
@@ -1154,7 +1358,24 @@ export class Parser {
   // is noticed there, so look again at the whole line that failed. The module
   // reader blanks a leading export, which leaves seven spaces.
   skipDeclaration(start) {
-    const lineOf = (token) => this.source.lastIndexOf('\n', token.at - this.offset - 1) + 1
+    // Where each line starts, found once. Searching back from each token
+    // would cost the length of its line every time.
+    if (!this.lines) {
+      this.lines = [0]
+      for (let at = this.source.indexOf('\n'); at >= 0; at = this.source.indexOf('\n', at + 1))
+        this.lines.push(at + 1)
+    }
+    const lineOf = (token) => {
+      const place = token.at - this.offset
+      let low = 0
+      let high = this.lines.length - 1
+      while (low < high) {
+        const middle = (low + high + 1) >> 1
+        if (this.lines[middle] <= place) low = middle
+        else high = middle - 1
+      }
+      return this.lines[low]
+    }
     const failed = lineOf(this.t)
     const initial = this.source.slice(lineOf(this.ts[start]), this.ts[start].at - this.offset)
     let i = Math.max(this.i, start + 1)
@@ -1341,7 +1562,7 @@ export class Parser {
       const error = this.unreadable?.[next]
       return error && error.at < this.t.at ? error : null
     }
-    while (this.t.k !== 'end' && !errors.full) {
+    while (this.t.k !== 'end') {
       const start = this.i
       let failure = null
       try {
@@ -1371,7 +1592,6 @@ export class Parser {
   }
 }
 export function parse(source, { module = false } = {}) {
-  if (source.length > 100000) throw new FrameError('E0102', 'Source exceeds 100,000 characters')
   return new Parser(source, 0, []).program(module)
 }
 

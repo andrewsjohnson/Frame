@@ -1,0 +1,37 @@
+{
+  "node": "v22.24.0",
+  "depth": [
+    {
+      "nesting": "terms in a + b + c",
+      "compiles": 895
+    },
+    {
+      "nesting": "terms in a && b && c",
+      "compiles": 927
+    },
+    {
+      "nesting": "calls in s.trim().trim()",
+      "compiles": 639
+    },
+    {
+      "nesting": "calls in f(f(f(n)))",
+      "compiles": 767
+    },
+    {
+      "nesting": "parentheses",
+      "compiles": 2447
+    },
+    {
+      "nesting": "arms in if, else if",
+      "compiles": 2063
+    },
+    {
+      "nesting": "arms in a match on text",
+      "compiles": 2511
+    },
+    {
+      "nesting": "containers inside containers",
+      "compiles": 2063
+    }
+  ]
+}

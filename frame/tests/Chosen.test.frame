@@ -1,0 +1,22 @@
+import "./fixtures/Chosen.frame"
+
+test "rows are chosen one at a time or a page at a time" {
+    mount Orders(items: [Order(id: 1, drug: "Zinc"), Order(id: 2, drug: "Amoxicillin"), Order(id: 3, drug: "Ibuprofen")])
+    expect disabled Button("Clear")
+    press "Select Amoxicillin"
+    expect state.picked == [2]
+    expect Text("1 chosen")
+    press "Select all rows"
+    expect state.picked == [2, 1]
+    press "Next"
+    press "Select all rows"
+    expect state.picked == [2, 1, 3]
+    press "Select all rows"
+    expect state.picked == [2, 1]
+    press "Previous"
+    press "Select all rows"
+    expect state.picked == []
+    press "Select Zinc"
+    press "Clear"
+    expect Text("0 chosen")
+}

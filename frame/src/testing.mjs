@@ -2,7 +2,8 @@ import { FrameError } from './parser.mjs'
 import { mount, equal } from './machine.mjs'
 import { createResourceCache } from './pool.mjs'
 import { checkTests, plainSpaces } from './test-syntax.mjs'
-import { readerText } from './controls.mjs'
+// prettier-ignore
+import { nextSort, pagerParts, readerText, rowIds, rowSelectLabel, toggleRow, toggleRows } from './controls.mjs'
 import { timeBuiltins } from './time.mjs'
 
 const pickers = {
@@ -109,7 +110,6 @@ function tree(ir, options) {
     root,
     widgets = []
   function create(name, props, path) {
-    if (instances.size >= 512) throw Error('Too many mounted components')
     const m = mount(ir, { ...options, name, props, instancePath: path })
     instances.set(path, m)
     m.subscribe(() => {
@@ -149,6 +149,42 @@ function tree(ir, options) {
             const node = { kind: 'ErrorText', args: { text: v.args.error }, children: [] }
             widgets.push({ node, owner, ...describe(node, options.reader) })
           }
+          // A pager reads as its two buttons and the page between them.
+          if (v.kind === 'Pager') {
+            const x = pagerParts(v.args)
+            const part = (kind, args) => {
+              const node = { kind, args, children: [] }
+              widgets.push({ node, owner, ...describe(node, options.reader) })
+            }
+            const go = (to) => () => owner.bind(v.args.value.path, to)
+            part('Button', { label: x.previous, enabled: x.page > 1, onPress: go(x.page - 1) })
+            part('Text', { text: x.status })
+            part('Button', { label: x.next, enabled: x.page < x.pages, onPress: go(x.page + 1) })
+          }
+          // A header that sorts reads as a button with the column's name.
+          if (v.kind === 'Table')
+            for (const [i, col] of (v.args.cols ?? []).entries()) {
+              if (!col.sort) continue
+              const onPress = () => {
+                const next = nextSort(v.args, col.sort)
+                owner.bind(v.args.sort.path, next.by)
+                owner.bind(v.args.descending.path, next.down)
+              }
+              const node = { kind: 'Button', args: { label: v.args.headers[i], onPress }, children: [] }
+              widgets.push({ node, owner, ...describe(node, options.reader) })
+            }
+          // A checkbox that chooses rows reads as a button with its name.
+          const chooser = (label, next) => {
+            const onPress = () => owner.bind(v.args.selected.path, next())
+            const node = { kind: 'Button', args: { label, onPress }, children: [] }
+            widgets.push({ node, owner, ...describe(node, options.reader) })
+          }
+          if (v.kind === 'Table' && v.args.selected)
+            chooser(v.args.selectAllLabel ?? 'Select all rows', () =>
+              toggleRows(v.args.selected.value, rowIds(v.children))
+            )
+          if (v.kind === 'TableRow' && v.args.selected)
+            chooser(rowSelectLabel(v), () => toggleRow(v.args.selected.value, v.args.id))
           const start = widgets.length
           visit(v.children, owner, base)
           if (['Button', 'Link'].includes(v.kind) && v.children.length)

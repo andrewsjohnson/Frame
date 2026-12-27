@@ -85,7 +85,8 @@ test('standalone modules retain import order, contracts, parent paths and export
   )
   assert.throws(() => formatFrame('import {a} frm "./lib"'), { code: 'E0901' })
   assert.throws(() => formatFrame('component A(){view{'), { code: 'E0100' })
-  assert.throws(() => formatFrame(' '.repeat(100001)), { code: 'E0102' })
+  // A source of any length is formatted.
+  assert.equal(formatFrame(' '.repeat(100001)), '')
 })
 
 test('breaks nested argument lists and long chains, preserving resource durations', () => {

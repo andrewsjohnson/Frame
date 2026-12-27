@@ -65,11 +65,11 @@ class TestParser extends Parser {
       !unit ||
       n.at + n.v.length !== unit.at ||
       !Object.hasOwn(scale, unit.v) ||
-      Number(n.v) * scale[unit.v] > 86400000
+      Number(n.v) * scale[unit.v] > 2147483647
     )
       fail(
         n,
-        'Use a whole duration from 0ms to 24h',
+        'Use a whole duration from 0ms, up to the 596h a Duration holds',
         'E1306',
         'Write ms, s, min or h directly after the number.'
       )
@@ -201,7 +201,6 @@ class TestParser extends Parser {
     const target = this.t,
       entry = this.quoted()
     if (
-      entry.length > 512 ||
       !/^\.\.?\//.test(entry) ||
       !entry.endsWith('.frame') ||
       entry.endsWith('.test.frame') ||
@@ -241,7 +240,6 @@ class TestParser extends Parser {
 }
 
 export function parseTests(text) {
-  if (text.length > 100000) throw new FrameError('E1300', 'Test file exceeds 100,000 characters')
   try {
     return new TestParser(text).suite()
   } catch (e) {

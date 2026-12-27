@@ -131,7 +131,7 @@ test('typed widget matchers distinguish empty text, wildcard, absence and enable
   invalid(testBody('press save'), 'E1300', 'save')
 })
 
-test('duration literals require a contiguous unit and advance at most one day per step', () => {
+test('duration literals require a contiguous unit and hold what a Duration holds', () => {
   const steps = checked(
     'mount Plain() advance 0ms advance 35ms advance 2s advance 3min advance 24h expect Column()'
   )
@@ -139,7 +139,7 @@ test('duration literals require a contiguous unit and advance at most one day pe
     steps.filter((x) => x.k === 'advance').map((x) => x.ms),
     [0, 35, 2000, 180000, 86400000]
   )
-  for (const value of ['1.5ms', '-1s', '1 s', '1', '1week', '86400001ms', '24h0', 'ms'])
+  for (const value of ['1.5ms', '-1s', '1 s', '1', '1week', '2147483648ms', '24h0', 'ms'])
     invalid(testBody('advance ' + value), 'E1306')
 })
 
@@ -208,7 +208,9 @@ test('fixtures construct typed nested lists, records, generic variants, colors a
     'Pair([],[]) + Empty'
   ])
     assert.throws(() => value(text), FrameError)
-  assert.throws(() => value('Data([' + 'Item(1,"A",#ffffff),'.repeat(2049) + '])'), { code: 'E1310' })
+  // A list past the old limit of 2,048 is data like any other. A test file's
+  // own size limit is reached long before the list limit.
+  assert.equal(value('Data([' + 'Item(1,"A",#ffffff),'.repeat(2049) + '])').values[0].length, 2049)
   invalid(testBody('expect state.number == -2147483649'), 'E1310')
   invalid(testBody('expect state.number == 1px'), 'E1310')
   invalid(testBody('expect state.number == 1+2'), 'E1300')

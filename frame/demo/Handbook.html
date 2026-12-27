@@ -987,7 +987,7 @@ console.log('Rendered Counter with initial=12')</code></pre></div><div class="bl
 </tr>
 <tr>
 <td><code>frame check App.frame</code></td>
-<td>Type checks, imports and effect errors, with <a href="#editor--several-problems-at-once">up to twelve problems per run</a></td>
+<td>Type checks, imports and effect errors, with <a href="#editor--several-problems-at-once">every independent problem in one run</a></td>
 </tr>
 <tr>
 <td><code>frame dev App.frame --port 4141</code></td>
@@ -1568,6 +1568,10 @@ component Example(start: Int = 2) {
 <td>The start of the list, or the rest.</td>
 </tr>
 <tr>
+<td><code>pageOf(page, size)</code>, <code>pageCount(size)</code></td>
+<td>One <a href="#language--pages">page of the list</a>, counted from 1, and how many pages there are.</td>
+</tr>
+<tr>
 <td><code>lookup(item =&gt; item.id, id)</code></td>
 <td>The first item with this key, or <code>none</code>.</td>
 </tr>
@@ -1595,6 +1599,35 @@ component Orders(orders: List&lt;Order&gt;, products: List&lt;Product&gt;) {
         }
     }
 }</code></pre></div><p>Each update can evaluate up to 200,000 expressions. Beyond that, Frame stops with <code>Work limit reached</code>. Nested list functions are the usual cause.</p>
+<h4 id="language--long-lists">Long lists</h4>
+<p>A list holds at most 50,000 items. Within that, the work limit decides what one update can do, because each item a callback visits counts toward it. An update that would pass the limit is refused and the state stays as it was.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>In one update</th>
+<th>Fits up to about</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Show one page with <code>pageOf</code></td>
+<td>50,000 items</td>
+</tr>
+<tr>
+<td><code>sortBy</code> a field</td>
+<td>50,000 items</td>
+</tr>
+<tr>
+<td><code>filter</code> on a number, then <code>sortBy</code></td>
+<td>50,000 items</td>
+</tr>
+<tr>
+<td><code>filter</code> with <code>contains(lower(…), lower(…))</code></td>
+<td>39,000 items</td>
+</tr>
+</tbody>
+</table></div>
+<p>A longer callback visits more expressions for each item and fits fewer. Past these sizes, have the server filter, sort and page, and hand the program one page. One view still holds at most 4,096 controls, so show a long list a <a href="#language--pages">page at a time</a>. The measurements are in <code>benchmarks/react/measurements/limits</code>.</p>
 <p>To change some fields of a record, copy it with <code>with</code>, as in <code>task.with(done: true)</code>. It works well inside <code>map</code>.</p>
 <p>A project function with the same name takes precedence. The names <code>contains</code>, <code>lower</code> and <code>trim</code> are reserved.</p>
 <p>An <code>if</code> in expression position chooses a value. The condition is a <code>Bool</code>, both branches have one type, and <code>else</code> is required. Chain conditions with <code>else if</code>. Only the chosen branch runs.</p>
@@ -1682,7 +1715,7 @@ component Picker() {
     }
 }</code></pre></div><p>Functions accept multiple type parameters. A sum type can take one. Arguments can be nested, as in <code>List&lt;Focus&lt;Int&gt;&gt;</code>. A generic function must type-check for every permitted substitution. Data constructors share a global namespace. Use ordinary positional arguments to supply payloads. A case with no payload can be used as a bare name. Context helps determine its type. For an empty list, write e.g. <code>state ids: List&lt;Int&gt; = []</code>. Inference proceeds from expected types and then left to right through the arguments.</p>
 <p>Use <code>match</code> for data or views. Each case must appear exactly once, and bindings must match the constructor's arity. All expression cases must produce the same type. A view case may use a single control or a braced block of controls. Payload patterns are flat. A new branch can change which fields a derived calculation depends on.</p>
-<p><code>reverse(xs)</code> and <code>rotate(xs)</code> return a reversed list and a list with its first item moved to the end, respectively. <code>append(xs, x)</code> adds one item. <code>remove(xs, x)</code> removes every equal item. <code>count(xs)</code> gives the length. These operations leave the original list unchanged. Lists are limited to 2,048 elements. Duplicate keys in one list cause R0602 and prevent the edit from committing.</p>
+<p><code>reverse(xs)</code> and <code>rotate(xs)</code> return a reversed list and a list with its first item moved to the end, respectively. <code>append(xs, x)</code> adds one item. <code>remove(xs, x)</code> removes every equal item. <code>count(xs)</code> gives the length. These operations leave the original list unchanged. A list holds at most 50,000 items. What a program does with a long list is bounded by the <a href="#language--long-lists">work done in one update</a>. Duplicate keys in one list cause R0602 and prevent the edit from committing.</p>
 <h3 id="language--numbers-for-a-reader">Numbers for a reader</h3>
 <p><code>fixed(x, 2)</code> gives digits and nothing else. To write a number the way a reader expects, with grouping, the right decimal mark, a currency or a percent sign, use these. Each gives a <code>String</code>.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Line {
@@ -1933,7 +1966,7 @@ component Notebook() {
         Button(&quot;Save&quot;, onPress: save, enabled: problem == none &amp;&amp; !saving)
     }
 }</code></pre></div><p>An error on the field is tied to it, so a screen reader reads the message when the field is reached and says that the field is invalid. <code>ErrorText</code> beside a field is only text near it. Use <code>ErrorText</code> for a message about the whole form, which is announced when it appears. A field's own error is not announced on its own, so that it does not interrupt someone who is still typing.
-| <code>lines: Int</code> | Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
+| <code>lines: Int</code> | Show a paragraph field with this many rows, 1 or more. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
 | <code>showLabel: Bool</code> | Show the label above the field. It stays visible while people type. Defaults to false. |
 | <code>sensitive: Bool</code> | <code>true</code> hides what is typed from the <a href="#implementation--what-the-development-tools-hide">development tools</a>, for a value such as an access key or a member number. It changes nothing on the page. Write <code>true</code> or <code>false</code>, not a computed value. |</p>
 <h4 id="language--dates-and-numbers-in-a-field">Dates and numbers in a field</h4>
@@ -2079,7 +2112,7 @@ component Search() {
 }</code></pre></div><p>The compiler checks the arguments and gives <code>results</code> the type <code>Resource&lt;List&lt;Preset&gt;&gt;</code>. Pattern matching works in both views and expressions. The three cases are <code>Loading</code>, <code>Failed(String)</code> and <code>Ready(T)</code>. An empty list is a successful response. An unregistered provider, rejected read or invalid payload produces a failure. Arm names are local to the resource type, so user-defined sum types can still use these names.</p>
 <ul>
 <li>By default a resource starts in <code>Loading</code> on mount and whenever its evaluated arguments change. Changing unrelated state or adding whitespace that <code>trim</code> removes does not start another read. Returning to an earlier query starts a fresh request. Sharing is opt-in.</li>
-<li><code>.debounce(300ms)</code> waits for 300 milliseconds of quiet before calling the host. Use a whole duration from <code>0ms</code> through <code>60s</code>. The default is zero.</li>
+<li><code>.debounce(300ms)</code> waits for 300 milliseconds of quiet before calling the host. Use a whole duration from <code>0ms</code>. The default is zero.</li>
 <li><code>.latest()</code> is the cancellation rule, including when omitted. A replacement cancels any waiting timer and signals an active request to stop. Late successes and errors are discarded even if the provider ignores cancellation and the query changes from A to B and back to A.</li>
 <li>Pass <code>results.retry</code> to an event input to start a fresh read immediately. It also works as refresh after success. It bypasses the debounce delay.</li>
 <li>Resources live on components. Models cannot own them. A component or model can also await a source in a <a href="#cancellation">latest action</a>. Group independent reads in a <a href="#parallel">parallel block</a> to run them concurrently. Removing an instance cancels its reads. Use actions for writes.</li>
@@ -2166,6 +2199,10 @@ component Lookup() {
 <td>Bind one <a href="#language--select-link-and-image">choice from a list</a>.</td>
 </tr>
 <tr>
+<td><code>Pager(&quot;Orders&quot;, bind page, pages: 14)</code></td>
+<td>Move between the <a href="#language--pages">pages</a> of a long list.</td>
+</tr>
+<tr>
 <td><code>Link(&quot;Docs&quot;, to: &quot;/docs&quot;)</code></td>
 <td>Go to an address.</td>
 </tr>
@@ -2179,7 +2216,7 @@ component Lookup() {
 </tr>
 <tr>
 <td><code>Plot(paths, ink: ink, height: 88px)</code></td>
-<td>Draw 1–512 paths. Height is optional. Supply <code>paper: #f7f5ed</code> to draw a single ink on a solid ground. <code>trace(count, seed)</code> accepts an optional Int seed.</td>
+<td>Draw 1 or more paths. Height is optional. Supply <code>paper: #f7f5ed</code> to draw a single ink on a solid ground. <code>trace(count, seed)</code> accepts an optional Int seed.</td>
 </tr>
 <tr>
 <td><code>if visible { Detail() } else { Text(&quot;Hidden&quot;) }</code></td>
@@ -2251,6 +2288,238 @@ component Sheet(items: List&lt;Rx&gt;) {
 </tbody>
 </table></div>
 <p>Rows are written directly, in a <code>for</code> loop, or in an <code>if</code> or <code>match</code>. Give a loop a <code>key</code>, and a row keeps its place in the page when the list changes or is sorted. A server component can draw a table.</p>
+<h5 id="language--columns-that-align-stay-and-line-up-figures">Columns that align, stay and line up figures</h5>
+<p>When a column needs more than a name, describe it with a <code>TableColumn</code> before the rows. Use <code>TableColumn</code> or <code>headers:</code>, not both.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Order {
+    id: Int,
+    drug: String,
+    qty: Int,
+    price: Float
+}
+
+component Orders(items: List&lt;Order&gt;) {
+    view {
+        Table(&quot;Orders&quot;, stickyHeader: true, height: 320px) {
+            TableColumn(&quot;Drug&quot;, pin: &quot;start&quot;)
+            TableColumn(&quot;Qty&quot;, numeric: true)
+            TableColumn(&quot;Price&quot;, numeric: true)
+            TableColumn(&quot;Status&quot;, align: &quot;center&quot;)
+            for o in items key o.id {
+                TableRow {
+                    Text(o.drug)
+                    Text(&quot;{o.qty}&quot;)
+                    Text(currencyText(o.price, &quot;USD&quot;))
+                    Text(&quot;Filled&quot;)
+                }
+            }
+            TableRow(pin: &quot;bottom&quot;) {
+                Text(&quot;Total&quot;)
+                Text(&quot;{sum(items.map(o =&gt; o.qty))}&quot;)
+                Text(currencyText(sum(items.map(o =&gt; o.price)), &quot;USD&quot;))
+                Text(&quot;&quot;)
+            }
+        }
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TableColumn(&quot;Price&quot;, …)</code></td>
+<td>One column and its header. The name can be any text. The rest is written as fixed values.</td>
+</tr>
+<tr>
+<td><code>numeric: true</code></td>
+<td>Align the column to the end and give every digit the same width, so amounts line up. Format the amount itself with <a href="#language--numbers-for-a-reader"><code>currencyText</code> or <code>numberText</code></a>, which sets the decimal places.</td>
+</tr>
+<tr>
+<td><code>align: &quot;start&quot;</code>, <code>&quot;center&quot;</code>, <code>&quot;end&quot;</code></td>
+<td>Where the column's text sits. It follows the reading direction.</td>
+</tr>
+<tr>
+<td><code>pin: &quot;start&quot;</code>, <code>&quot;end&quot;</code></td>
+<td>Keep the column in view while the others scroll sideways. Pinned columns come first or last. When two are pinned on one side, give the outer one a <code>width:</code>.</td>
+</tr>
+<tr>
+<td><code>width: 160px</code></td>
+<td>A fixed width for the column.</td>
+</tr>
+<tr>
+<td><code>stickyHeader: true</code></td>
+<td>Keep the header row in view while the rows scroll.</td>
+</tr>
+<tr>
+<td><code>TableRow(pin: &quot;top&quot;)</code>, <code>&quot;bottom&quot;</code></td>
+<td>Keep a row in view under the header or at the foot, such as a total. Write it directly in the table, outside a loop. A row pinned to the top keeps the header in view too.</td>
+</tr>
+<tr>
+<td><code>height: 320px</code></td>
+<td>The table scrolls inside this height.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A table with a pinned column or a <code>height:</code> scrolls inside its own box. The box is named for assistive technology and takes keyboard focus, so arrow keys and Page Down scroll it. With <code>stickyHeader: true</code> and neither of those, the header stays at the top of the page while the page scrolls. A pinned column shows its header in view only when the table also has a <code>height:</code>.</p>
+<p>Parts that stay in view cover what scrolls under them, so the table is given the browser's page color. If the page has its own color, set the same <code>background:</code> on the table.</p>
+<p>A table with described columns, a sticky header or a pinned row uses the full runtime.</p>
+<h5 id="language--sort-from-a-header">Sort from a header</h5>
+<p>Mark a column <code>sortable: true</code> and its header becomes a button. The table binds which column is sorted and which way. The program holds both and sorts the rows, so the same form works when a server does the sorting.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Order {
+    id: Int,
+    drug: String,
+    price: Float
+}
+
+component Orders(items: List&lt;Order&gt;) {
+    state by = &quot;&quot;
+    state down = false
+    let sorted = match by {
+        &quot;Drug&quot; =&gt; items.sortBy(o =&gt; o.drug)
+        &quot;Price&quot; =&gt; items.sortBy(o =&gt; o.price)
+        else =&gt; items
+    }
+    let shown = if down { sorted.reverse() } else { sorted }
+
+    view {
+        Table(&quot;Orders&quot;, sort: bind by, descending: bind down) {
+            TableColumn(&quot;Drug&quot;, sortable: true)
+            TableColumn(&quot;Price&quot;, numeric: true, sortable: true)
+            for o in shown key o.id {
+                TableRow {
+                    Text(o.drug)
+                    Text(currencyText(o.price, &quot;USD&quot;))
+                }
+            }
+        }
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sort: bind by</code></td>
+<td>Text that names the sorted column. It is empty while nothing is sorted.</td>
+</tr>
+<tr>
+<td><code>descending: bind down</code></td>
+<td>A Bool for the direction. Bind both.</td>
+</tr>
+<tr>
+<td><code>sortable: true</code></td>
+<td>Pressing the header sorts by this column, then the other way, then not at all. The sorted header says which way to assistive technology.</td>
+</tr>
+<tr>
+<td><code>sortKey: &quot;price&quot;</code></td>
+<td>The text bound for this column, in place of its name. Give one when the name is not fixed text, such as a name in the reader's language.</td>
+</tr>
+</tbody>
+</table></div>
+<h5 id="language--choose-rows-for-bulk-actions">Choose rows for bulk actions</h5>
+<p>Bind a list of ids with <code>selected:</code> and give each row its <code>id:</code>. The table adds a column of checkboxes, with one in the header for every row shown. A bulk action is an ordinary button that reads the list.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Order {
+    id: Int,
+    drug: String
+}
+
+component Orders(items: List&lt;Order&gt;) {
+    state picked: List&lt;Int&gt; = []
+
+    action clear() {
+        edit { picked = [] }
+    }
+
+    view {
+        Table(&quot;Orders&quot;, selected: bind picked) {
+            TableColumn(&quot;Drug&quot;)
+            for o in items key o.id {
+                TableRow(id: o.id) {
+                    Text(o.drug)
+                }
+            }
+        }
+        Button(&quot;Clear {count(picked)}&quot;, onPress: clear, enabled: count(picked) &gt; 0)
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>selected: bind picked</code></td>
+<td>A <code>List&lt;Int&gt;</code> or <code>List&lt;String&gt;</code> of the chosen rows' ids, in the order they were chosen.</td>
+</tr>
+<tr>
+<td><code>TableRow(id: o.id)</code></td>
+<td>The id this row adds to the list. Every row needs one, except a pinned row, which is not chosen.</td>
+</tr>
+<tr>
+<td>The header's checkbox</td>
+<td>Chooses every row shown, or clears them when all are chosen. With some chosen it shows the mixed state. Rows chosen on another <a href="#language--pages">page</a> stay chosen.</td>
+</tr>
+<tr>
+<td><code>selectLabel: &quot;Select&quot;</code>, <code>selectAllLabel: &quot;Select all rows&quot;</code></td>
+<td>The words for assistive technology. A row's checkbox is named with <code>selectLabel</code> and the text of the row's first cell, such as &quot;Select Amoxicillin&quot;.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The list holds ids, so it survives sorting and paging, and an action can use it directly: <code>items.filter(o =&gt; picked.any(id =&gt; id == o.id))</code> gives the chosen orders.</p>
+<h5 id="language--pages">Pages</h5>
+<p>Show a long list a page at a time with <code>pageOf</code> and a <code>Pager</code>.</p>
+<div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>record Order {
+    id: Int,
+    drug: String
+}
+
+component Orders(items: List&lt;Order&gt;) {
+    state page = 1
+
+    view {
+        Table(&quot;Orders&quot;, headers: [&quot;Drug&quot;]) {
+            for o in items.pageOf(page, 25) key o.id {
+                TableRow {
+                    Text(o.drug)
+                }
+            }
+        }
+        Pager(&quot;Orders&quot;, bind page, pages: items.pageCount(25))
+    }
+}</code></pre></div><div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>items.pageOf(page, 25)</code></td>
+<td>The items on that page. Pages are counted from 1. A page past the end gives the last page, so a list that shrinks still shows something.</td>
+</tr>
+<tr>
+<td><code>items.pageCount(25)</code></td>
+<td>How many pages the list fills. An empty list is one empty page.</td>
+</tr>
+<tr>
+<td><code>Pager(&quot;Orders&quot;, bind page, pages: n)</code></td>
+<td>Navigation named &quot;Orders&quot; with a Previous button, &quot;Page 2 of 14&quot; and a Next button. It binds an Int. The page text is announced when it changes.</td>
+</tr>
+<tr>
+<td><code>previous:</code>, <code>next:</code>, <code>status:</code></td>
+<td>Replace the three texts, for another language or other words. <code>status: &quot;Sida {page} av {n}&quot;</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Only the rows of the page shown are built, so a paged table stays far below the limit on controls in one view. When the server holds the list, ask it for one page and give <code>Pager</code> the number of pages it reports.</p>
 <p>A table whose name and headers are plain text can use the <a href="#updates">smaller renderer</a> when the rest of the program qualifies. A fixed, keyed list of rows then changes one row without touching the others, as a list in a <code>Column</code> does. Otherwise a table uses the full runtime, where one view holds up to 4,096 controls. A table with four cells in a row reaches that at about 800 rows, so show a long list a page at a time.</p>
 <p>The React host ties identity to parent, view position, component type and optional key. Removing the subtree or changing the key discards local state. A list item uses its key in place of its index. Reordering items with distinct Int or String keys preserves child state. The live preview also tolerates inserting an unrelated sibling of a different kind.</p>
 <h3 id="language--select-link-and-image">Select, Link and Image</h3>
@@ -2389,7 +2658,7 @@ component Sample() {
 </tr>
 <tr>
 <td><code>opacity</code>, <code>scale</code></td>
-<td>Decimal literals from 0 to 1 or 0 to 10 respectively. An Int expression also works.</td>
+<td>A decimal literal from 0 to 1 for opacity, or 0 or more for scale. An Int expression also works.</td>
 </tr>
 <tr>
 <td><code>gap</code>, <code>container</code></td>
@@ -2401,7 +2670,7 @@ component Sample() {
 </tr>
 <tr>
 <td><code>wrap</code>, <code>columns</code></td>
-<td>Row and Column take <code>wrap</code> or <code>nowrap</code>. Grid takes 1–64 columns.</td>
+<td>Row and Column take <code>wrap</code> or <code>nowrap</code>. Grid takes 1 or more columns.</td>
 </tr>
 </tbody>
 </table></div>
@@ -2549,7 +2818,7 @@ component Search() {
 <li>Imports of a variant type bring its cases into scope. A host passes a value such as <code>{ tag: &quot;Some&quot;, values: [42] }</code> using the declared case spelling. Matching checks the cases of the specific type.</li>
 <li><code>record</code>, <code>type</code>, <code>fn</code>, <code>source</code>, <code>server action</code>, <code>component</code>, <code>react component</code>, <code>model</code>, <code>style</code> and <code>theme</code> can be exported. Imports do not automatically re-export names. There are no package downloads, wildcard imports, default exports or module initialization effects.</li>
 <li>Relative paths start with <code>./</code> or <code>../</code>. Each path segment uses letters, digits, underscores or hyphens, with internal dots allowed. The <code>.frame</code> extension is optional. Paths are normalized within one project root. The CLI takes the entry directory as that root. The in-memory compiler uses the root of the supplied file map. Cycles are diagnosed on the edge that closes the loop.</li>
-<li>Only reachable files are read. A project may contain up to 256 reachable files, 100,000 UTF-16 code units per file and 1,000,000 total.</li>
+<li>Only reachable files are read. The compiler sets no limit on the number of files, the length of a file, the length of a path or the size of a project. A large project takes longer to compile. It is not refused. See <a href="#implementation--the-compiler-has-no-size-limits">how compile time grows</a>.</li>
 </ul>
 <p>Two standard modules expose existing built-ins. Existing code can keep using their unqualified names. Explicit imports allow aliases.</p>
 <div class="table"><table>
@@ -3575,7 +3844,7 @@ export default configure({ sources: { 'api.search': search } })</code></pre></di
 </tr>
 </tbody>
 </table></div>
-<p>Requests allow up to 512 component evaluations and 512 distinct reads. Each interactive root gets its own browser cache by default. A changed set of serialized inputs or initial results remounts that root. The split runtime interprets the checked program without the optional scalar accelerator. The example exports static HTML at build time. The <a href="#actions">server actions guide</a> covers typed writes from the client, optimistic updates and the separate dynamic Next.js example. The application supplies per-request hosting, authentication, transport and storage.</p>
+<p>A request has no limit on the components it evaluates or the reads it makes. Cancel a slow one with its <code>signal</code>. Each interactive root gets its own browser cache by default. A changed set of serialized inputs or initial results remounts that root. The split runtime interprets the checked program without the optional scalar accelerator. The example exports static HTML at build time. The <a href="#actions">server actions guide</a> covers typed writes from the client, optimistic updates and the separate dynamic Next.js example. The application supplies per-request hosting, authentication, transport and storage.</p>
 <a class="next" href="#imports">Next &nbsp; · &nbsp; Import JavaScript <span>→</span></a></article><article id="imports" hidden><p class="eyebrow">JavaScript &amp; TypeScript &nbsp;/&nbsp; Import JavaScript</p><h1>JavaScript imports</h1>
 <p>Read <a href="#effects">JavaScript effects</a> before migrating from 0.18. Unannotated imports have unknown effects and require an action. The examples below use <code>assume pure</code> to illustrate an explicit developer assertion. Review both the export and module initialization before trusting a dependency.</p>
 <h2 id="imports--infer-a-named-export">Infer a named export</h2>
@@ -3614,7 +3883,7 @@ export fn width(n: Int) -&gt; Int = inches(n)</code></pre></div><p>The CLI and l
 <tr>
 <td>readonly T[] or ReadonlyArray&lt;T&gt;</td>
 <td>List&lt;T&gt;</td>
-<td>Readonly list arguments, up to 2,048 elements</td>
+<td>Readonly list arguments, up to 50,000 elements</td>
 </tr>
 <tr>
 <td>T[] result</td>
@@ -3746,7 +4015,7 @@ node bin/frame.mjs build examples/interop/Clock.frame --target react -o Clock.mj
 </ol>
 <p>A JavaScript step follows the ordinary action snapshot rules. Capture pre-event values before suspension and apply returned data to the latest state inside an edit. Server mutations retain their separate optimistic protocol. A single action cannot mix that protocol with JavaScript steps.</p>
 <h2 id="effects--what-the-verifier-checks">What the verifier checks</h2>
-<p>The Node compiler parses one local <code>.mjs</code> module up to 64 KiB, using the SDK's TypeScript parser without executing the file. The file must contain exactly one named exported synchronous function with simple parameters matching the declared arity. All declared arguments and the result must be <code>String</code>, <code>Int</code> or <code>Bool</code>.</p>
+<p>The Node compiler parses one local <code>.mjs</code> module of any size, using the SDK's TypeScript parser without executing the file. The file must contain exactly one named exported synchronous function with simple parameters matching the declared arity. All declared arguments and the result must be <code>String</code>, <code>Int</code> or <code>Bool</code>.</p>
 <p>The body must be a single return expression with parameters, string, boolean or safe integer literals, parentheses, conditional expressions and the operators <code>+</code>, <code>-</code>, <code>*</code>, <code>===</code>, <code>!==</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code> and <code>&gt;=</code>. The checker visits both branches. It rejects imports, top-level work, global names, property access, calls, writes, defaults and unsupported syntax. It limits expressions to 128 nodes and nesting depth 32.</p>
 <p>Frame lowers the expression to data and evaluates it with normalized primitive inputs. The emitted program never imports the original checked file. Rebuild to pick up source changes. This makes the checked behavior stable even if the original module is replaced. Result range, size and type errors remain possible. Purity concerns observable effects and determinism, not a guarantee of successful evaluation.</p>
 <h2 id="effects--review-and-migration">Review and migration</h2>
@@ -3946,7 +4215,7 @@ node examples/functions/consumer.mts</code></pre></div><p>The consumer tests cor
 <tr>
 <td>List</td>
 <td>ReadonlyArray</td>
-<td>At most 2,048 elements, checked recursively</td>
+<td>At most 50,000 elements, checked recursively</td>
 </tr>
 <tr>
 <td>Record</td>
@@ -4020,7 +4289,7 @@ node examples/functions/consumer.mts</code></pre></div><p>The consumer tests cor
 <li>Open <a href="#source-examples-tasks-frame">Tasks.frame</a>. Rename the <code>task</code> binding in the <code>for</code> loop to <code>row</code>. The references inside the loop change together. The separate filter callback still uses <code>task</code>.</li>
 </ol>
 <h2 id="editor--editor-scope">Editor scope</h2>
-<p>The server provides completions, signature help, hover, definitions, references to local bindings and quick fixes for unambiguous spelling errors and missing delimiters. It reports up to twelve independent problems, the same ones as the CLI and playground. See <a href="#editor--several-problems-at-once">Several problems at once</a>.</p>
+<p>The server provides completions, signature help, hover, definitions, references to local bindings and quick fixes for unambiguous spelling errors and missing delimiters. It reports every independent problem, the same ones as the CLI and playground. See <a href="#editor--several-problems-at-once">Several problems at once</a>.</p>
 <h3 id="editor--several-problems-at-once">Several problems at once</h3>
 <p>A check continues past a problem to the next independent one. This file has four:</p>
 <div class="block"><div class="codebar"><span>text</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>fn total(price: Int) -&gt; Int = price * quantity
@@ -4544,7 +4813,7 @@ node bin/frame.mjs catalog tests/Quick.test.frame</code></pre></div><p>The last 
 </tr>
 <tr>
 <td><code>advance 300ms</code></td>
-<td>Move the clock forward. Use a whole duration from 0ms to 24h in ms, s, min or h.</td>
+<td>Move the clock forward. Use a whole duration from 0ms in ms, s, min or h.</td>
 </tr>
 <tr>
 <td><code>let req = take api.search(&quot;sea&quot;)</code></td>
@@ -4581,6 +4850,18 @@ node bin/frame.mjs catalog tests/Quick.test.frame</code></pre></div><p>The last 
 <tr>
 <td><code>expect ErrorText(&quot;Enter your full name&quot;)</code></td>
 <td>Find error text, including a field's own <code>error:</code>.</td>
+</tr>
+<tr>
+<td><code>press &quot;Price&quot;</code></td>
+<td>Press a table header that sorts. It reads as a button with the column's name.</td>
+</tr>
+<tr>
+<td><code>press &quot;Select Amoxicillin&quot;</code>, <code>press &quot;Select all rows&quot;</code></td>
+<td>Choose a table row, or every row shown. Check the result with <code>expect state.picked == [2]</code>.</td>
+</tr>
+<tr>
+<td><code>press &quot;Next&quot;</code>, <code>expect Text(&quot;Page 2 of 14&quot;)</code></td>
+<td>A <code>Pager</code> reads as its two buttons and the page between them. At either end, <code>expect disabled Button(&quot;Next&quot;)</code>.</td>
 </tr>
 <tr>
 <td><code>expect calls api.search == 1</code></td>
@@ -5017,7 +5298,7 @@ TIDEPRESS_BROWSER=webkit npm run test:hosts</code></pre></div><p>The browser sui
 <h2 id="compatibility--select-link-and-image">Select, Link and Image</h2>
 <p>These controls are new. A program that already declares a component with one of these names keeps using its own, in single files and in linked projects. Records and other types can keep these names too.</p>
 <h2 id="compatibility--several-problems-in-one-check">Several problems in one check</h2>
-<p>A failed check can now print more than one problem, up to twelve. Each keeps its code and its <code>file:line:column</code> heading, and the exit status is unchanged. A script that expects one heading per run should read them all. A caught compiler error is still the first problem. Its optional <code>additional</code> list holds the others. See <a href="#editor--several-problems-at-once">the editor guide</a>.</p>
+<p>A failed check can now print more than one problem. It prints every independent one. Each keeps its code and its <code>file:line:column</code> heading, and the exit status is unchanged. A script that expects one heading per run should read them all. A caught compiler error is still the first problem. Its optional <code>additional</code> list holds the others. See <a href="#editor--several-problems-at-once">the editor guide</a>.</p>
 <h2 id="compatibility--quotes-inside-interpolation">Quotes inside interpolation</h2>
 <p>A string can now contain quoted text inside an interpolation, as in <code>&quot;{if open { &quot;Close&quot; } else { &quot;Open&quot; }}&quot;</code>. Strings joined around a brace, such as <code>&quot;{&quot; + name + &quot;}&quot;</code> or <code>&quot;{x == &quot; + name + &quot;}&quot;</code>, keep their meaning. One rare form changes. If a string opens a brace and stops partway through an expression, and only punctuation separates it from the string that closes the brace, the two now read as one. <code>[&quot;{x ==&quot;, &quot;}&quot;]</code> is an example. Write the literal brace as <code>\{</code> to keep them separate.</p>
 <h2 id="compatibility--unknown-record-fields">Unknown record fields</h2>
@@ -5488,7 +5769,7 @@ const options = {
 }
 const a = mount(ir, options)
 const b = mount(ir, options)
-// Dispose each machine when its host unmounts.</code></pre></div><p>The checked source must opt in with <a href="#language--freshness-and-retention">a sharing policy</a>. Each key contains the provider identity, source name, declared parameter and response shapes, and evaluated argument values. Use a separate cache or provider when the user or dataset changes. Never share a pool between server requests. The pool coalesces overlapping reads, validates before storing, retains at most 128 successful keys by default and evicts the oldest stored entry first. Its capacity is configurable from 1 to 4096. Expiration is checked on access. The host may supply a millisecond <code>now</code> function for tests.</p>
+// Dispose each machine when its host unmounts.</code></pre></div><p>The checked source must opt in with <a href="#language--freshness-and-retention">a sharing policy</a>. Each key contains the provider identity, source name, declared parameter and response shapes, and evaluated argument values. Use a separate cache or provider when the user or dataset changes. Never share a pool between server requests. The pool coalesces overlapping reads, validates before storing, retains at most 128 successful keys by default and evicts the oldest stored entry first. Its capacity can be set to 1 or more. Expiration is checked on access. The host may supply a millisecond <code>now</code> function for tests.</p>
 <p>Use <code>getSnapshot().resources[name]</code> to read <code>refreshing</code> and <code>refreshError</code>. <code>onResource</code> receives <code>hydrated</code>, <code>network</code>, <code>joined</code> and <code>cached</code> phases in addition to ordinary lifecycle events. A shared operation has one provider signal and individual consumer identities. A host can provide <code>focusTarget</code> or call <code>machine.focus()</code>. The browser listens on the window while an opted-in machine is active. Replaying a checkpoint never consults or updates a live provider cache.</p>
 <h2 id="implementation--connecting-sources">Connecting sources</h2>
 <p><code>source api.search(query: String) -&gt; List&lt;Preset&gt;</code> defines a contract. The host maps the exact name to a function. For an offline run, try this at the project root.</p>
@@ -5557,6 +5838,14 @@ export function invalidateCatalog(client, scope) {
 <p>The checker represents each function signature with a canonical type string and unifies type variables through argument and result positions. Lambda nodes carry their typed parameters and a list of free paths. Evaluating one captures only the needed roots and records field dependencies before returning the closure. This also works when an empty list never calls the callback. Function values are rebuilt from typed instructions on reload or restore. Stored state contains no callbacks.</p>
 <p>A child input of type <code>Binding&lt;T&gt;</code> receives a descriptor with <code>value</code> and a field-specific <code>write</code> function. A host may supply <code>current()</code> to resolve the latest value inside an edit. For a primitive field, pass a descriptor such as <code>{ value: query, write: setQuery }</code>, then pass back the new value on the next render. Nested forwarded writes use a third path argument after the optional gesture ID. Frame-created owners handle those paths internally. A native control calls <code>instance.bind</code> with its opaque path from the view. Never save the runtime path in an application record.</p>
 <p>The checker records the original writable source and the stable key field on editable loops. At render time, the runtime checks the complete source for duplicate keys, including filtered rows. On each write it looks up the key again, validates the result, and commits to the owner only after rebuilding the view. The history label <code>tasks[3].title</code> identifies the task with ID 3. The debugger records only the changed field in that event’s description, while retaining the usual immutable checkpoint.</p>
+<h2 id="implementation--the-compiler-has-no-size-limits">The compiler has no size limits</h2>
+<p>The compiler does not refuse a program for its size. There is no limit on the length of a source file or a test file, the number of files, the size of a project, the length of a module path, the items in a list written in source, the members of a model, the instances in a component tree, the depth of style conditions, the size of a checked host function, or the text inside a string. A larger program takes longer to compile, in step with its size.</p>
+<p><code>node benchmarks/react/compiler-scale.mjs</code> builds programs that grow in one way at a time and times them at 2,000, 4,000, 8,000 and 16,000 of that thing. Time that doubles when the size doubles is in step. The results are in <code>benchmarks/react/measurements/compiler-scale</code>. When a case grows faster than that, the fix is the algorithm, not a limit.</p>
+<p>Two things are not size limits and still stop a program:</p>
+<ul>
+<li><strong>Depth.</strong> Each pass of the compiler and the runtime follows nested code on the JavaScript call stack, and a chain such as <code>a + b + c</code> counts as nesting. Past the depth the host allows, the compiler reports <code>Expression nesting limit exceeded</code> in place of a crash. The measured depths are in the same folder.</li>
+<li><strong>Runtime bounds.</strong> One update's work, a list, a text and a view each have a <a href="#language--long-lists">bound that keeps an update short</a>. Those belong to the running program, not to the compiler.</li>
+</ul>
 <h2 id="implementation--verification">Verification</h2>
 <p>The release was exercised with Node 24, GCC 14 on Linux and React 19.2.3. Run <code>node bin/frame.mjs test</code> for the Node and Frame regression suites. The C backend uses C11 and was tested on Linux. Other OS toolchains have not been verified.</p>
 <p>The browser workflow was checked separately with a real React render. The hosted workbench is a separate application. It uses this same compiler and runtime and adds source highlighting, example selection, live recompilation with compatible root and keyed child state, local writes, a manual failure switch and a computation inspector.</p>
@@ -5624,7 +5913,7 @@ export function invalidateCatalog(client, scope) {
 <p>The inspector reads <code>styleRows(node, source, ir, theme, mode)</code>. It maps the chosen branch to a source interval, checks the current token against inherited themes and distinguishes an authored literal from a formula. <code>styleReplacement</code> checks the original text before proposing a replacement. <code>addStyle</code> uses the checked call’s insertion offset. The playground compiles the proposed edit before changing the draft. Source changes and application events have separate undo paths.</p>
 <h2 id="implementation--reload-protocol">Reload protocol</h2>
 <p><code>serve(file, port)</code> in <code>src/dev.mjs</code> binds to the loopback interface. It watches the entry and imported files, survives atomic saves, and tracks missing files after an import fails. A read-only EventSource stream at <code>/events</code> carries JSON with an <code>ir</code> or <code>error</code> property. Each browser tab owns its own state. The <a href="#modules">project compiler</a> reuses unchanged parses, then links and checks the full graph. The client receives complete typed programs. On reconnect during a broken edit, it also receives the last working program when available.</p>
-<p><code>createLivePreview(React, ir, options, prior)</code> stages an entire visible tree before replacing the previous session. It walks up to 512 component instances. The newly created host adopts those instances during mount. The caller owns disposal of the prior session once staging succeeds. Invalid edits leave the prior session running. For example, with a React root that the host already created, use the following function for each valid source edit.</p>
+<p><code>createLivePreview(React, ir, options, prior)</code> stages an entire visible tree before replacing the previous session. It walks every component instance in the tree. The newly created host adopts those instances during mount. The caller owns disposal of the prior session once staging succeeds. Invalid edits leave the prior session running. For example, with a React root that the host already created, use the following function for each valid source edit.</p>
 <div class="block"><div class="codebar"><span>js</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>let live
 function update(source) {
   const ir = compile(source)
@@ -5658,7 +5947,7 @@ console.log(debug.history.branches) // Main and Branch 1
 debug.seek(1, 0)
 console.log(debug.session.m.getSnapshot().state.count) // 1
 debug.dispose()</code></pre></div><p>Checkpoints hold immutable state and its field types, indexed by live component paths. They also capture the evaluated arguments and tagged value of each resource. Restoring a loading step pauses the read until an explicit retry or change in arguments. A completed step restores its actual response or failure. Seeking never reissues the recorded request. The event metadata holds a source position and a data diff. Frames share unchanged state. No derived geometry, DOM elements, external promises or event handlers enter the checkpoint. Restoring builds a new host from the current program and the captured data. This recomputes derived results and makes new callbacks. Stored function closures never run during replay. No-op updates and rolled-back edits add no steps. Source edits use the separate hot reload mechanism.</p>
-<p>A branch is a pointer to its latest frame. Prior frames are shared across branches. IDs remain stable when old frames expire. The global retention limit defaults to 100 and can be set from 2 to 1,000 with <code>options.limit</code>. A history slider position is an index within the selected branch, whereas <code>seek</code> takes a stable ID. The oldest remaining step may no longer be the initial state. Large state values can still use substantial memory.</p>
+<p>A branch is a pointer to its latest frame. Prior frames are shared across branches. IDs remain stable when old frames expire. The global retention limit defaults to 100 and can be set to 2 or more with <code>options.limit</code>. A history slider position is an index within the selected branch, whereas <code>seek</code> takes a stable ID. The oldest remaining step may no longer be the initial state. Large state values can still use substantial memory.</p>
 <h2 id="implementation--what-the-development-tools-hide">What the development tools hide</h2>
 <p>The state inspector and history never show text from a secret field. A field is secret when it is:</p>
 <ul>
@@ -11646,26 +11935,25 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
   const found = []
+  const seen = new Set()
   let depended = null
   return {
     get failed() {
       return !!(found.length || depended)
-    },
-    get full() {
-      return found.length >= maxErrors
     },
     add(error) {
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
       }
-      for (const e of allErrors(error))
-        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
-          found.push(e)
+      for (const e of allErrors(error)) {
+        const same = e.file + '\n' + e.at + '\n' + e.message
+        if (!seen.has(same)) found.push(e)
+        seen.add(same)
+      }
       delete error.additional
     },
     finish() {
@@ -11674,7 +11962,7 @@ function collectErrors() {
         if (depended) throw depended
         return
       }
-      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      if (more.length) first.additional = more
       throw first
     }
   }
@@ -11684,7 +11972,7 @@ function fail(node, message, code = 'E0100', hint = '') {
 }
 
 function trace(count, seed = 4021) {
-  if (count < 1 || count > 512) throw Error('trace expects 1 to 512 paths')
+  if (count < 1) throw Error('trace expects 1 or more paths')
   const phase = seed === 4021 ? 0 : seed % 13
   const rnd = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   const lines = []
@@ -11775,8 +12063,7 @@ function paint(canvas, paths, ink, paper) {
 }
 
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
-    throw RangeError('Resource cache limit must be 1–4096')
+  if (!Number.isInteger(limit) || limit < 1) throw RangeError('Resource cache limit must be 1 or more')
   const generations = new Map(),
     readers = new Set(),
     entries = new Map(),
@@ -12475,6 +12762,29 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-pager{display:flex;align-items:center;gap:12px}
+  .frame-pager button{font:inherit;cursor:pointer}
+  .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
+  .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
+  .frame-table th button [aria-hidden]{opacity:.6}
+  .frame-table [data-select]{width:40px;min-width:40px;max-width:40px;box-sizing:border-box}
+  .frame-table [data-select] input{margin:0}
+  .frame-table [data-align=center]{text-align:center}
+  .frame-table [data-align=end]{text-align:end}
+  .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
+  .frame-table[data-sticks]{background-color:Canvas;--frame-table-rule:color-mix(in srgb,currentColor 25%,transparent)}
+  .frame-table[data-sticks] :is(table,thead,tbody,tfoot,tr,th,td){background-color:inherit}
+  .frame-table[data-scroll]{overflow:auto}
+  .frame-table[data-scroll]:focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-table[data-scroll]>table{border-collapse:separate;border-spacing:0;min-width:100%}
+  .frame-table[data-scroll] :is(th,td){padding-inline:8px}
+  .frame-table thead[data-stick]{position:sticky;inset-block-start:0;z-index:2}
+  .frame-table thead[data-stick] tr:last-child :is(th,td){box-shadow:inset 0 -1px 0 var(--frame-table-rule)}
+  .frame-table tfoot{position:sticky;inset-block-end:0;z-index:2}
+  .frame-table tfoot tr:first-child :is(th,td){box-shadow:inset 0 1px 0 var(--frame-table-rule)}
+  .frame-table [data-pin]{position:sticky;z-index:1}
+  .frame-table [data-pin-edge=start]{border-inline-end:1px solid var(--frame-table-rule)}
+  .frame-table [data-pin-edge=end]{border-inline-start:1px solid var(--frame-table-rule)}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -13088,8 +13398,9 @@ function scalarValue(t, v) {
 
 
 
+const maxList = 50000
 function listValue(xs) {
-  if (xs.length > 2048) throw Error('List exceeds 2048 items')
+  if (xs.length > maxList) throw Error('List exceeds ' + maxList + ' items')
   return Object.freeze(xs)
 }
 
@@ -13105,7 +13416,7 @@ function normalize(program, t, v, prior) {
     arg = t.slice(base.length + 1, -1)
   if (base === 'Binding' && typeof v?.write === 'function')
     return Object.freeze({ value: normalize(program, arg, v.value), write: v.write, current: v.current })
-  if (base === 'List' && Array.isArray(v) && v.length <= 2048) {
+  if (base === 'List' && Array.isArray(v) && v.length <= maxList) {
     let unchanged = prior !== undefined
     const items = Array.from(v, (x, i) => {
       const item = normalize(program, arg, x, prior?.[i])
@@ -13153,6 +13464,8 @@ function normalize(program, t, v, prior) {
     }
     return out === prior ? prior : Object.freeze(out)
   }
+  if (base === 'List' && Array.isArray(v))
+    throw TypeError('Expected a ' + t + ' of at most ' + maxList + ' items, found ' + v.length)
   throw TypeError('Expected a ' + t + ' value')
 }
 
@@ -13525,6 +13838,13 @@ const lib = {
   at: (xs, i) => (i < 0 ? null : (xs[i] ?? null)),
   take: (xs, n) => freeze(xs.slice(0, Math.max(0, n))),
   drop: (xs, n) => freeze(xs.slice(Math.max(0, n))),
+  pageOf: (xs, page, size) => {
+    const each = Math.max(1, size)
+    const last = Math.max(1, Math.ceil(xs.length / each))
+    const start = (Math.min(Math.max(1, page), last) - 1) * each
+    return freeze(xs.slice(start, start + each))
+  },
+  pageCount: (xs, size) => Math.max(1, Math.ceil(xs.length / Math.max(1, size))),
   find: (xs, matches) => xs.find((x) => matches(x)) ?? null,
   any: (xs, matches) => xs.some((x) => matches(x)),
   all: (xs, matches) => xs.every((x) => matches(x)),
@@ -14217,6 +14537,9 @@ function mount(ir, options = {}) {
         })
       )
       if (v.header) args.header = true
+      if (v.cols) args.cols = v.cols
+      if (v.scrolls) args.scrolls = true
+      if (v.blank) args.blank = true
       if (v.settles) {
         settleControl(v, args, equal, ir.clocks)
         rendered += args.choices?.length ?? 0
@@ -15133,6 +15456,13 @@ function createReactHost(React, ir, defaults = {}) {
           host: { partProps: host.partProps, components: registry },
           path: childPath(base, key)
         })
+      const choose = (list) => {
+        try {
+          owner.bind(p.selected.path, list)
+        } catch (e) {
+          report(e)
+        }
+      }
       switch (v.kind) {
         case 'Grid':
         case 'Column':
@@ -15143,9 +15473,22 @@ function createReactHost(React, ir, defaults = {}) {
             v.children.map((child) => draw(child, owner, base, design, inline))
           )
         case 'Table':
-          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false))
+          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false), {
+            sort: (column) => {
+              const next = nextSort(p, column)
+              try {
+                owner.bind(p.sort.path, next.by)
+                owner.bind(p.descending.path, next.down)
+              } catch (e) {
+                report(e)
+              }
+            },
+            select: choose
+          })
         case 'TableRow':
-          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
+          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false), {
+            select: choose
+          })
         case 'Spinner':
           return h(
             'span',
@@ -15208,6 +15551,8 @@ function createReactHost(React, ir, defaults = {}) {
             }),
             h('output', {}, p.value.value)
           )
+        case 'Pager':
+          return drawPager(h, p, { key, ...attrs }, bind)
         case 'Toggle':
           return h(
             'label',
@@ -15362,7 +15707,6 @@ function createLivePreview(React, ir, options = {}, prior) {
     return true
   }
   function stage(name, props, path) {
-    if (active.size >= 512) throw Error('Live preview exceeds 512 components')
     const previous = saved.get(path)
     saved.delete(path)
     const m = mount(ir, {
@@ -15451,26 +15795,25 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
   const found = []
+  const seen = new Set()
   let depended = null
   return {
     get failed() {
       return !!(found.length || depended)
-    },
-    get full() {
-      return found.length >= maxErrors
     },
     add(error) {
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
       }
-      for (const e of allErrors(error))
-        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
-          found.push(e)
+      for (const e of allErrors(error)) {
+        const same = e.file + '\n' + e.at + '\n' + e.message
+        if (!seen.has(same)) found.push(e)
+        seen.add(same)
+      }
       delete error.additional
     },
     finish() {
@@ -15479,7 +15822,7 @@ function collectErrors() {
         if (depended) throw depended
         return
       }
-      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      if (more.length) first.additional = more
       throw first
     }
   }
@@ -15747,6 +16090,29 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-pager{display:flex;align-items:center;gap:12px}
+  .frame-pager button{font:inherit;cursor:pointer}
+  .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
+  .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
+  .frame-table th button [aria-hidden]{opacity:.6}
+  .frame-table [data-select]{width:40px;min-width:40px;max-width:40px;box-sizing:border-box}
+  .frame-table [data-select] input{margin:0}
+  .frame-table [data-align=center]{text-align:center}
+  .frame-table [data-align=end]{text-align:end}
+  .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
+  .frame-table[data-sticks]{background-color:Canvas;--frame-table-rule:color-mix(in srgb,currentColor 25%,transparent)}
+  .frame-table[data-sticks] :is(table,thead,tbody,tfoot,tr,th,td){background-color:inherit}
+  .frame-table[data-scroll]{overflow:auto}
+  .frame-table[data-scroll]:focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-table[data-scroll]>table{border-collapse:separate;border-spacing:0;min-width:100%}
+  .frame-table[data-scroll] :is(th,td){padding-inline:8px}
+  .frame-table thead[data-stick]{position:sticky;inset-block-start:0;z-index:2}
+  .frame-table thead[data-stick] tr:last-child :is(th,td){box-shadow:inset 0 -1px 0 var(--frame-table-rule)}
+  .frame-table tfoot{position:sticky;inset-block-end:0;z-index:2}
+  .frame-table tfoot tr:first-child :is(th,td){box-shadow:inset 0 1px 0 var(--frame-table-rule)}
+  .frame-table [data-pin]{position:sticky;z-index:1}
+  .frame-table [data-pin-edge=start]{border-inline-end:1px solid var(--frame-table-rule)}
+  .frame-table [data-pin-edge=end]{border-inline-start:1px solid var(--frame-table-rule)}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -15900,8 +16266,7 @@ function createUpdateTrace(options, renderer, component) {
 }
 
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
-    throw RangeError('Resource cache limit must be 1–4096')
+  if (!Number.isInteger(limit) || limit < 1) throw RangeError('Resource cache limit must be 1 or more')
   const generations = new Map(),
     readers = new Set(),
     entries = new Map(),
@@ -16763,26 +17128,25 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
   const found = []
+  const seen = new Set()
   let depended = null
   return {
     get failed() {
       return !!(found.length || depended)
-    },
-    get full() {
-      return found.length >= maxErrors
     },
     add(error) {
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
       }
-      for (const e of allErrors(error))
-        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
-          found.push(e)
+      for (const e of allErrors(error)) {
+        const same = e.file + '\n' + e.at + '\n' + e.message
+        if (!seen.has(same)) found.push(e)
+        seen.add(same)
+      }
       delete error.additional
     },
     finish() {
@@ -16791,7 +17155,7 @@ function collectErrors() {
         if (depended) throw depended
         return
       }
-      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      if (more.length) first.additional = more
       throw first
     }
   }
@@ -17059,6 +17423,29 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-pager{display:flex;align-items:center;gap:12px}
+  .frame-pager button{font:inherit;cursor:pointer}
+  .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
+  .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
+  .frame-table th button [aria-hidden]{opacity:.6}
+  .frame-table [data-select]{width:40px;min-width:40px;max-width:40px;box-sizing:border-box}
+  .frame-table [data-select] input{margin:0}
+  .frame-table [data-align=center]{text-align:center}
+  .frame-table [data-align=end]{text-align:end}
+  .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
+  .frame-table[data-sticks]{background-color:Canvas;--frame-table-rule:color-mix(in srgb,currentColor 25%,transparent)}
+  .frame-table[data-sticks] :is(table,thead,tbody,tfoot,tr,th,td){background-color:inherit}
+  .frame-table[data-scroll]{overflow:auto}
+  .frame-table[data-scroll]:focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-table[data-scroll]>table{border-collapse:separate;border-spacing:0;min-width:100%}
+  .frame-table[data-scroll] :is(th,td){padding-inline:8px}
+  .frame-table thead[data-stick]{position:sticky;inset-block-start:0;z-index:2}
+  .frame-table thead[data-stick] tr:last-child :is(th,td){box-shadow:inset 0 -1px 0 var(--frame-table-rule)}
+  .frame-table tfoot{position:sticky;inset-block-end:0;z-index:2}
+  .frame-table tfoot tr:first-child :is(th,td){box-shadow:inset 0 1px 0 var(--frame-table-rule)}
+  .frame-table [data-pin]{position:sticky;z-index:1}
+  .frame-table [data-pin-edge=start]{border-inline-end:1px solid var(--frame-table-rule)}
+  .frame-table [data-pin-edge=end]{border-inline-start:1px solid var(--frame-table-rule)}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -17212,8 +17599,7 @@ function createUpdateTrace(options, renderer, component) {
 }
 
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
-    throw RangeError('Resource cache limit must be 1–4096')
+  if (!Number.isInteger(limit) || limit < 1) throw RangeError('Resource cache limit must be 1 or more')
   const generations = new Map(),
     readers = new Set(),
     entries = new Map(),
@@ -18075,26 +18461,25 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
   const found = []
+  const seen = new Set()
   let depended = null
   return {
     get failed() {
       return !!(found.length || depended)
-    },
-    get full() {
-      return found.length >= maxErrors
     },
     add(error) {
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
       }
-      for (const e of allErrors(error))
-        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
-          found.push(e)
+      for (const e of allErrors(error)) {
+        const same = e.file + '\n' + e.at + '\n' + e.message
+        if (!seen.has(same)) found.push(e)
+        seen.add(same)
+      }
       delete error.additional
     },
     finish() {
@@ -18103,7 +18488,7 @@ function collectErrors() {
         if (depended) throw depended
         return
       }
-      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      if (more.length) first.additional = more
       throw first
     }
   }
@@ -18371,6 +18756,29 @@ const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-pager{display:flex;align-items:center;gap:12px}
+  .frame-pager button{font:inherit;cursor:pointer}
+  .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
+  .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
+  .frame-table th button [aria-hidden]{opacity:.6}
+  .frame-table [data-select]{width:40px;min-width:40px;max-width:40px;box-sizing:border-box}
+  .frame-table [data-select] input{margin:0}
+  .frame-table [data-align=center]{text-align:center}
+  .frame-table [data-align=end]{text-align:end}
+  .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
+  .frame-table[data-sticks]{background-color:Canvas;--frame-table-rule:color-mix(in srgb,currentColor 25%,transparent)}
+  .frame-table[data-sticks] :is(table,thead,tbody,tfoot,tr,th,td){background-color:inherit}
+  .frame-table[data-scroll]{overflow:auto}
+  .frame-table[data-scroll]:focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-table[data-scroll]>table{border-collapse:separate;border-spacing:0;min-width:100%}
+  .frame-table[data-scroll] :is(th,td){padding-inline:8px}
+  .frame-table thead[data-stick]{position:sticky;inset-block-start:0;z-index:2}
+  .frame-table thead[data-stick] tr:last-child :is(th,td){box-shadow:inset 0 -1px 0 var(--frame-table-rule)}
+  .frame-table tfoot{position:sticky;inset-block-end:0;z-index:2}
+  .frame-table tfoot tr:first-child :is(th,td){box-shadow:inset 0 1px 0 var(--frame-table-rule)}
+  .frame-table [data-pin]{position:sticky;z-index:1}
+  .frame-table [data-pin-edge=start]{border-inline-end:1px solid var(--frame-table-rule)}
+  .frame-table [data-pin-edge=end]{border-inline-start:1px solid var(--frame-table-rule)}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}
@@ -18524,8 +18932,7 @@ function createUpdateTrace(options, renderer, component) {
 }
 
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
-    throw RangeError('Resource cache limit must be 1–4096')
+  if (!Number.isInteger(limit) || limit < 1) throw RangeError('Resource cache limit must be 1 or more')
   const generations = new Map(),
     readers = new Set(),
     entries = new Map(),
@@ -18777,8 +19184,9 @@ function localLabels(tree) {
 
 
 
+const maxList = 50000
 function listValue(xs) {
-  if (xs.length > 2048) throw Error('List exceeds 2048 items')
+  if (xs.length > maxList) throw Error('List exceeds ' + maxList + ' items')
   return Object.freeze(xs)
 }
 
@@ -18794,7 +19202,7 @@ function normalize(program, t, v, prior) {
     arg = t.slice(base.length + 1, -1)
   if (base === 'Binding' && typeof v?.write === 'function')
     return Object.freeze({ value: normalize(program, arg, v.value), write: v.write, current: v.current })
-  if (base === 'List' && Array.isArray(v) && v.length <= 2048) {
+  if (base === 'List' && Array.isArray(v) && v.length <= maxList) {
     let unchanged = prior !== undefined
     const items = Array.from(v, (x, i) => {
       const item = normalize(program, arg, x, prior?.[i])
@@ -18842,6 +19250,8 @@ function normalize(program, t, v, prior) {
     }
     return out === prior ? prior : Object.freeze(out)
   }
+  if (base === 'List' && Array.isArray(v))
+    throw TypeError('Expected a ' + t + ' of at most ' + maxList + ' items, found ' + v.length)
   throw TypeError('Expected a ' + t + ' value')
 }
 

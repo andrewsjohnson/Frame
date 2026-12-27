@@ -76,7 +76,7 @@ The CLI also supports [typed JavaScript imports](imports.md) from local .mjs and
 - Imports of a variant type bring its cases into scope. A host passes a value such as `{ tag: "Some", values: [42] }` using the declared case spelling. Matching checks the cases of the specific type.
 - `record`, `type`, `fn`, `source`, `server action`, `component`, `react component`, `model`, `style` and `theme` can be exported. Imports do not automatically re-export names. There are no package downloads, wildcard imports, default exports or module initialization effects.
 - Relative paths start with `./` or `../`. Each path segment uses letters, digits, underscores or hyphens, with internal dots allowed. The `.frame` extension is optional. Paths are normalized within one project root. The CLI takes the entry directory as that root. The in-memory compiler uses the root of the supplied file map. Cycles are diagnosed on the edge that closes the loop.
-- Only reachable files are read. A project may contain up to 256 reachable files, 100,000 UTF-16 code units per file and 1,000,000 total.
+- Only reachable files are read. The compiler sets no limit on the number of files, the length of a file, the length of a path or the size of a project. A large project takes longer to compile. It is not refused. See [how compile time grows](implementation.md#the-compiler-has-no-size-limits).
 
 Two standard modules expose existing built-ins. Existing code can keep using their unqualified names. Explicit imports allow aliases.
 

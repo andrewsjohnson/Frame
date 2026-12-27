@@ -37,7 +37,7 @@ The consumer tests correct calls and includes two expected compiler errors. The 
 | String | string | At most 65,536 UTF-16 code units |
 | Color | Hex string | # followed by six hex digits |
 | Bool | boolean | True or false |
-| List | ReadonlyArray | At most 2,048 elements, checked recursively |
+| List | ReadonlyArray | At most 50,000 elements, checked recursively |
 | Record | Readonly object | Exact declared fields |
 | Tagged value | Object with tag and values | Known tag and corresponding payload tuple |
 

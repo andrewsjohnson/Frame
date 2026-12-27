@@ -440,7 +440,7 @@ for (const [description, code, make] of [
   ],
   ['using a bare duration', 'E0701', () => sample.replace('300ms', '300')],
   ['negative duration', 'E0701', () => sample.replace('300ms', '-3ms')],
-  ['unbounded duration', 'E0701', () => sample.replace('300ms', '60001ms')],
+  ['unbounded duration', 'E0701', () => sample.replace('300ms', '2147483648ms')],
   ['duplicate modifiers', 'E0701', () => sample.replace('.latest()', '.latest().latest()')],
   ['unsupported policies', 'E0701', () => sample.replace('.latest()', '.first()')],
   ['invalid access', 'E0704', () => sample.replace('onPress:hits.retry', 'onPress:hits.reload')],

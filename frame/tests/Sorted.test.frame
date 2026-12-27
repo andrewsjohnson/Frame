@@ -1,0 +1,19 @@
+import "./fixtures/Sorted.frame"
+
+test "a header sorts, then the other way, then not at all" {
+    mount Orders(items: [Order(id: 1, drug: "Zinc", price: 4.5), Order(id: 2, drug: "Amoxicillin", price: 12.0), Order(id: 3, drug: "Ibuprofen", price: 1.25)])
+    expect Text("Zinc Amoxicillin Ibuprofen")
+    press "Drug"
+    expect Text("Amoxicillin Ibuprofen Zinc")
+    expect state.by == "Drug"
+    press "Drug"
+    expect Text("Zinc Ibuprofen Amoxicillin")
+    press "Price"
+    expect Text("Ibuprofen Zinc Amoxicillin")
+    expect state.by == "price"
+    expect state.down == false
+    press "Price"
+    press "Price"
+    expect Text("Zinc Amoxicillin Ibuprofen")
+    expect state.by == ""
+}

@@ -1,7 +1,12 @@
 import { scalarValue } from './scalar.mjs'
 
+// The most items a list holds. Every item a host hands in is checked, and
+// that check is outside the work budget, so this bounds it: 50,000 records of
+// four fields take about 50 ms. What a program then does with a list is
+// bounded by the work budget. See benchmarks/react/measurements/limits.
+export const maxList = 50000
 export function listValue(xs) {
-  if (xs.length > 2048) throw Error('List exceeds 2048 items')
+  if (xs.length > maxList) throw Error('List exceeds ' + maxList + ' items')
   return Object.freeze(xs)
 }
 
@@ -18,7 +23,7 @@ export function normalize(program, t, v, prior) {
     arg = t.slice(base.length + 1, -1)
   if (base === 'Binding' && typeof v?.write === 'function')
     return Object.freeze({ value: normalize(program, arg, v.value), write: v.write, current: v.current })
-  if (base === 'List' && Array.isArray(v) && v.length <= 2048) {
+  if (base === 'List' && Array.isArray(v) && v.length <= maxList) {
     let unchanged = prior !== undefined
     const items = Array.from(v, (x, i) => {
       const item = normalize(program, arg, x, prior?.[i])
@@ -71,6 +76,9 @@ export function normalize(program, t, v, prior) {
     }
     return out === prior ? prior : Object.freeze(out)
   }
+  // Say why a list of the right kind was refused.
+  if (base === 'List' && Array.isArray(v))
+    throw TypeError('Expected a ' + t + ' of at most ' + maxList + ' items, found ' + v.length)
   throw TypeError('Expected a ' + t + ' value')
 }
 

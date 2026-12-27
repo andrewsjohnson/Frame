@@ -9,7 +9,7 @@ import {
   resourceType,
   serverWidgets
 } from './check.mjs'
-import { allErrors, maxErrors, parse, quotedInterpolation, showType, stringEnd } from './parser.mjs'
+import { allErrors, parse, quotedInterpolation, showType, stringEnd } from './parser.mjs'
 import { serverFunctionNames } from './project.mjs'
 
 // Preserve UTF-16 offsets even in an incomplete line. Retain expressions in
@@ -18,6 +18,8 @@ function mask(source, caret, markText = false) {
   const out = source.split('')
   // Text inside an interpolation can hold strings and interpolations itself.
   const outer = []
+  // One set of answers for the whole source, so a long line is read once.
+  const read = new Map()
   let mode = 'code',
     at = -1,
     depth = 0,
@@ -57,11 +59,11 @@ function mask(source, caret, markText = false) {
     } else if (c === '"') {
       out[i] = ' '
       // A quote straight after the brace closes a string such as "open {".
-      if (
-        mode === 'interpolation' &&
-        !source.slice(at + 1, i).trim() &&
-        !quotedInterpolation(source, at)
-      ) {
+      // Look back over spaces only, so a quote far from its brace costs
+      // no more than one beside it.
+      let before = i - 1
+      while (before > at && /\s/.test(source[before])) before--
+      if (mode === 'interpolation' && before === at && !quotedInterpolation(source, at, read)) {
         const parent = outer.pop()
         mode = parent ? 'interpolation' : 'code'
         if (parent) ({ at, depth } = parent)
@@ -203,11 +205,19 @@ function indexSource(source, code, ir) {
     tree = parse(source, { module: true })
   } catch {}
   const all = { components: [], models: [], functions: [], records: [], unions: [], sources: [] }
+  // The first declaration of each name, found by name. Looking along the
+  // list for each one would cost the square of a file's declarations.
+  const first = (list) => {
+    const names = new Map()
+    for (const d of list) if (!names.has(d.name)) names.set(d.name, d)
+    return names
+  }
   for (const [k, list] of Object.entries(all)) {
     const old = ir?.[k] ?? []
+    const earlier = first(old)
     const declarations = tree ? [...tree[k], ...old.filter((d) => d.at === -1)] : old
     for (const d of declarations) {
-      const last = old.find((x) => x.name === d.name)
+      const last = earlier.get(d.name)
       list.push({
         ...d,
         fields: d.fields?.map((f) => ({
@@ -225,6 +235,7 @@ function indexSource(source, code, ir) {
   ].filter((m) => !m[1].startsWith('server') || fileScope[m.index] === 's')
   const recoverFunctions =
     !tree && (/\bserver\s+fn\b/.test(code) || all.functions.some((d) => isServer(d) || d.serverOnly))
+  const named = new Map(Object.values(all).map((list) => [list, first(list)]))
   for (const [i, m] of declarations.entries()) {
     // An action inside a component is a handler. Only a qualified declaration
     // at file scope introduces a callable server contract.
@@ -243,10 +254,11 @@ function indexSource(source, code, ir) {
         }[kind]
       ]
     const body = code.slice(m.index + header.length, declarations[i + 1]?.index)
-    let d = list.find((x) => x.name === name)
+    let d = named.get(list).get(name)
     if (!d) {
       d = { name, actions: [], fields: [], owns: [], params: [], variants: [] }
       list.push(d)
+      named.get(list).set(name, d)
     }
     d.at = m.index
     if (!tree) {
@@ -414,8 +426,20 @@ function symbolTable(source, code, from, ir) {
   }
   const actionInputs = new Set()
   let match
+  // What opens a block is written after the last brace before it, or after
+  // an action's effects such as !{State}. Reading only that keeps the cost of
+  // a block to its own heading, however much text comes before. One pass
+  // finds every brace, so no block searches back for the ones before it.
+  const braces = [...before.matchAll(/[{}]/g)].map((m) => m.index)
+  let passed = 0
   for (const frame of stack.filter((x) => x.ch === '{')) {
-    const header = before.slice(0, frame.at)
+    while (passed < braces.length && braces[passed] < frame.at) passed++
+    let last = passed - 1
+    if (last >= 0 && before[braces[last]] === '}' && !before.slice(braces[last] + 1, frame.at).trim()) {
+      while (last >= 0 && before[braces[last]] === '}') last--
+      last--
+    }
+    const header = before.slice(last >= 0 ? braces[last] + 1 : 0, frame.at)
     if (/\bview\s*$/.test(header)) inView = true
     if (/\bedit\s*$/.test(header)) inEdit = true
     if (inAction && /\boptimistic\s*$/.test(header)) inEdit = optimistic = true
@@ -506,8 +530,13 @@ function symbolTable(source, code, from, ir) {
   // During an unfinished callback the parser may have no tree yet.
   // Recover the element type from the first argument of the enclosing call.
   for (const frame of stack.filter((x) => x.ch === '(')) {
-    const name = before.slice(0, frame.at).match(/\b(filter|map|sortBy|reduce)\s*$/)?.[1]
-    if (!name) continue
+    // The word straight before the parenthesis, read back from it.
+    let stop = frame.at
+    while (stop > 0 && /\s/.test(before[stop - 1])) stop--
+    let start = stop
+    while (start > 0 && /\w/.test(before[start - 1])) start--
+    const name = before.slice(start, stop)
+    if (!['filter', 'map', 'sortBy', 'reduce'].includes(name)) continue
     const chunk = before.slice(frame.at + 1)
     const first = chunk.match(/^\s*(\w+)\s*,/)
     if (!first) continue
@@ -940,7 +969,7 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
       caret +
       (prefix || explicit || code[caret - 1] === '.' ? code.slice(caret).match(/^\w*/)[0].length : 0)
   const result = { from, to, prefix, items: [], signature: null, parameter: null }
-  if (ignored || source.length > 100000) return result
+  if (ignored) return result
   const info = symbolTable(source, code, from, ir)
   info.interpolation = interpolation
   const { index, funcs, owner, kind, server, before, scope, stack, inView, inEdit, inAction, match } =
@@ -1056,16 +1085,37 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
   if (/\b(?:component|model|fn|state|let|action|type|record|own)\s+$/.test(before) && !explicit && !all)
     return result
   const near = code.slice(0, from)
-  const inStyle = brackets(near)
-    .reverse()
-    .map((x) => near.slice(0, x.at))
-    .map(
-      (t) =>
-        t.match(/\bstyle\s+\w+\s*:\s*(\w+)\s*$/)?.[1] ||
-        t.match(/Style<(\w+)>\s*=\s*style\s*$/)?.[1] ||
-        t.match(/(\w+)\([^()]*style:\s*style\s*$/)?.[1]
-    )
-    .find(Boolean)
+  // The innermost open bracket that a style heading stands before. One pass
+  // notes, for each open bracket, where the brackets before it are, so each
+  // heading is read on its own and not with all the text before it.
+  const open = brackets(near)
+  const marks = []
+  let any = -1,
+    paren = -1,
+    beforeParen = -1,
+    closed = -1
+  for (const m of near.matchAll(/[\[\]{}()]/g)) {
+    while (marks.length < open.length && open[marks.length].at === m.index)
+      marks.push({ any, paren, beforeParen, closed })
+    if (m[0] === '(') {
+      beforeParen = any
+      paren = m.index
+    }
+    if (m[0] === ')') closed = m.index
+    any = m.index
+  }
+  let inStyle
+  for (let i = marks.length - 1; i >= 0 && !inStyle; i--) {
+    const mark = marks[i]
+    const heading = near.slice(mark.any + 1, open[i].at)
+    inStyle =
+      heading.match(/\bstyle\s+\w+\s*:\s*(\w+)\s*$/)?.[1] ||
+      heading.match(/Style<(\w+)>\s*=\s*style\s*$/)?.[1] ||
+      // Name(... style: style, with no parenthesis after the one that opens it.
+      (mark.paren > mark.closed && /style:\s*style\s*$/.test(heading)
+        ? near.slice(mark.beforeParen + 1, mark.paren).match(/(\w+)$/)?.[1]
+        : undefined)
+  }
   const cssTarget = inStyle ?? call?.def?.name
   const addProperties = (name) => {
     for (const [key, type] of Object.entries(styleProperties))
@@ -1441,6 +1491,7 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
         TextField: 'TextField("¦Label¦", bind ' + (fields('String') || 'text') + ')',
         Slider: 'Slider("¦Level¦", bind ' + (fields('Int') || 'level') + ', 0..100)',
         Toggle: 'Toggle("¦Enabled¦", bind ' + (fields('Bool') || 'enabled') + ')',
+        Pager: 'Pager("¦Results¦", bind ' + (fields('Int') || 'page') + ', pages: 1)',
         Select: 'Select("¦Choice¦", bind ' + (fields('String') || 'choice') + ', ["One", "Two"])',
         Link: 'Link("¦Read more¦", to: "/")',
         Image: 'Image("¦/photo.jpg¦", alt: "")',
@@ -1715,7 +1766,7 @@ export function diagnostics(source, { ir, error } = {}) {
     }
     return at - shift
   }
-  for (let round = 0; round < 5 && found.length < maxErrors; round++) {
+  for (let round = 0; round < 5; round++) {
     if (!error) {
       try {
         compile(working, { wasm: false })
@@ -1754,5 +1805,5 @@ export function diagnostics(source, { ir, error } = {}) {
     repairs.sort((a, b) => a.at - b.at)
     error = null
   }
-  return found.sort((a, b) => a.at - b.at).slice(0, maxErrors)
+  return found.sort((a, b) => a.at - b.at)
 }

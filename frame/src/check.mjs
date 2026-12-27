@@ -15,8 +15,38 @@ import { collectErrors, parse, fail, FrameError } from './parser.mjs'
 const controls = {
   Column: ['gap:Length?'],
   Grid: [],
-  Table: ['label:String', 'headers:List<String>', 'showLabel:Bool?', 'rowHeader:Bool?'],
-  TableRow: [],
+  Table: [
+    'label:String',
+    'headers:List<String>',
+    'showLabel:Bool?',
+    'rowHeader:Bool?',
+    'stickyHeader:Bool?',
+    'sort:Binding<String>?',
+    'descending:Binding<Bool>?',
+    'selected:Binding<List<T>>?',
+    'selectLabel:String?',
+    'selectAllLabel:String?'
+  ],
+  // The last two reach a row from its table and are not written on a row.
+  TableRow: ['pin:String?', 'id:T?', 'selected:Binding<List<T>>?', 'selectLabel:String?'],
+  // The page is counted from 1.
+  Pager: [
+    'label:String',
+    'value:Binding<Int>',
+    'pages:Int',
+    'previous:String?',
+    'next:String?',
+    'status:String?'
+  ],
+  TableColumn: [
+    'name:String',
+    'align:String?',
+    'numeric:Bool?',
+    'pin:String?',
+    'width:Length?',
+    'sortable:Bool?',
+    'sortKey:String?'
+  ],
   Row: ['gap:Length?'],
   Title: ['text:String', 'level:Int?'],
   Text: ['text:String'],
@@ -73,7 +103,7 @@ const controls = {
 // Controls added after 1.0. A program's own declaration of the same name wins.
 const numberStyles = { numberText: 'decimal', currencyText: 'currency', percentText: 'percent' }
 const settling = ['Select', 'Link', 'Image', 'Time']
-export const newerWidgets = new Set([...settling, 'Table', 'TableRow'])
+export const newerWidgets = new Set([...settling, 'Table', 'TableRow', 'TableColumn', 'Pager'])
 export const serverWidgets = Object.freeze([
   'Row',
   'Column',
@@ -141,6 +171,8 @@ export const builtins = {
   last: { param: 'T', args: ['items:List<T>'], result: '?<T>' },
   at: { param: 'T', args: ['items:List<T>', 'index:Int'], result: '?<T>' },
   take: { param: 'T', args: ['items:List<T>', 'count:Int'], result: 'List<T>' },
+  pageOf: { param: 'T', args: ['items:List<T>', 'page:Int', 'size:Int'], result: 'List<T>' },
+  pageCount: { param: 'T', args: ['items:List<T>', 'size:Int'], result: 'Int' },
   drop: { param: 'T', args: ['items:List<T>', 'count:Int'], result: 'List<T>' },
   find: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: '?<T>' },
   any: { param: 'T', args: ['items:List<T>', 'matches:(T) -> Bool'], result: 'Bool' },
@@ -225,6 +257,49 @@ export const resourceType = {
 }
 const basic = ['Int', 'Float', 'String', 'Bool', 'Color', 'Length', ...timeTypes]
 const dataTypes = new Set([...basic, 'Paths'])
+// The names a block adds to those around it. A copy of the names around it
+// would cost their number each time, and a component with thousands of
+// fields has thousands of blocks. This keeps only what the block adds and
+// asks the outer scope for the rest. It reads as a Map does, in the order a
+// copy would have: the outer names first, then the new ones.
+class Scope {
+  constructor(outer) {
+    this.outer = outer
+    this.own = new Map()
+  }
+  has(name) {
+    return this.own.has(name) || this.outer.has(name)
+  }
+  get(name) {
+    return this.own.has(name) ? this.own.get(name) : this.outer.get(name)
+  }
+  set(name, value) {
+    this.own.set(name, value)
+    return this
+  }
+  *[Symbol.iterator]() {
+    for (const entry of this.outer)
+      yield this.own.has(entry[0]) ? [entry[0], this.own.get(entry[0])] : entry
+    for (const entry of this.own) if (!this.outer.has(entry[0])) yield entry
+  }
+  entries() {
+    return this[Symbol.iterator]()
+  }
+  *keys() {
+    for (const [name] of this) yield name
+  }
+  *values() {
+    for (const [, value] of this) yield value
+  }
+  forEach(visit) {
+    for (const [name, value] of this) visit(value, name, this)
+  }
+  get size() {
+    let count = 0
+    for (const _ of this) count++
+    return count
+  }
+}
 function unique(map, decl, data = decl) {
   if (map.has(decl.name)) fail(decl, 'Duplicate declaration of ' + decl.name, 'E0201')
   map.set(decl.name, data)
@@ -521,7 +596,6 @@ function expandModels(c, models, scope, infer) {
       if (d.k) fields.push(copy)
       else actions.push(copy)
     }
-    if (fields.length + actions.length > 512) fail(own, 'Too many model members', 'E0212')
   }
   function member(path) {
     const [obj, k, ...rest] = path,
@@ -983,7 +1057,7 @@ function validate(ir, probeAt, verifyJS, editor) {
       remaining.delete(a.name)
       if (v.types.length !== a.names.length)
         fail(a, a.name + ' expects ' + v.types.length + ' bindings', 'E0603')
-      const block = new Map(scope)
+      const block = new Scope(scope)
       a.names.forEach((name, i) =>
         unique(
           block,
@@ -1034,7 +1108,7 @@ function validate(ir, probeAt, verifyJS, editor) {
   // if let tests an optional value and names it inside the first branch.
   function condition(node, scope, phase) {
     const type = infer(node.test, scope, phase)
-    const block = new Map(scope)
+    const block = new Scope(scope)
     if (!node.capture) expect(node.test, type, 'Bool')
     else {
       if (!isOptional(type))
@@ -1099,7 +1173,7 @@ function validate(ir, probeAt, verifyJS, editor) {
             'E0310'
           )
         const args = new Map(),
-          block = new Map(scope)
+          block = new Scope(scope)
         for (const [i, p] of e.params.entries()) {
           const t = expected?.args[i]
           const known = t && !t.includes(unknown)
@@ -1188,7 +1262,6 @@ function validate(ir, probeAt, verifyJS, editor) {
         }
         let type = hint && outer(hint) === 'List' ? inner(hint) : null
         const given = !!type
-        if (e.items.length > 2048) fail(e, 'Lists support at most 2048 items', 'E0601')
         for (const x of e.items) {
           const actual = sub(x, type)
           type = (type && !given && join(type, actual)) || (type ?? actual)
@@ -1845,8 +1918,8 @@ function validate(ir, probeAt, verifyJS, editor) {
       if (lines || arg('commitOnBlur'))
         fail(kind, 'A field with a kind has one line and updates at once', 'E0416')
     }
-    if (lines && lines.value.k === 'literal' && (lines.value.value < 1 || lines.value.value > 50))
-      fail(lines, 'lines must be from 1 to 50', 'E0416')
+    if (lines && lines.value.k === 'literal' && lines.value.value < 1)
+      fail(lines, 'lines must be 1 or more', 'E0416')
     // The development tools decide what to hide from the program alone, before
     // anyone types, so the mark cannot depend on a value.
     const sensitive = arg('sensitive')
@@ -1871,6 +1944,30 @@ function validate(ir, probeAt, verifyJS, editor) {
   // A table is its rows, and a row is one cell for each column. Rows come from
 // the loops and branches the language already has, so they keep their keys.
 function checkTable(v) {
+  const fixed = (x) =>
+    x.k === 'format' && x.parts.every((part) => typeof part === 'string') ? x.parts.join('') : null
+  const isColumn = (node) => node.k === 'widget' && node.name === 'TableColumn'
+  const described = (v.children ?? []).filter(isColumn)
+  if (described.length) {
+    const named = v.args.find((a) => a.name === 'headers' || (!a.name && a === v.args[1]))
+    if (named)
+      fail(named, 'Name the columns with headers: or with TableColumn, not with both', 'E0417')
+    const first = v.children.findIndex((node) => !isColumn(node))
+    const late = first < 0 ? null : v.children.slice(first).find(isColumn)
+    if (late) fail(late, 'Write every TableColumn before the rows', 'E0417')
+    v.cols = tableColumns(described, fixed)
+    // The names become the headers, and the rest is fixed when compiled.
+    const at = described[0].at
+    v.args.splice(1, 0, {
+      at,
+      name: 'headers',
+      value: { k: 'list', items: described.map((node) => node.name_), at },
+      valueAt: at,
+      end: at
+    })
+    for (const node of described) delete node.name_
+    v.children = v.children.filter((node) => !isColumn(node))
+  }
   const columns = v.args.find((a) => a.name === 'headers' || a === v.args[1])?.value
   if (columns?.k !== 'list' || !columns.items.length)
     fail(columns ?? v, 'Write the headers as a list, such as ["Drug", "Dose"]', 'E0417')
@@ -1878,16 +1975,51 @@ function checkTable(v) {
   if (header && header.value.k !== 'literal')
     fail(header, 'rowHeader is written as true or false', 'E0417')
   const count = columns.items.length
+  // The program holds which column is sorted and which way, and sorts the rows.
+  const sort = v.args.find((a) => a.name === 'sort')
+  const descending = v.args.find((a) => a.name === 'descending')
+  if (!sort !== !descending)
+    fail(sort ?? descending, 'Bind both sort: and descending: on a table that sorts', 'E0417')
+  const keys = (v.cols ?? []).map((col) => col.sort).filter(Boolean)
+  if (keys.length && !sort)
+    fail(v, 'A table with a sortable column binds sort: and descending:', 'E0417')
+  if (sort && !keys.length)
+    fail(sort, 'Mark a column with sortable: true for sort: to follow', 'E0417')
+  if (new Set(keys).size !== keys.length)
+    fail(v, 'Two sortable columns share a name. Give one a sortKey:', 'E0417')
+  const sticky = v.args.find((a) => a.name === 'stickyHeader')
+  // Pinned columns stay in view only inside a box that scrolls, and a table
+  // given a height scrolls inside it.
+  if (
+    v.cols?.some((col) => col.pin) ||
+    v.args.some((a) => a.name === 'height' || a.name === 'maxHeight') ||
+    v.appearance?.some((style) =>
+      style.rules?.some((r) => r.origin === 'height' || r.origin === 'maxHeight')
+    )
+  )
+    v.scrolls = true
   // When its name and headers are plain text, a renderer that reads the
   // program can draw the table without evaluating anything.
-  const fixed = (x) =>
-    x.k === 'format' && x.parts.every((part) => typeof part === 'string') ? x.parts.join('') : null
   const label = fixed(v.args[0].value)
   const names = columns.items.map(fixed)
   const shown = v.args.find((a) => a.name === 'showLabel')
-  if (label !== null && !names.includes(null) && (!shown || shown.value.k === 'literal'))
+  if (
+    label !== null &&
+    !names.includes(null) &&
+    (!shown || shown.value.k === 'literal') &&
+    !v.cols &&
+    !sticky &&
+    !v.scrolls &&
+    !v.args.some((a) => a.name === 'selected')
+  )
     v.plain = { label, headers: names, ...(shown?.value.value === true && { showLabel: true }) }
-  const rows = (nodes) => {
+  const selected = v.args.find((a) => a.name === 'selected')
+  const selectLabel = v.args.find((a) => a.name === 'selectLabel')
+  if (selected && selected.value.k !== 'bind')
+    fail(selected, 'selected: is written as bind and a list in state', 'E0417')
+  if (!selected && (selectLabel || v.args.some((a) => a.name === 'selectAllLabel')))
+    fail(selectLabel ?? v, 'selectLabel: and selectAllLabel: are for a table that binds selected:', 'E0417')
+  const rows = (nodes, direct = false) => {
     for (const node of nodes ?? []) {
       if (node.k === 'for') rows(node.children)
       else if (node.k === 'if') {
@@ -1909,12 +2041,124 @@ function checkTable(v) {
             'E0417'
           )
         node.table = true
+        const pin = node.args.find((a) => a.name === 'pin')
+        if (pin && !['top', 'bottom'].includes(fixed(pin.value)))
+          fail(pin, 'pin on a row is written as "top" or "bottom"', 'E0417')
+        if (pin && !direct)
+          fail(pin, 'A pinned row is written directly in the Table, outside a loop or a branch', 'E0417')
+        if (v.cols) node.cols = v.cols
+        // Each row that can be chosen has an id, and writes the table's list.
+        const id = node.args.find((a) => a.name === 'id')
+        const own = node.args.find((a) => a.name === 'selected' || a.name === 'selectLabel')
+        if (own) fail(own, own.name + ': is written on the Table', 'E0417')
+        if (id && !selected) fail(id, 'id: is for a row in a table that binds selected:', 'E0417')
+        if (selected && pin) {
+          if (id) fail(id, 'A pinned row is not chosen, so it takes no id:', 'E0417')
+          node.blank = true
+        } else if (selected) {
+          if (!id) fail(node, 'Give each row an id:, such as TableRow(id: item.id)', 'E0417')
+          const pass = (a) => ({ at: a.at, name: a.name, value: { ...a.value }, valueAt: a.valueAt, end: a.end })
+          node.args.push(pass(selected))
+          if (selectLabel) node.args.push(pass(selectLabel))
+        }
         // The first cell of each row names the row.
         if (header?.value.value === true) node.header = true
       } else fail(node, 'A Table holds TableRow, written directly or in a loop or a branch', 'E0417')
     }
   }
-  rows(v.children)
+  rows(v.children, true)
+}
+
+// What a column does beyond its name is fixed when the program is compiled.
+function tableColumns(nodes, fixed) {
+  const cols = nodes.map((node) => {
+    if (node.children) fail(node, 'A TableColumn has no content. Cells are written in each TableRow', 'E0417')
+    const name = node.args.find((a) => a.name === 'name' || (!a.name && a === node.args[0]))
+    if (!name) fail(node, 'Give the column a name, such as TableColumn("Price")', 'E0417')
+    node.name_ = name.value
+    const col = {}
+    let sortable = null
+    let key = null
+    for (const a of node.args) {
+      if (a === name) continue
+      const text = fixed(a.value)
+      if (a.name === 'align' && ['start', 'center', 'end'].includes(text)) col.align = text
+      else if (a.name === 'align')
+        fail(a, 'align is written as "start", "center" or "end"', 'E0417')
+      else if (a.name === 'pin' && ['start', 'end'].includes(text)) col.pin = text
+      else if (a.name === 'pin') fail(a, 'pin on a column is written as "start" or "end"', 'E0417')
+      else if (a.name === 'numeric' && a.value.k === 'literal' && a.value.type === 'Bool') {
+        if (a.value.value) col.numeric = true
+      } else if (a.name === 'numeric') fail(a, 'numeric is written as true or false', 'E0417')
+      else if (
+        a.name === 'width' &&
+        a.value.k === 'literal' &&
+        a.value.type === 'Length' &&
+        a.value.value > 0
+      )
+        col.width = a.value.value
+      else if (a.name === 'width') fail(a, 'width is written as a length, such as 120px', 'E0417')
+      else if (a.name === 'sortable' && a.value.k === 'literal' && a.value.type === 'Bool') {
+        if (a.value.value) sortable = a
+      } else if (a.name === 'sortable') fail(a, 'sortable is written as true or false', 'E0417')
+      else if (a.name === 'sortKey' && text) key = text
+      else if (a.name === 'sortKey') fail(a, 'sortKey is written as quoted text', 'E0417')
+      else
+        fail(
+          a,
+          'A TableColumn takes a name, align:, numeric:, pin:, width:, sortable: and sortKey:',
+          'E0417'
+        )
+    }
+    // The bound text names the sorted column. A name that can change, such
+    // as one in the reader's language, needs a key that does not.
+    if (sortable) {
+      col.sort = key ?? fixed(name.value)
+      if (!col.sort)
+        fail(sortable, 'Give this column a sortKey:, because its name is not fixed text', 'E0417')
+    } else if (key) fail(node, 'sortKey: is for a column with sortable: true', 'E0417')
+    return col
+  })
+  // Columns pinned to the start lead the table, and those pinned to the end
+  // close it. Each one sits past the pinned columns outside it, so those
+  // need a width that is known here.
+  const side = (pin, order) => {
+    let offset = 0
+    let open = true
+    let inner = null
+    for (const i of order) {
+      const col = cols[i]
+      if (col.pin !== pin) {
+        open = false
+        continue
+      }
+      if (!open)
+        fail(
+          nodes[i],
+          pin === 'start'
+            ? 'Columns pinned to the start come first'
+            : 'Columns pinned to the end come last',
+          'E0417'
+        )
+      if (offset === null)
+        fail(
+          nodes[i],
+          'Give width: to the pinned column ' +
+            (pin === 'start' ? 'before' : 'after') +
+            ' this one, so this one knows where to stay',
+          'E0417'
+        )
+      col.offset = offset
+      offset = col.width === undefined ? null : offset + col.width
+      // The innermost pinned column draws the line the rest slides under.
+      inner = col
+    }
+    if (inner) inner.edge = true
+  }
+  const order = cols.map((_, i) => i)
+  side('start', order)
+  side('end', order.toReversed())
+  return cols
 }
 
 function checkSelect(v, infer) {
@@ -2134,7 +2378,6 @@ function checkSelect(v, infer) {
         owner = parent
         errors.add(relate(e))
         broken?.(node)
-        if (errors.full) break
       }
     }
     errors.finish()
@@ -2144,7 +2387,6 @@ function checkSelect(v, infer) {
   const problems = collectErrors()
   function stage(run) {
     if (!recover) return run()
-    if (problems.full) return
     try {
       run()
     } catch (e) {
@@ -2169,7 +2411,7 @@ function checkSelect(v, infer) {
       if (v.k === 'for') {
         const list = infer(v.list, scope)
         if (outer(list) !== 'List') fail(v.list, 'Expected a List, found ' + list, 'E0602')
-        const block = new Map(scope)
+        const block = new Scope(scope)
         const row = {
           source: rowSource(v.list, scope),
           loop: v,
@@ -2181,7 +2423,7 @@ function checkSelect(v, infer) {
         unique(block, { name: v.item, at: v.at }, { type: inner(list), kind: 'local', row })
         // Validate the position's name first, but keep it out of the key. Identity
         // that follows position would move child state to another record.
-        const rows = new Map(block)
+        const rows = new Scope(block)
         if (v.index) {
           unique(rows, { name: v.index, at: v.at }, { type: 'Int', kind: 'local' })
           const moved = readsName(v.key, v.index)
@@ -2327,10 +2569,25 @@ function checkSelect(v, infer) {
         if (v.name === 'Table') checkTable(v)
         else if (v.name === 'TableRow' && !v.table)
           fail(v, 'A TableRow is written inside a Table', 'E0417')
+        else if (v.name === 'TableColumn')
+          fail(v, 'A TableColumn is written inside a Table, before its rows', 'E0417')
         const read = (x, t) => infer(x, scope, 'view', t)
         if (v.name === 'Select') checkSelect(v, read)
         else if (v.name === 'Time') checkTime(v, read, scope, server)
-        else checkArgs(v, inputs, read)
+        else if (v.name === 'Table' || v.name === 'TableRow') {
+          // T is the type of a row's id, known only when rows can be chosen.
+          const choosing = v.args.some((x) => x.name === 'selected' || x.name === 'id')
+          if (choosing) checkArgs(v, inputs, read, { param: 'T' })
+          else
+            checkArgs(
+              v,
+              inputs.filter((x) => !['selected', 'id'].includes(x.name)),
+              read
+            )
+          const chosen = v.name === 'Table' && v.args.find((a) => a.name === 'selected')
+          if (chosen && !['Binding<List<Int>>', 'Binding<List<String>>'].includes(chosen.value.type))
+            fail(chosen, 'selected: binds a List<Int> or a List<String> of row ids', 'E0417')
+        } else checkArgs(v, inputs, read)
         if (v.name === 'TextField') checkTextField(v)
         // A heading's level is part of the page's outline, so it is written
         // in the program. Renderers that read the program find it on the node.
@@ -2397,6 +2654,22 @@ function checkSelect(v, infer) {
     for (const p of c.params) if (p.init) expect(p, infer(p.init, new Map(), 'render', p.type), p.type)
     if (c.owns.length) expandModels(c, models, scope, infer)
     for (const a of c.actions) unique(scope, a, { type: 'Action', kind: 'action', decl: a })
+    let handed = null
+    let expanded = null
+    // The names each model's actions see, grouped in one pass over the scope.
+    const ownNames = (prefix) => {
+      if (!expanded) {
+        expanded = new Map()
+        for (const entry of scope) {
+          const cut = entry[0].indexOf('$')
+          if (cut < 0) continue
+          const key = entry[0].slice(0, cut + 1)
+          if (!expanded.has(key)) expanded.set(key, new Map())
+          expanded.get(key).set(entry[0], entry[1])
+        }
+      }
+      return expanded.get(prefix) ?? new Map()
+    }
     const checkField = (d) => {
       if (d.k === 'resource') {
         if (d.shared) extended = true
@@ -2439,9 +2712,15 @@ function checkSelect(v, infer) {
         unique(scope, d, { kind: 'resource', type: d.type, resource: d })
         return
       }
+      // A state's first value sees only what is handed to the component. That
+      // set is the same for every field, so it is gathered once.
       const initEnv =
         d.k === 'state'
-          ? new Map([...scope].filter(([, b]) => ['binding', 'param'].includes(b.kind)))
+          ? new Scope(
+              (handed ??= new Map(
+                [...scope].filter(([, b]) => ['binding', 'param'].includes(b.kind))
+              ))
+            )
           : scope
       if (d.annotation) typeExists(d.annotation, d)
       const inferred = infer(d.value, initEnv, 'render', d.annotation)
@@ -2462,13 +2741,12 @@ function checkSelect(v, infer) {
       // Their parameters, let captures and replies may share a spelling
       // with a field on the component that owns them.
       const prefix = action.name.slice(0, action.name.indexOf('$') + 1)
-      const local = new Map(prefix ? [...scope].filter(([name]) => name.startsWith(prefix)) : scope)
+      const local = new Scope(prefix ? ownNames(prefix) : scope)
       const errors = collectErrors()
       // Check one part, then continue. A name that the part would have declared
       // stays known as broken, so its later uses are not reported again.
       const attempt = (check, onFailure) => {
         if (!recover) return check()
-        if (errors.full) return
         const depth = closures.length,
           zone = effectZone
         try {
@@ -2699,14 +2977,14 @@ function checkSelect(v, infer) {
             // Each branch starts from the same point. Later steps have resumed
             // if any branch that reaches them has awaited.
             const before = phase
-            let block = new Map(local)
+            let block = new Scope(local)
             attempt(
               () => (block = condition(s, local, phase)),
               () => broken(block, s.capture)
             )
             const ends = [
               [s.yes, block],
-              [s.no, new Map(local)]
+              [s.no, new Scope(local)]
             ].map(([branch, scope]) => {
               phase = before
               return checkSteps(branch, scope) ? phase : null
@@ -2808,14 +3086,7 @@ function checkSelect(v, infer) {
       if (inStack.has(def)) fail(def, 'Recursion is unsupported in this preview at ' + def.name, 'E0211')
       if (done.has(def)) return
       inStack.add(def)
-      let size = 1
-      for (const child of def.links) {
-        const sub = map.get(child)
-        visit(sub)
-        if (map === comps) size += sub.size
-      }
-      if (size > 512) fail(def, 'Component tree exceeds 512 static instances', 'E0212')
-      def.size = size
+      for (const child of def.links) visit(map.get(child))
       inStack.delete(def)
       done.add(def)
     }
@@ -2823,7 +3094,6 @@ function checkSelect(v, infer) {
   }
   for (const def of [...types.values(), ...ir.functions, ...ir.components, ...ir.models]) {
     delete def.links
-    delete def.size
   }
   design.finish()
   if (usesRecovery || ir.sources.some((s) => s.mutation && s.failureType)) ir.version = 16

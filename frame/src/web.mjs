@@ -66,7 +66,10 @@ const usesTime = (data) =>
 const usesControls = (node) =>
   !!node &&
   typeof node === 'object' &&
-  (node.settles === true || node.name === 'Table' || Object.values(node).some(usesControls))
+  (node.settles === true ||
+    node.name === 'Table' ||
+    node.name === 'Pager' ||
+    Object.values(node).some(usesControls))
 function inlineRuntime(side, plan, sorts, controls, time, numbers) {
   const local = side === 'local'
   const files = local

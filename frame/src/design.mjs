@@ -147,6 +147,29 @@ export const frameLayout = `@layer frameBase, frame;
   .frame-table{border-collapse:collapse;max-width:100%}
   .frame-table caption{text-align:start;font-weight:600;padding-block-end:8px}
   .frame-table th,.frame-table td{text-align:start;vertical-align:top;padding:6px 16px 6px 0}
+  .frame-pager{display:flex;align-items:center;gap:12px}
+  .frame-pager button{font:inherit;cursor:pointer}
+  .frame-pager button[aria-disabled=true]{opacity:.5;cursor:default}
+  .frame-table th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;white-space:nowrap}
+  .frame-table th button [aria-hidden]{opacity:.6}
+  .frame-table [data-select]{width:40px;min-width:40px;max-width:40px;box-sizing:border-box}
+  .frame-table [data-select] input{margin:0}
+  .frame-table [data-align=center]{text-align:center}
+  .frame-table [data-align=end]{text-align:end}
+  .frame-table [data-numeric]{font-variant-numeric:tabular-nums}
+  .frame-table[data-sticks]{background-color:Canvas;--frame-table-rule:color-mix(in srgb,currentColor 25%,transparent)}
+  .frame-table[data-sticks] :is(table,thead,tbody,tfoot,tr,th,td){background-color:inherit}
+  .frame-table[data-scroll]{overflow:auto}
+  .frame-table[data-scroll]:focus-visible{outline:2px solid var(--frame-colors-focus,currentColor);outline-offset:3px}
+  .frame-table[data-scroll]>table{border-collapse:separate;border-spacing:0;min-width:100%}
+  .frame-table[data-scroll] :is(th,td){padding-inline:8px}
+  .frame-table thead[data-stick]{position:sticky;inset-block-start:0;z-index:2}
+  .frame-table thead[data-stick] tr:last-child :is(th,td){box-shadow:inset 0 -1px 0 var(--frame-table-rule)}
+  .frame-table tfoot{position:sticky;inset-block-end:0;z-index:2}
+  .frame-table tfoot tr:first-child :is(th,td){box-shadow:inset 0 1px 0 var(--frame-table-rule)}
+  .frame-table [data-pin]{position:sticky;z-index:1}
+  .frame-table [data-pin-edge=start]{border-inline-end:1px solid var(--frame-table-rule)}
+  .frame-table [data-pin-edge=end]{border-inline-start:1px solid var(--frame-table-rule)}
   .frame-image{display:block;max-width:100%;height:auto;object-fit:cover}
   .frame-image[data-fit=contain]{object-fit:contain}
   .frame-plot{display:block;max-width:100%;width:100%;height:auto;object-fit:cover}

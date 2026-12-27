@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { compile, compileProject, diagnostics } from '../src/index.mjs'
-import { allErrors, maxErrors } from '../src/parser.mjs'
+import { allErrors } from '../src/parser.mjs'
 import { languageServer } from '../tools/lsp.mjs'
 
 const cli = fileURLToPath(new URL('../bin/frame.mjs', import.meta.url))
@@ -343,10 +343,10 @@ test('an annotated field keeps its type after a bad value', () => {
   )
 })
 
-test('reports stop at the limit, and a single problem prints as before', (t) => {
+test('every problem is reported, and a single problem prints as before', (t) => {
   const many = 'component A() { view { ' + 'Text(1) '.repeat(40) + '} }'
-  assert.equal(failures(() => compile(many)).length, maxErrors)
-  assert.equal(diagnostics(many).length, maxErrors)
+  assert.equal(failures(() => compile(many)).length, 40)
+  assert.equal(diagnostics(many).length, 40)
   const [only, ...rest] = failures(() => compile('component A() { view { Text(1) } }'))
   assert.equal(rest.length, 0)
   assert.equal('additional' in only, false)
@@ -456,7 +456,7 @@ component A() { view { Text("a") } }
   )
   // One run of strange characters is one problem, and so is one declaration.
   const flood = 'fn a() -> Int = ¤¤¤ ¤ ¤¤ 1 ¤\n'.repeat(30) + 'component A() { view { Text("a") } }\n'
-  assert.equal(failures(() => compile(flood)).length, maxErrors)
+  assert.equal(failures(() => compile(flood)).length, 30)
   assert.equal(
     failures(() => compile('fn a() -> Int = ¤¤¤ ¤ ¤¤ 1 ¤\ncomponent A() { view { Text("a") } }')).length,
     1

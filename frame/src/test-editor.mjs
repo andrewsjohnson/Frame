@@ -119,7 +119,7 @@ function callSite(body) {
 export function completeTests(source, offset, { ir, explicit = false } = {}) {
   const caret = Math.max(0, Math.min(offset, source.length))
   const result = { from: caret, to: caret, prefix: '', items: [], signature: null, parameter: null }
-  const code = source.length <= 100000 ? mask(source, caret) : null
+  const code = mask(source, caret)
   if (code === null) return result
   const left = code.slice(0, caret),
     prefix = left.match(/\b[A-Za-z_]\w*$/)?.[0] ?? ''

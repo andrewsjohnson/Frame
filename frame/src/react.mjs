@@ -6,7 +6,8 @@ import { isFragment, checkHosts, checkReactEntry } from './interop.mjs'
 import { createPaletteTabs } from './palette.mjs'
 import { createTextInput } from './text-input.mjs'
 // prettier-ignore
-import { drawImage, drawLink, drawSelectField, drawTable, drawTableRow, drawTime } from './controls.mjs'
+// prettier-ignore
+import { drawImage, drawLink, drawPager, drawSelectField, drawTable, drawTableRow, drawTime, nextSort } from './controls.mjs'
 
 // React and storage are provided by the application. No global DOM or disk access on import.
 export function createReactHost(React, ir, defaults = {}) {
@@ -192,6 +193,14 @@ export function createReactHost(React, ir, defaults = {}) {
           host: { partProps: host.partProps, components: registry },
           path: childPath(base, key)
         })
+      // A table's checkboxes write the list of chosen row ids.
+      const choose = (list) => {
+        try {
+          owner.bind(p.selected.path, list)
+        } catch (e) {
+          report(e)
+        }
+      }
       switch (v.kind) {
         case 'Grid':
         case 'Column':
@@ -202,9 +211,22 @@ export function createReactHost(React, ir, defaults = {}) {
             v.children.map((child) => draw(child, owner, base, design, inline))
           )
         case 'Table':
-          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false))
+          return drawTable(h, v, attrs, key, (row) => draw(row, owner, base, design, false), {
+            sort: (column) => {
+              const next = nextSort(p, column)
+              try {
+                owner.bind(p.sort.path, next.by)
+                owner.bind(p.descending.path, next.down)
+              } catch (e) {
+                report(e)
+              }
+            },
+            select: choose
+          })
         case 'TableRow':
-          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false))
+          return drawTableRow(h, v, attrs, key, (cell) => draw(cell, owner, base, design, false), {
+            select: choose
+          })
         case 'Spinner':
           return h(
             'span',
@@ -267,6 +289,8 @@ export function createReactHost(React, ir, defaults = {}) {
             }),
             h('output', {}, p.value.value)
           )
+        case 'Pager':
+          return drawPager(h, p, { key, ...attrs }, bind)
         case 'Toggle':
           return h(
             'label',
@@ -432,7 +456,6 @@ export function createLivePreview(React, ir, options = {}, prior) {
     return true
   }
   function stage(name, props, path) {
-    if (active.size >= 512) throw Error('Live preview exceeds 512 components')
     const previous = saved.get(path)
     saved.delete(path)
     const m = mount(ir, {
