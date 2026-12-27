@@ -37,19 +37,16 @@ export class FrameError extends Error {
       .join('\n')
   }
 }
-// One compile can report several independent problems. The first is thrown and
-// carries the rest, so a caller that shows one error keeps working.
-export const maxErrors = 12
+// One compile reports every independent problem it finds. The first is thrown
+// and carries the rest, so a caller that shows one error keeps working.
 export const allErrors = (error) => [error, ...(error?.additional ?? [])]
 export function collectErrors() {
   const found = []
+  const seen = new Set()
   let depended = null
   return {
     get failed() {
       return !!(found.length || depended)
-    },
-    get full() {
-      return found.length >= maxErrors
     },
     add(error) {
       // This problem follows from another one that is already listed.
@@ -57,9 +54,11 @@ export function collectErrors() {
         depended ??= error
         return
       }
-      for (const e of allErrors(error))
-        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
-          found.push(e)
+      for (const e of allErrors(error)) {
+        const same = e.file + '\n' + e.at + '\n' + e.message
+        if (!seen.has(same)) found.push(e)
+        seen.add(same)
+      }
       delete error.additional
     },
     finish() {
@@ -68,7 +67,7 @@ export function collectErrors() {
         if (depended) throw depended
         return
       }
-      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      if (more.length) first.additional = more
       throw first
     }
   }
@@ -1184,7 +1183,8 @@ export class Parser {
         const n = this.t,
           unit = this.ts[this.i + 1],
           units = { ms: 1, s: 1000, min: 60000, h: 3600000 }
-        const max = op === 'debounce' ? 60000 : 86400000
+        // A timer holds a wait of up to 2,147,483,647 ms, a little under 25 days.
+        const max = 2147483647
         if (
           n.k !== 'int' ||
           !unit ||
@@ -1194,7 +1194,7 @@ export class Parser {
         )
           fail(
             n,
-            op + ' needs a whole duration from 0ms to ' + (op === 'debounce' ? '60s' : '24h'),
+            op + ' needs a whole duration from 0ms, up to the 596h a timer can wait',
             'E0701',
             'Use ms, s, min or h immediately after the number.'
           )
@@ -1288,11 +1288,10 @@ export class Parser {
       const n = this.t
       if (
         n.k !== 'int' ||
-        +n.v > 60000 ||
         this.ts[this.i + 1]?.v !== 'ms' ||
         this.ts[this.i + 1].at !== n.at + n.v.length
       )
-        fail(n, 'Use a duration from 0ms to 60000ms', 'E0805')
+        fail(n, 'Use a whole duration in ms, such as 200ms', 'E0805')
       this.i += 2
       const easing =
         this.t.k === 'id' && this.ts[this.i + 1]?.v !== ':' && !['when', 'web'].includes(this.t.v)
@@ -1563,7 +1562,7 @@ export class Parser {
       const error = this.unreadable?.[next]
       return error && error.at < this.t.at ? error : null
     }
-    while (this.t.k !== 'end' && !errors.full) {
+    while (this.t.k !== 'end') {
       const start = this.i
       let failure = null
       try {

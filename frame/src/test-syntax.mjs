@@ -65,11 +65,11 @@ class TestParser extends Parser {
       !unit ||
       n.at + n.v.length !== unit.at ||
       !Object.hasOwn(scale, unit.v) ||
-      Number(n.v) * scale[unit.v] > 86400000
+      Number(n.v) * scale[unit.v] > 2147483647
     )
       fail(
         n,
-        'Use a whole duration from 0ms to 24h',
+        'Use a whole duration from 0ms, up to the 596h a Duration holds',
         'E1306',
         'Write ms, s, min or h directly after the number.'
       )

@@ -131,7 +131,7 @@ test('typed widget matchers distinguish empty text, wildcard, absence and enable
   invalid(testBody('press save'), 'E1300', 'save')
 })
 
-test('duration literals require a contiguous unit and advance at most one day per step', () => {
+test('duration literals require a contiguous unit and hold what a Duration holds', () => {
   const steps = checked(
     'mount Plain() advance 0ms advance 35ms advance 2s advance 3min advance 24h expect Column()'
   )
@@ -139,7 +139,7 @@ test('duration literals require a contiguous unit and advance at most one day pe
     steps.filter((x) => x.k === 'advance').map((x) => x.ms),
     [0, 35, 2000, 180000, 86400000]
   )
-  for (const value of ['1.5ms', '-1s', '1 s', '1', '1week', '86400001ms', '24h0', 'ms'])
+  for (const value of ['1.5ms', '-1s', '1 s', '1', '1week', '2147483648ms', '24h0', 'ms'])
     invalid(testBody('advance ' + value), 'E1306')
 })
 

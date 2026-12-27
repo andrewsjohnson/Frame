@@ -1918,8 +1918,8 @@ function validate(ir, probeAt, verifyJS, editor) {
       if (lines || arg('commitOnBlur'))
         fail(kind, 'A field with a kind has one line and updates at once', 'E0416')
     }
-    if (lines && lines.value.k === 'literal' && (lines.value.value < 1 || lines.value.value > 50))
-      fail(lines, 'lines must be from 1 to 50', 'E0416')
+    if (lines && lines.value.k === 'literal' && lines.value.value < 1)
+      fail(lines, 'lines must be 1 or more', 'E0416')
     // The development tools decide what to hide from the program alone, before
     // anyone types, so the mark cannot depend on a value.
     const sensitive = arg('sensitive')
@@ -2378,7 +2378,6 @@ function checkSelect(v, infer) {
         owner = parent
         errors.add(relate(e))
         broken?.(node)
-        if (errors.full) break
       }
     }
     errors.finish()
@@ -2388,7 +2387,6 @@ function checkSelect(v, infer) {
   const problems = collectErrors()
   function stage(run) {
     if (!recover) return run()
-    if (problems.full) return
     try {
       run()
     } catch (e) {
@@ -2749,7 +2747,6 @@ function checkSelect(v, infer) {
       // stays known as broken, so its later uses are not reported again.
       const attempt = (check, onFailure) => {
         if (!recover) return check()
-        if (errors.full) return
         const depth = closures.length,
           zone = effectZone
         try {

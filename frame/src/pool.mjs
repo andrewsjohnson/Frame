@@ -1,8 +1,7 @@
 // One cache per mounted tree by default. A host can explicitly share an
 // instance. Neither request handles nor live cache entries enter checkpoints.
 export function createResourceCache({ now = Date.now, limit = 128 } = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
-    throw RangeError('Resource cache limit must be 1–4096')
+  if (!Number.isInteger(limit) || limit < 1) throw RangeError('Resource cache limit must be 1 or more')
   const generations = new Map(),
     readers = new Set(),
     entries = new Map(),

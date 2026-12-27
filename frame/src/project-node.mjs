@@ -6,7 +6,7 @@ import { compileProject, projectLocation } from './project.mjs'
 import { compile } from './check.mjs'
 import { declarationResolver } from './typescript-node.mjs'
 import { checkLocalFunction } from './effects-node.mjs'
-import { allErrors, FrameError, maxErrors } from './parser.mjs'
+import { allErrors, FrameError } from './parser.mjs'
 
 export function openProject(path, compiler = compileProject, { buffers, resolver } = {}) {
   const input = resolve(path)
@@ -79,10 +79,9 @@ export function openProject(path, compiler = compileProject, { buffers, resolver
       if (!(error instanceof FrameError)) return error.message
       const errors = allErrors(error)
       if (errors.length > 1) {
-        // Read each file from the top. The compiler stops at the limit.
+        // Read each file from the top.
         const files = [...new Set(errors.map((e) => e.file))]
-        const count =
-          errors.length < maxErrors ? errors.length + ' errors' : 'First ' + maxErrors + ' errors'
+        const count = errors.length + ' errors'
         return [
           ...[...errors]
             .sort((a, b) => files.indexOf(a.file) - files.indexOf(b.file) || a.at - b.at)

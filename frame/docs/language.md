@@ -613,7 +613,7 @@ component Signup() {
 ```
 
 An error on the field is tied to it, so a screen reader reads the message when the field is reached and says that the field is invalid. `ErrorText` beside a field is only text near it. Use `ErrorText` for a message about the whole form, which is announced when it appears. A field's own error is not announced on its own, so that it does not interrupt someone who is still typing.
-| `lines: Int` | Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
+| `lines: Int` | Show a paragraph field with this many rows, 1 or more. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
 | `showLabel: Bool` | Show the label above the field. It stays visible while people type. Defaults to false. |
 | `sensitive: Bool` | `true` hides what is typed from the [development tools](implementation.md#what-the-development-tools-hide), for a value such as an access key or a member number. It changes nothing on the page. Write `true` or `false`, not a computed value. |
 
@@ -772,7 +772,7 @@ component Search() {
 The compiler checks the arguments and gives `results` the type `Resource<List<Preset>>`. Pattern matching works in both views and expressions. The three cases are `Loading`, `Failed(String)` and `Ready(T)`. An empty list is a successful response. An unregistered provider, rejected read or invalid payload produces a failure. Arm names are local to the resource type, so user-defined sum types can still use these names.
 
 - By default a resource starts in `Loading` on mount and whenever its evaluated arguments change. Changing unrelated state or adding whitespace that `trim` removes does not start another read. Returning to an earlier query starts a fresh request. Sharing is opt-in.
-- `.debounce(300ms)` waits for 300 milliseconds of quiet before calling the host. Use a whole duration from `0ms` through `60s`. The default is zero.
+- `.debounce(300ms)` waits for 300 milliseconds of quiet before calling the host. Use a whole duration from `0ms`. The default is zero.
 - `.latest()` is the cancellation rule, including when omitted. A replacement cancels any waiting timer and signals an active request to stop. Late successes and errors are discarded even if the provider ignores cancellation and the query changes from A to B and back to A.
 - Pass `results.retry` to an event input to start a fresh read immediately. It also works as refresh after success. It bypasses the debounce delay.
 - Resources live on components. Models cannot own them. A component or model can also await a source in a [latest action](cancellation.md). Group independent reads in a [parallel block](parallel.md) to run them concurrently. Removing an instance cancels its reads. Use actions for writes.
@@ -837,7 +837,7 @@ For this storage adapter, a new draft made while the write is pending remains in
 | `Link("Docs", to: "/docs")` | Go to an address. |
 | `Image("/canyon.jpg", alt: "A red canyon")` | Show a picture with its description. |
 | `Palette("Ink", bind ink)` | Bind Color state. `enabled: false` turns it off. |
-| `Plot(paths, ink: ink, height: 88px)` | Draw 1–512 paths. Height is optional. Supply `paper: #f7f5ed` to draw a single ink on a solid ground. `trace(count, seed)` accepts an optional Int seed. |
+| `Plot(paths, ink: ink, height: 88px)` | Draw 1 or more paths. Height is optional. Supply `paper: #f7f5ed` to draw a single ink on a solid ground. `trace(count, seed)` accepts an optional Int seed. |
 | `if visible { Detail() } else { Text("Hidden") }` | Conditionally mount a subtree. Use `else if` for further conditions. |
 | `for item in items key item.id { ... }` | Render an ordered list of keyed children. |
 | `for item, i in items key item.id { ... }` | Also give each row its [position](#positions-in-a-list), from 0. |
@@ -1165,10 +1165,10 @@ The first theme extends the built-in `colors`, `space` and `radius` groups. Defi
 | `border`, `outline` | `stroke(2px, colors.primary)` or `ring.focus` |
 | `weight`, `textAlign` | `regular`, `medium`, `semibold`, `bold` and `start`, `center`, `end`, `left`, `right` respectively |
 | `shadow`, `overflow` | `none`, `sm`, `md`, `lg` and `hidden`, `auto`, `visible`, `clip` respectively |
-| `opacity`, `scale` | Decimal literals from 0 to 1 or 0 to 10 respectively. An Int expression also works. |
+| `opacity`, `scale` | A decimal literal from 0 to 1 for opacity, or 0 or more for scale. An Int expression also works. |
 | `gap`, `container` | Row, Column and Grid accept a length and a Boolean literal respectively. |
 | `align`, `justify` | On layout groups, use `start`, `center` or `end`. Align also accepts `stretch` or `baseline`. Justify also accepts `spaceBetween`, `spaceAround` or `spaceEvenly`. |
-| `wrap`, `columns` | Row and Column take `wrap` or `nowrap`. Grid takes 1–64 columns. |
+| `wrap`, `columns` | Row and Column take `wrap` or `nowrap`. Grid takes 1 or more columns. |
 
 A conditional block can use `hover`, `pressed`, `focus`, `focusVisible`, `focusWithin`, `disabled`, `reducedMotion` or a container width comparison. The browser evaluates these conditions. Frame enables a root query container when needed. Put `container: true` on a layout group to make it the nearest container for its descendants. A grid responds to its ancestor’s width. For example, `style cells: Grid { columns: 3 when container.width < 440px { columns: 1 } }`. The comparison operators are `<`, `<=`, `>` and `>=`. Conditions can nest up to four levels.
 

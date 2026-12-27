@@ -71,9 +71,9 @@ test('policy durations, defaults, units and repeated or conflicting modifiers', 
   assert.equal(ir.version, 6)
   for (const p of [
     '.cacheFor(2)',
-    '.cacheFor(25h)',
+    '.cacheFor(597h)',
     '.staleAfter(3s).cacheFor(1s)',
-    '.debounce(2min)',
+    '.debounce(597h)',
     '.latest().latest()',
     '.cacheFor(1s).cacheFor(1s)',
     '.refreshOnFocus(true)',

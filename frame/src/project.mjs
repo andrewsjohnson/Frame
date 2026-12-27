@@ -675,8 +675,7 @@ function build(files, entry, options, cache, stats) {
     const unit = declarations(file, part, entry)
     graph.set(file, unit)
     loading.add(file)
-    for (const dep of unit.imports)
-      if (!std.has(dep.file) && !errors.full) attempt(() => load(dep.file, file, dep.at))
+    for (const dep of unit.imports) if (!std.has(dep.file)) attempt(() => load(dep.file, file, dep.at))
     loading.delete(file)
     order.push(unit)
   }

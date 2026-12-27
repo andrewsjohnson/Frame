@@ -81,7 +81,7 @@ test('finds independent errors with quick fixes scoped to the current source and
   assert.ok(log.every((m) => !m.error))
 })
 
-test('reports independent functions, limits cascades and throws the first compiler error', (t) => {
+test('reports independent functions, every one of them, and throws the first compiler error', (t) => {
   const { open } = setup(t)
   const text = 'fn x() -> Int = true\nfn y() -> String = 1\ncomponent App(){view{Text(y())}}'
   assert.equal(open(text).diagnostics().length, 2)
@@ -89,7 +89,7 @@ test('reports independent functions, limits cascades and throws the first compil
     () => compile(text),
     (e) => e.message === 'Expected Int, found Bool' && e.additional.length === 1
   )
-  assert.equal(open('component A(){view{' + 'Text(1) '.repeat(40) + '}}').diagnostics().length, 12)
+  assert.equal(open('component A(){view{' + 'Text(1) '.repeat(40) + '}}').diagnostics().length, 40)
   const broken = open('component A(){view{Text("x")}')
   const range = broken.diagnostics()[0].range
   assert.equal(

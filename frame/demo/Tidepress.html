@@ -905,26 +905,25 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
   const found = []
+  const seen = new Set()
   let depended = null
   return {
     get failed() {
       return !!(found.length || depended)
-    },
-    get full() {
-      return found.length >= maxErrors
     },
     add(error) {
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
       }
-      for (const e of allErrors(error))
-        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
-          found.push(e)
+      for (const e of allErrors(error)) {
+        const same = e.file + '\n' + e.at + '\n' + e.message
+        if (!seen.has(same)) found.push(e)
+        seen.add(same)
+      }
       delete error.additional
     },
     finish() {
@@ -933,7 +932,7 @@ function collectErrors() {
         if (depended) throw depended
         return
       }
-      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      if (more.length) first.additional = more
       throw first
     }
   }
@@ -943,7 +942,7 @@ function fail(node, message, code = 'E0100', hint = '') {
 }
 
 function trace(count, seed = 4021) {
-  if (count < 1 || count > 512) throw Error('trace expects 1 to 512 paths')
+  if (count < 1) throw Error('trace expects 1 or more paths')
   const phase = seed === 4021 ? 0 : seed % 13
   const rnd = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   const lines = []
@@ -1034,8 +1033,7 @@ function paint(canvas, paths, ink, paper) {
 }
 
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
-    throw RangeError('Resource cache limit must be 1–4096')
+  if (!Number.isInteger(limit) || limit < 1) throw RangeError('Resource cache limit must be 1 or more')
   const generations = new Map(),
     readers = new Set(),
     entries = new Map(),
@@ -4679,7 +4677,6 @@ function createLivePreview(React, ir, options = {}, prior) {
     return true
   }
   function stage(name, props, path) {
-    if (active.size >= 512) throw Error('Live preview exceeds 512 components')
     const previous = saved.get(path)
     saved.delete(path)
     const m = mount(ir, {

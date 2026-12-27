@@ -10,7 +10,6 @@ export function createServerRequest(graph, options = {}) {
   const calls = new Map()
   const signal = options.signal ?? new AbortController().signal
   const sources = options.sources ?? {}
-  let count = 0
   const check = () => {
     if (signal.aborted) throw signal.reason ?? new Error('Render cancelled')
   }
@@ -41,7 +40,6 @@ export function createServerRequest(graph, options = {}) {
     const source = decl.value.name
     const id = key(decl, args)
     if (calls.has(id)) return calls.get(id)
-    if (calls.size >= 512) throw Error('Frame server render exceeds 512 reads')
     const validateResult = (raw) => normalize(program, decl.result, raw)
     const context = {
       signal,
@@ -91,7 +89,6 @@ export function createServerRequest(graph, options = {}) {
   // resource, so recompute it before scheduling the next wave.
   function begin(program, name, props) {
     check()
-    if (++count > 512) throw Error('Frame server render exceeds 512 components')
     const definition = program.components.find((c) => c.name === name)
     if (!definition || definition.react) throw Error('Unknown Frame component ' + name)
     const fields = definition.fields.filter((f) => f.k === 'resource')

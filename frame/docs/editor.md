@@ -39,7 +39,7 @@ If the SDK bin directory is on PATH, use the executable `frame` with the single 
 
 ## Editor scope
 
-The server provides completions, signature help, hover, definitions, references to local bindings and quick fixes for unambiguous spelling errors and missing delimiters. It reports up to twelve independent problems, the same ones as the CLI and playground. See [Several problems at once](#several-problems-at-once).
+The server provides completions, signature help, hover, definitions, references to local bindings and quick fixes for unambiguous spelling errors and missing delimiters. It reports every independent problem, the same ones as the CLI and playground. See [Several problems at once](#several-problems-at-once).
 
 ### Several problems at once
 
