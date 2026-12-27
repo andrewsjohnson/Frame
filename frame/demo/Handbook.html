@@ -987,7 +987,7 @@ console.log('Rendered Counter with initial=12')</code></pre></div><div class="bl
 </tr>
 <tr>
 <td><code>frame check App.frame</code></td>
-<td>Type checks, imports and effect errors, with <a href="#editor--several-problems-at-once">up to twelve problems per run</a></td>
+<td>Type checks, imports and effect errors, with <a href="#editor--several-problems-at-once">every independent problem in one run</a></td>
 </tr>
 <tr>
 <td><code>frame dev App.frame --port 4141</code></td>
@@ -1966,7 +1966,7 @@ component Notebook() {
         Button(&quot;Save&quot;, onPress: save, enabled: problem == none &amp;&amp; !saving)
     }
 }</code></pre></div><p>An error on the field is tied to it, so a screen reader reads the message when the field is reached and says that the field is invalid. <code>ErrorText</code> beside a field is only text near it. Use <code>ErrorText</code> for a message about the whole form, which is announced when it appears. A field's own error is not announced on its own, so that it does not interrupt someone who is still typing.
-| <code>lines: Int</code> | Show a paragraph field with this many rows, from 1 to 50. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
+| <code>lines: Int</code> | Show a paragraph field with this many rows, 1 or more. Enter starts a new line and Ctrl+Enter or Cmd+Enter submits. |
 | <code>showLabel: Bool</code> | Show the label above the field. It stays visible while people type. Defaults to false. |
 | <code>sensitive: Bool</code> | <code>true</code> hides what is typed from the <a href="#implementation--what-the-development-tools-hide">development tools</a>, for a value such as an access key or a member number. It changes nothing on the page. Write <code>true</code> or <code>false</code>, not a computed value. |</p>
 <h4 id="language--dates-and-numbers-in-a-field">Dates and numbers in a field</h4>
@@ -2112,7 +2112,7 @@ component Search() {
 }</code></pre></div><p>The compiler checks the arguments and gives <code>results</code> the type <code>Resource&lt;List&lt;Preset&gt;&gt;</code>. Pattern matching works in both views and expressions. The three cases are <code>Loading</code>, <code>Failed(String)</code> and <code>Ready(T)</code>. An empty list is a successful response. An unregistered provider, rejected read or invalid payload produces a failure. Arm names are local to the resource type, so user-defined sum types can still use these names.</p>
 <ul>
 <li>By default a resource starts in <code>Loading</code> on mount and whenever its evaluated arguments change. Changing unrelated state or adding whitespace that <code>trim</code> removes does not start another read. Returning to an earlier query starts a fresh request. Sharing is opt-in.</li>
-<li><code>.debounce(300ms)</code> waits for 300 milliseconds of quiet before calling the host. Use a whole duration from <code>0ms</code> through <code>60s</code>. The default is zero.</li>
+<li><code>.debounce(300ms)</code> waits for 300 milliseconds of quiet before calling the host. Use a whole duration from <code>0ms</code>. The default is zero.</li>
 <li><code>.latest()</code> is the cancellation rule, including when omitted. A replacement cancels any waiting timer and signals an active request to stop. Late successes and errors are discarded even if the provider ignores cancellation and the query changes from A to B and back to A.</li>
 <li>Pass <code>results.retry</code> to an event input to start a fresh read immediately. It also works as refresh after success. It bypasses the debounce delay.</li>
 <li>Resources live on components. Models cannot own them. A component or model can also await a source in a <a href="#cancellation">latest action</a>. Group independent reads in a <a href="#parallel">parallel block</a> to run them concurrently. Removing an instance cancels its reads. Use actions for writes.</li>
@@ -2216,7 +2216,7 @@ component Lookup() {
 </tr>
 <tr>
 <td><code>Plot(paths, ink: ink, height: 88px)</code></td>
-<td>Draw 1–512 paths. Height is optional. Supply <code>paper: #f7f5ed</code> to draw a single ink on a solid ground. <code>trace(count, seed)</code> accepts an optional Int seed.</td>
+<td>Draw 1 or more paths. Height is optional. Supply <code>paper: #f7f5ed</code> to draw a single ink on a solid ground. <code>trace(count, seed)</code> accepts an optional Int seed.</td>
 </tr>
 <tr>
 <td><code>if visible { Detail() } else { Text(&quot;Hidden&quot;) }</code></td>
@@ -2658,7 +2658,7 @@ component Sample() {
 </tr>
 <tr>
 <td><code>opacity</code>, <code>scale</code></td>
-<td>Decimal literals from 0 to 1 or 0 to 10 respectively. An Int expression also works.</td>
+<td>A decimal literal from 0 to 1 for opacity, or 0 or more for scale. An Int expression also works.</td>
 </tr>
 <tr>
 <td><code>gap</code>, <code>container</code></td>
@@ -2670,7 +2670,7 @@ component Sample() {
 </tr>
 <tr>
 <td><code>wrap</code>, <code>columns</code></td>
-<td>Row and Column take <code>wrap</code> or <code>nowrap</code>. Grid takes 1–64 columns.</td>
+<td>Row and Column take <code>wrap</code> or <code>nowrap</code>. Grid takes 1 or more columns.</td>
 </tr>
 </tbody>
 </table></div>
@@ -3844,7 +3844,7 @@ export default configure({ sources: { 'api.search': search } })</code></pre></di
 </tr>
 </tbody>
 </table></div>
-<p>Requests allow up to 512 component evaluations and 512 distinct reads. Each interactive root gets its own browser cache by default. A changed set of serialized inputs or initial results remounts that root. The split runtime interprets the checked program without the optional scalar accelerator. The example exports static HTML at build time. The <a href="#actions">server actions guide</a> covers typed writes from the client, optimistic updates and the separate dynamic Next.js example. The application supplies per-request hosting, authentication, transport and storage.</p>
+<p>A request has no limit on the components it evaluates or the reads it makes. Cancel a slow one with its <code>signal</code>. Each interactive root gets its own browser cache by default. A changed set of serialized inputs or initial results remounts that root. The split runtime interprets the checked program without the optional scalar accelerator. The example exports static HTML at build time. The <a href="#actions">server actions guide</a> covers typed writes from the client, optimistic updates and the separate dynamic Next.js example. The application supplies per-request hosting, authentication, transport and storage.</p>
 <a class="next" href="#imports">Next &nbsp; · &nbsp; Import JavaScript <span>→</span></a></article><article id="imports" hidden><p class="eyebrow">JavaScript &amp; TypeScript &nbsp;/&nbsp; Import JavaScript</p><h1>JavaScript imports</h1>
 <p>Read <a href="#effects">JavaScript effects</a> before migrating from 0.18. Unannotated imports have unknown effects and require an action. The examples below use <code>assume pure</code> to illustrate an explicit developer assertion. Review both the export and module initialization before trusting a dependency.</p>
 <h2 id="imports--infer-a-named-export">Infer a named export</h2>
@@ -4289,7 +4289,7 @@ node examples/functions/consumer.mts</code></pre></div><p>The consumer tests cor
 <li>Open <a href="#source-examples-tasks-frame">Tasks.frame</a>. Rename the <code>task</code> binding in the <code>for</code> loop to <code>row</code>. The references inside the loop change together. The separate filter callback still uses <code>task</code>.</li>
 </ol>
 <h2 id="editor--editor-scope">Editor scope</h2>
-<p>The server provides completions, signature help, hover, definitions, references to local bindings and quick fixes for unambiguous spelling errors and missing delimiters. It reports up to twelve independent problems, the same ones as the CLI and playground. See <a href="#editor--several-problems-at-once">Several problems at once</a>.</p>
+<p>The server provides completions, signature help, hover, definitions, references to local bindings and quick fixes for unambiguous spelling errors and missing delimiters. It reports every independent problem, the same ones as the CLI and playground. See <a href="#editor--several-problems-at-once">Several problems at once</a>.</p>
 <h3 id="editor--several-problems-at-once">Several problems at once</h3>
 <p>A check continues past a problem to the next independent one. This file has four:</p>
 <div class="block"><div class="codebar"><span>text</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>fn total(price: Int) -&gt; Int = price * quantity
@@ -4813,7 +4813,7 @@ node bin/frame.mjs catalog tests/Quick.test.frame</code></pre></div><p>The last 
 </tr>
 <tr>
 <td><code>advance 300ms</code></td>
-<td>Move the clock forward. Use a whole duration from 0ms to 24h in ms, s, min or h.</td>
+<td>Move the clock forward. Use a whole duration from 0ms in ms, s, min or h.</td>
 </tr>
 <tr>
 <td><code>let req = take api.search(&quot;sea&quot;)</code></td>
@@ -5298,7 +5298,7 @@ TIDEPRESS_BROWSER=webkit npm run test:hosts</code></pre></div><p>The browser sui
 <h2 id="compatibility--select-link-and-image">Select, Link and Image</h2>
 <p>These controls are new. A program that already declares a component with one of these names keeps using its own, in single files and in linked projects. Records and other types can keep these names too.</p>
 <h2 id="compatibility--several-problems-in-one-check">Several problems in one check</h2>
-<p>A failed check can now print more than one problem, up to twelve. Each keeps its code and its <code>file:line:column</code> heading, and the exit status is unchanged. A script that expects one heading per run should read them all. A caught compiler error is still the first problem. Its optional <code>additional</code> list holds the others. See <a href="#editor--several-problems-at-once">the editor guide</a>.</p>
+<p>A failed check can now print more than one problem. It prints every independent one. Each keeps its code and its <code>file:line:column</code> heading, and the exit status is unchanged. A script that expects one heading per run should read them all. A caught compiler error is still the first problem. Its optional <code>additional</code> list holds the others. See <a href="#editor--several-problems-at-once">the editor guide</a>.</p>
 <h2 id="compatibility--quotes-inside-interpolation">Quotes inside interpolation</h2>
 <p>A string can now contain quoted text inside an interpolation, as in <code>&quot;{if open { &quot;Close&quot; } else { &quot;Open&quot; }}&quot;</code>. Strings joined around a brace, such as <code>&quot;{&quot; + name + &quot;}&quot;</code> or <code>&quot;{x == &quot; + name + &quot;}&quot;</code>, keep their meaning. One rare form changes. If a string opens a brace and stops partway through an expression, and only punctuation separates it from the string that closes the brace, the two now read as one. <code>[&quot;{x ==&quot;, &quot;}&quot;]</code> is an example. Write the literal brace as <code>\{</code> to keep them separate.</p>
 <h2 id="compatibility--unknown-record-fields">Unknown record fields</h2>
@@ -5716,7 +5716,7 @@ const options = {
 }
 const a = mount(ir, options)
 const b = mount(ir, options)
-// Dispose each machine when its host unmounts.</code></pre></div><p>The checked source must opt in with <a href="#language--freshness-and-retention">a sharing policy</a>. Each key contains the provider identity, source name, declared parameter and response shapes, and evaluated argument values. Use a separate cache or provider when the user or dataset changes. Never share a pool between server requests. The pool coalesces overlapping reads, validates before storing, retains at most 128 successful keys by default and evicts the oldest stored entry first. Its capacity is configurable from 1 to 4096. Expiration is checked on access. The host may supply a millisecond <code>now</code> function for tests.</p>
+// Dispose each machine when its host unmounts.</code></pre></div><p>The checked source must opt in with <a href="#language--freshness-and-retention">a sharing policy</a>. Each key contains the provider identity, source name, declared parameter and response shapes, and evaluated argument values. Use a separate cache or provider when the user or dataset changes. Never share a pool between server requests. The pool coalesces overlapping reads, validates before storing, retains at most 128 successful keys by default and evicts the oldest stored entry first. Its capacity can be set to 1 or more. Expiration is checked on access. The host may supply a millisecond <code>now</code> function for tests.</p>
 <p>Use <code>getSnapshot().resources[name]</code> to read <code>refreshing</code> and <code>refreshError</code>. <code>onResource</code> receives <code>hydrated</code>, <code>network</code>, <code>joined</code> and <code>cached</code> phases in addition to ordinary lifecycle events. A shared operation has one provider signal and individual consumer identities. A host can provide <code>focusTarget</code> or call <code>machine.focus()</code>. The browser listens on the window while an opted-in machine is active. Replaying a checkpoint never consults or updates a live provider cache.</p>
 <h2 id="implementation--connecting-sources">Connecting sources</h2>
 <p><code>source api.search(query: String) -&gt; List&lt;Preset&gt;</code> defines a contract. The host maps the exact name to a function. For an offline run, try this at the project root.</p>
@@ -5860,7 +5860,7 @@ export function invalidateCatalog(client, scope) {
 <p>The inspector reads <code>styleRows(node, source, ir, theme, mode)</code>. It maps the chosen branch to a source interval, checks the current token against inherited themes and distinguishes an authored literal from a formula. <code>styleReplacement</code> checks the original text before proposing a replacement. <code>addStyle</code> uses the checked call’s insertion offset. The playground compiles the proposed edit before changing the draft. Source changes and application events have separate undo paths.</p>
 <h2 id="implementation--reload-protocol">Reload protocol</h2>
 <p><code>serve(file, port)</code> in <code>src/dev.mjs</code> binds to the loopback interface. It watches the entry and imported files, survives atomic saves, and tracks missing files after an import fails. A read-only EventSource stream at <code>/events</code> carries JSON with an <code>ir</code> or <code>error</code> property. Each browser tab owns its own state. The <a href="#modules">project compiler</a> reuses unchanged parses, then links and checks the full graph. The client receives complete typed programs. On reconnect during a broken edit, it also receives the last working program when available.</p>
-<p><code>createLivePreview(React, ir, options, prior)</code> stages an entire visible tree before replacing the previous session. It walks up to 512 component instances. The newly created host adopts those instances during mount. The caller owns disposal of the prior session once staging succeeds. Invalid edits leave the prior session running. For example, with a React root that the host already created, use the following function for each valid source edit.</p>
+<p><code>createLivePreview(React, ir, options, prior)</code> stages an entire visible tree before replacing the previous session. It walks every component instance in the tree. The newly created host adopts those instances during mount. The caller owns disposal of the prior session once staging succeeds. Invalid edits leave the prior session running. For example, with a React root that the host already created, use the following function for each valid source edit.</p>
 <div class="block"><div class="codebar"><span>js</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>let live
 function update(source) {
   const ir = compile(source)
@@ -5894,7 +5894,7 @@ console.log(debug.history.branches) // Main and Branch 1
 debug.seek(1, 0)
 console.log(debug.session.m.getSnapshot().state.count) // 1
 debug.dispose()</code></pre></div><p>Checkpoints hold immutable state and its field types, indexed by live component paths. They also capture the evaluated arguments and tagged value of each resource. Restoring a loading step pauses the read until an explicit retry or change in arguments. A completed step restores its actual response or failure. Seeking never reissues the recorded request. The event metadata holds a source position and a data diff. Frames share unchanged state. No derived geometry, DOM elements, external promises or event handlers enter the checkpoint. Restoring builds a new host from the current program and the captured data. This recomputes derived results and makes new callbacks. Stored function closures never run during replay. No-op updates and rolled-back edits add no steps. Source edits use the separate hot reload mechanism.</p>
-<p>A branch is a pointer to its latest frame. Prior frames are shared across branches. IDs remain stable when old frames expire. The global retention limit defaults to 100 and can be set from 2 to 1,000 with <code>options.limit</code>. A history slider position is an index within the selected branch, whereas <code>seek</code> takes a stable ID. The oldest remaining step may no longer be the initial state. Large state values can still use substantial memory.</p>
+<p>A branch is a pointer to its latest frame. Prior frames are shared across branches. IDs remain stable when old frames expire. The global retention limit defaults to 100 and can be set to 2 or more with <code>options.limit</code>. A history slider position is an index within the selected branch, whereas <code>seek</code> takes a stable ID. The oldest remaining step may no longer be the initial state. Large state values can still use substantial memory.</p>
 <h2 id="implementation--what-the-development-tools-hide">What the development tools hide</h2>
 <p>The state inspector and history never show text from a secret field. A field is secret when it is:</p>
 <ul>
@@ -11815,26 +11815,25 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
   const found = []
+  const seen = new Set()
   let depended = null
   return {
     get failed() {
       return !!(found.length || depended)
-    },
-    get full() {
-      return found.length >= maxErrors
     },
     add(error) {
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
       }
-      for (const e of allErrors(error))
-        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
-          found.push(e)
+      for (const e of allErrors(error)) {
+        const same = e.file + '\n' + e.at + '\n' + e.message
+        if (!seen.has(same)) found.push(e)
+        seen.add(same)
+      }
       delete error.additional
     },
     finish() {
@@ -11843,7 +11842,7 @@ function collectErrors() {
         if (depended) throw depended
         return
       }
-      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      if (more.length) first.additional = more
       throw first
     }
   }
@@ -11853,7 +11852,7 @@ function fail(node, message, code = 'E0100', hint = '') {
 }
 
 function trace(count, seed = 4021) {
-  if (count < 1 || count > 512) throw Error('trace expects 1 to 512 paths')
+  if (count < 1) throw Error('trace expects 1 or more paths')
   const phase = seed === 4021 ? 0 : seed % 13
   const rnd = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   const lines = []
@@ -11944,8 +11943,7 @@ function paint(canvas, paths, ink, paper) {
 }
 
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
-    throw RangeError('Resource cache limit must be 1–4096')
+  if (!Number.isInteger(limit) || limit < 1) throw RangeError('Resource cache limit must be 1 or more')
   const generations = new Map(),
     readers = new Set(),
     entries = new Map(),
@@ -15589,7 +15587,6 @@ function createLivePreview(React, ir, options = {}, prior) {
     return true
   }
   function stage(name, props, path) {
-    if (active.size >= 512) throw Error('Live preview exceeds 512 components')
     const previous = saved.get(path)
     saved.delete(path)
     const m = mount(ir, {
@@ -15678,26 +15675,25 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
   const found = []
+  const seen = new Set()
   let depended = null
   return {
     get failed() {
       return !!(found.length || depended)
-    },
-    get full() {
-      return found.length >= maxErrors
     },
     add(error) {
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
       }
-      for (const e of allErrors(error))
-        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
-          found.push(e)
+      for (const e of allErrors(error)) {
+        const same = e.file + '\n' + e.at + '\n' + e.message
+        if (!seen.has(same)) found.push(e)
+        seen.add(same)
+      }
       delete error.additional
     },
     finish() {
@@ -15706,7 +15702,7 @@ function collectErrors() {
         if (depended) throw depended
         return
       }
-      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      if (more.length) first.additional = more
       throw first
     }
   }
@@ -16150,8 +16146,7 @@ function createUpdateTrace(options, renderer, component) {
 }
 
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
-    throw RangeError('Resource cache limit must be 1–4096')
+  if (!Number.isInteger(limit) || limit < 1) throw RangeError('Resource cache limit must be 1 or more')
   const generations = new Map(),
     readers = new Set(),
     entries = new Map(),
@@ -17013,26 +17008,25 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
   const found = []
+  const seen = new Set()
   let depended = null
   return {
     get failed() {
       return !!(found.length || depended)
-    },
-    get full() {
-      return found.length >= maxErrors
     },
     add(error) {
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
       }
-      for (const e of allErrors(error))
-        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
-          found.push(e)
+      for (const e of allErrors(error)) {
+        const same = e.file + '\n' + e.at + '\n' + e.message
+        if (!seen.has(same)) found.push(e)
+        seen.add(same)
+      }
       delete error.additional
     },
     finish() {
@@ -17041,7 +17035,7 @@ function collectErrors() {
         if (depended) throw depended
         return
       }
-      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      if (more.length) first.additional = more
       throw first
     }
   }
@@ -17485,8 +17479,7 @@ function createUpdateTrace(options, renderer, component) {
 }
 
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
-    throw RangeError('Resource cache limit must be 1–4096')
+  if (!Number.isInteger(limit) || limit < 1) throw RangeError('Resource cache limit must be 1 or more')
   const generations = new Map(),
     readers = new Set(),
     entries = new Map(),
@@ -18348,26 +18341,25 @@ class FrameError extends Error {
       .join('\n')
   }
 }
-const maxErrors = 12
 const allErrors = (error) => [error, ...(error?.additional ?? [])]
 function collectErrors() {
   const found = []
+  const seen = new Set()
   let depended = null
   return {
     get failed() {
       return !!(found.length || depended)
-    },
-    get full() {
-      return found.length >= maxErrors
     },
     add(error) {
       if (error.code === 'E_DEPENDS') {
         depended ??= error
         return
       }
-      for (const e of allErrors(error))
-        if (!found.some((x) => x.at === e.at && x.file === e.file && x.message === e.message))
-          found.push(e)
+      for (const e of allErrors(error)) {
+        const same = e.file + '\n' + e.at + '\n' + e.message
+        if (!seen.has(same)) found.push(e)
+        seen.add(same)
+      }
       delete error.additional
     },
     finish() {
@@ -18376,7 +18368,7 @@ function collectErrors() {
         if (depended) throw depended
         return
       }
-      if (more.length) first.additional = more.slice(0, maxErrors - 1)
+      if (more.length) first.additional = more
       throw first
     }
   }
@@ -18820,8 +18812,7 @@ function createUpdateTrace(options, renderer, component) {
 }
 
 function createResourceCache({ now = Date.now, limit = 128 } = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 4096)
-    throw RangeError('Resource cache limit must be 1–4096')
+  if (!Number.isInteger(limit) || limit < 1) throw RangeError('Resource cache limit must be 1 or more')
   const generations = new Map(),
     readers = new Set(),
     entries = new Map(),
