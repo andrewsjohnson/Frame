@@ -300,7 +300,7 @@ node bin/frame.mjs build examples/Studio.frame --target react-client -o Studio.m
 node bin/frame.mjs build examples/Studio.frame --target types -o Studio.d.mts
 ```
 
-The [composition guide](docs/composition.md) explains required `children: View`, optional named slots, typed `Action<T>` callbacks and host registration. The [TypeScript guide](docs/typescript.md) walks through taking an existing React control into Frame. The [example page](examples/react/Host.tsx) imports the generated client module.
+[The Kit](docs/kit.md) is a folder of ready components written in Frame, from a page and a card to a callout and a badge. The [composition guide](docs/composition.md) explains required `children: View`, optional named slots, typed `Action<T>` callbacks and host registration. The [TypeScript guide](docs/typescript.md) walks through taking an existing React control into Frame. The [example page](examples/react/Host.tsx) imports the generated client module.
 
 ## Explore the three-file Library
 

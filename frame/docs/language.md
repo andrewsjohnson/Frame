@@ -724,6 +724,8 @@ The proposal, result binding and final edit are optional. A server write takes o
 
 Declare `children: View` to accept a trailing block. Place `slot children` in the receiving view. A named parameter like `tools: View?` receives a direct `tools { ... }` block inside the same call. The explicit `slot tools { ... }` form also works. A slot retains the caller’s bindings and actions. Frame checks names, required content and duplicate blocks. The [composition guide](composition.md) has complete examples.
 
+[The Kit](kit.md) is a folder of components written this way: a page, a card, a callout, a badge and a list of facts, with tokens for their look.
+
 Write `react component Picker(value: String, onChange: Action<String>)` without a body to declare a host-provided control. Use it in a view like any other component. Define the control in the React host and register it by its declared name. Use `--target types` for [typed React props](typescript.md).
 
 ## Asynchronous resources

@@ -1,0 +1,250 @@
+import { Kit, Tone, Size, toneBox, toneRow, toneSolid, toneText } from "./Tokens"
+import { textStyle, textColor, titleStyle, TextVariant, TitleVariant, Emphasis } from "./Type"
+
+/// An inline message inside content: a warning on a line, a note in a card,
+/// a success after a submit. Say the consequence in `title` and the detail
+/// in the children. Put buttons in `actions`, including one that dismisses it.
+/// The tone is carried by the title's words as well as the color.
+export component Callout(
+    tone: Tone = Info,
+    title: String? = none,
+    compact: Bool = false,
+    children: View,
+    actions: View?
+) {
+    view {
+        Column(
+            style: toneBox(tone),
+            radius: radius.md,
+            gap: space.xs,
+            padding: if compact { space.sm } else { space.md },
+            part: callout
+        ) {
+            if let heading = title {
+                Text(heading, style: [textStyle(Label), toneText(tone)])
+            }
+            slot children
+            Row(justify: start, gap: space.sm) {
+                slot actions
+            }
+        }
+    }
+}
+
+/// A full-width strip at the top of a page or a step that says where the
+/// person is or what was carried over. One per view.
+export component Banner(
+    title: String,
+    description: String? = none,
+    tone: Tone = Info,
+    actions: View?
+) {
+    view {
+        Row(
+            style: toneRow(tone),
+            paddingX: space.md,
+            paddingY: space.s12,
+            gap: space.md,
+            radius: radius.md,
+            part: banner
+        ) {
+            Column(gap: space.s2) {
+                Text(title, style: [textStyle(Label), toneText(tone)])
+                if let detail = description {
+                    Text(detail, style: [textStyle(BodySm), toneText(tone)])
+                }
+            }
+            Row(gap: space.sm) {
+                slot actions
+            }
+        }
+    }
+}
+
+/// A short label inside a row or a header. Use it for an attribute such as
+/// "New", or a state such as "Needs review". The word carries the
+/// meaning. The tone only supports it.
+export component Badge(label: String, tone: Tone = Neutral, size: Size = Sm) {
+    view {
+        Row(
+            style: toneRow(tone),
+            radius: radius.pill,
+            paddingX: match size {
+                Sm => space.sm
+                Md => space.s12
+                Lg => space.s12
+            },
+            paddingY: match size {
+                Sm => space.s2
+                Md => space.xs
+                Lg => space.xs
+            },
+            justify: center,
+            part: badge
+        ) {
+            Text(label, style: [textStyle(Caption), toneText(tone)], weight: semibold)
+        }
+    }
+}
+
+/// A number on a tab or a button. Past `max` it shows "99+".
+export component CountBadge(count: Int, max: Int = 99, tone: Tone = Neutral) {
+    let shown = if count > max { "{max}+" } else { "{count}" }
+
+    view {
+        Row(
+            style: toneSolid(tone),
+            radius: radius.pill,
+            paddingX: space.s6,
+            minWidth: 20px,
+            height: 20px,
+            justify: center,
+            part: count
+        ) {
+            Text(shown, style: textStyle(Caption), weight: semibold, color: colors.onSolid)
+        }
+    }
+}
+
+/// A state in words with a tone: "Ready", "Needs attention", "Blocked".
+/// The label always says the state, so it never depends on color alone.
+export component StatusIndicator(label: String, tone: Tone = Neutral, description: String? = none) {
+    view {
+        Row(justify: start, align: start, gap: space.sm, wrap: nowrap, part: status) {
+            Row(
+                style: toneSolid(tone),
+                width: 8px,
+                height: 8px,
+                radius: radius.pill,
+                margin: space.s6
+            ) {}
+            Column(gap: space.none) {
+                Text(label, style: [textStyle(Label), toneText(tone)])
+                if let detail = description {
+                    Text(detail, style: [textStyle(BodySm), textColor(Muted)])
+                }
+            }
+        }
+    }
+}
+
+/// Says that a value was changed from where it started, with what it was.
+/// Put an Undo button in `undo`.
+export component ChangeNote(
+    message: String,
+    previous: String? = none,
+    tone: Tone = Info,
+    block: Bool = false,
+    undo: View?
+) {
+    view {
+        if block {
+            Column(
+                style: toneBox(tone),
+                radius: radius.sm,
+                padding: space.sm,
+                gap: space.s2,
+                part: change
+            ) {
+                Row(justify: start, gap: space.sm) {
+                    Text(message, style: [textStyle(BodySm), toneText(tone)])
+                    slot undo
+                }
+                if let was = previous {
+                    Text(was, style: [textStyle(Caption), toneText(tone)])
+                }
+            }
+        } else {
+            Column(gap: space.s2, part: change) {
+                Row(justify: start, gap: space.sm) {
+                    Text(message, style: [textStyle(BodySm), toneText(tone)])
+                    slot undo
+                }
+                if let was = previous {
+                    Text(was, style: [textStyle(Caption), textColor(Muted)])
+                }
+            }
+        }
+    }
+}
+
+/// What a list or a panel shows when it has nothing: no results, nothing saved,
+/// nothing added yet. Say what is missing in `title` and what to do next in
+/// `description` or `actions`. `suggestions` holds ways back to a result,
+/// such as filters to remove.
+export component EmptyState(
+    title: String,
+    description: String? = none,
+    size: Size = Md,
+    carded: Bool = false,
+    actions: View?,
+    suggestions: View?
+) {
+    view {
+        Column(
+            align: center,
+            gap: space.sm,
+            padding: match size {
+                Sm => space.md
+                Md => space.xl
+                Lg => space.s48
+            },
+            radius: radius.lg,
+            background: if carded { colors.sunken } else { colors.surface },
+            part: empty
+        ) {
+            Title(title, level: 3, style: titleStyle(H4), textAlign: center)
+            if let detail = description {
+                Text(detail, style: [textStyle(BodySm), textColor(Muted)], textAlign: center)
+            }
+            Row(justify: center, gap: space.sm) {
+                slot suggestions
+            }
+            Row(justify: center, gap: space.sm) {
+                slot actions
+            }
+        }
+    }
+}
+
+/// The shape of a placeholder.
+export type Shape = Line | Block | Circle
+
+/// A grey placeholder where content is loading. `size` is the height of a
+/// line or a block and the width of a circle. A line or a block fills its
+/// parent unless it is given a `width`. Pair a group of them with one
+/// `Spinner("Loading…")`, which is what gets announced.
+export component Skeleton(shape: Shape = Line, size: Length = 12px, width: Length? = none) {
+    let across = match shape {
+        Line => width
+        Block => width
+        Circle => size
+    }
+
+    view {
+        if let fixed = across {
+            Column(
+                width: fixed,
+                height: size,
+                radius: match shape {
+                    Line => radius.sm
+                    Block => radius.md
+                    Circle => radius.pill
+                },
+                background: colors.borderSubtle,
+                part: skeleton
+            ) {}
+        } else {
+            Column(
+                height: size,
+                radius: match shape {
+                    Line => radius.sm
+                    Block => radius.md
+                    Circle => radius.pill
+                },
+                background: colors.borderSubtle,
+                part: skeleton
+            ) {}
+        }
+    }
+}

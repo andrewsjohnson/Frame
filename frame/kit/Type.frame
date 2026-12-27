@@ -1,0 +1,101 @@
+import { Kit } from "./Tokens"
+
+/// The step of the type scale for running text.
+export type TextVariant = Body | BodySm | Caption | Label | Eyebrow | Overline
+
+/// The step of the type scale for a heading. It sets the look only. The
+/// heading's level is `Title`'s own `level:`.
+export type TitleVariant = Display | H1 | H2 | H3 | H4
+
+/// How strongly text stands out from the page.
+export type Emphasis = Primary | Secondary | Muted
+
+/// One place for the size, weight and line height of running text.
+/// `Text("Updated a moment ago", style: [textStyle(Caption), textColor(Muted)])`
+export fn textStyle(variant: TextVariant) -> Style<Text> = match variant {
+    Body => style {
+        fontSize: 16px
+        lineHeight: 24px
+        weight: regular
+        letterSpacing: 0px
+    }
+    BodySm => style {
+        fontSize: 14px
+        lineHeight: 20px
+        weight: regular
+        letterSpacing: 0px
+    }
+    Caption => style {
+        fontSize: 12px
+        lineHeight: 16px
+        weight: regular
+        letterSpacing: 0px
+    }
+    Label => style {
+        fontSize: 14px
+        lineHeight: 20px
+        weight: semibold
+        letterSpacing: 0px
+    }
+    Eyebrow => style {
+        fontSize: 12px
+        lineHeight: 16px
+        weight: semibold
+        letterSpacing: 1px
+    }
+    Overline => style {
+        fontSize: 11px
+        lineHeight: 16px
+        weight: bold
+        letterSpacing: 1px
+    }
+}
+
+/// The content color step for text.
+export fn textColor(emphasis: Emphasis) -> Style<Text> = style {
+    color: match emphasis {
+        Primary => colors.text
+        Secondary => colors.secondary
+        Muted => colors.muted
+    }
+}
+
+/// The look of a heading. Pair it with the level the page outline needs:
+/// `Title("Settings", level: 1, style: titleStyle(H2))`
+export fn titleStyle(variant: TitleVariant) -> Style<Title> = match variant {
+    Display => style {
+        fontSize: 36px
+        lineHeight: 44px
+        weight: bold
+        color: colors.text
+        margin: 0px
+    }
+    H1 => style {
+        fontSize: 30px
+        lineHeight: 36px
+        weight: bold
+        color: colors.text
+        margin: 0px
+    }
+    H2 => style {
+        fontSize: 24px
+        lineHeight: 32px
+        weight: bold
+        color: colors.text
+        margin: 0px
+    }
+    H3 => style {
+        fontSize: 20px
+        lineHeight: 28px
+        weight: semibold
+        color: colors.text
+        margin: 0px
+    }
+    H4 => style {
+        fontSize: 16px
+        lineHeight: 24px
+        weight: semibold
+        color: colors.text
+        margin: 0px
+    }
+}

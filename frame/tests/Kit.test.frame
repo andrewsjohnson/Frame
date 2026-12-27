@@ -1,0 +1,40 @@
+import "../kit/Gallery.frame"
+
+test "The gallery shows each group of the Kit" {
+    mount Gallery()
+    expect Title("Kit gallery")
+    expect Title("Type")
+    expect Title("Buttons")
+    expect Title("Feedback")
+    expect Title("Cards and facts")
+    expect Title("Empty and loading")
+    expect Text("A banner says where you are")
+    expect Text("99+")
+    expect Text("JR")
+    expect Text("—")
+    expect disabled Button("Turned off")
+}
+
+test "A callout's action can dismiss it" {
+    mount Gallery()
+    expect Text("Check before you continue")
+    press "Dismiss"
+    expect absent Text("Check before you continue")
+    expect Text("Something went wrong")
+}
+
+test "Undo in a change note puts the value back" {
+    mount Gallery()
+    expect Text("Value changed from 30 to 60.")
+    expect Text("Was: 30")
+    press "Undo"
+    expect absent Text("Value changed from 30 to 60.")
+    expect state.amount == 30
+}
+
+test "The add row and a card header follow the same state" {
+    mount Gallery()
+    expect Text("1 items")
+    press "Add item · to this group"
+    expect Text("2 items")
+}

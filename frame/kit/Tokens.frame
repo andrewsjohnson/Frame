@@ -1,0 +1,205 @@
+/// The Kit's tokens. An app changes its look by overriding these names in
+/// its own theme, never by passing a color to a component.
+export theme Kit {
+    colors {
+        page = #f6f7f9
+        raised = #ffffff
+        sunken = #eef0f4
+        inverse = #1d2230
+        onInverse = #ffffff
+        secondary = #3b4152
+        link = #1f4fb0
+        borderSubtle = #e6e9ef
+        borderStrong = #7d8598
+        onSolid = #ffffff
+        neutralSubtle = #eef0f4
+        neutralText = #3b4152
+        neutralSolid = #4a5163
+        neutralBorder = #c9cfda
+        brandSubtle = #ece8f8
+        brandText = #4a3690
+        brandSolid = #5b45a8
+        brandBorder = #c5b9ea
+        infoSubtle = #e6f0fd
+        infoText = #1b4b9c
+        infoSolid = #2259b8
+        infoBorder = #b3cdf5
+        successSubtle = #e3f4ea
+        successText = #17603a
+        successSolid = #1d7446
+        successBorder = #a9d9bd
+        warningSubtle = #fdf1d8
+        warningText = #7a4a00
+        warningSolid = #8a5300
+        warningBorder = #ecc983
+        dangerSubtle = #fdeaea
+        dangerText = #9b1c28
+        dangerSolid = #b42334
+        dangerBorder = #f0b4b9
+    }
+    space {
+        s2 = 2px
+        s6 = 6px
+        s12 = 12px
+        s20 = 20px
+        s40 = 40px
+        s48 = 48px
+    }
+    radius {
+        xl = 24px
+    }
+    dark {
+        colors.page = #0e1017
+        colors.raised = #1d202c
+        colors.sunken = #0b0c12
+        colors.inverse = #f5f6fb
+        colors.onInverse = #151720
+        colors.secondary = #d5dae6
+        colors.link = #9cc0ff
+        colors.borderSubtle = #2b2f3f
+        colors.borderStrong = #8088a0
+        colors.neutralSubtle = #262a38
+        colors.neutralText = #d5dae6
+        colors.neutralBorder = #454b5f
+        colors.brandSubtle = #2a2247
+        colors.brandText = #cbbdf7
+        colors.brandBorder = #4d3f85
+        colors.infoSubtle = #14274a
+        colors.infoText = #a9c8ff
+        colors.infoBorder = #2b4a85
+        colors.successSubtle = #10301f
+        colors.successText = #8fdcae
+        colors.successBorder = #23583b
+        colors.warningSubtle = #3a2a08
+        colors.warningText = #f3cd7a
+        colors.warningBorder = #6b4e12
+        colors.dangerSubtle = #40161a
+        colors.dangerText = #ffb3b8
+        colors.dangerBorder = #7a2a31
+    }
+}
+
+/// What a message or a status means. A tone picks colors. It never stands
+/// alone: pair it with a word.
+export type Tone = Neutral | Brand | Info | Success | Warning | Danger
+
+/// A density step. Never a pixel value.
+export type Size = Sm | Md | Lg
+
+/// A tinted box for a tone: its soft background, its text color and its border.
+export fn toneBox(tone: Tone) -> Style<Column> = match tone {
+    Neutral => style {
+        background: colors.neutralSubtle
+        color: colors.neutralText
+        border: stroke(1px, colors.neutralBorder)
+    }
+    Brand => style {
+        background: colors.brandSubtle
+        color: colors.brandText
+        border: stroke(1px, colors.brandBorder)
+    }
+    Info => style {
+        background: colors.infoSubtle
+        color: colors.infoText
+        border: stroke(1px, colors.infoBorder)
+    }
+    Success => style {
+        background: colors.successSubtle
+        color: colors.successText
+        border: stroke(1px, colors.successBorder)
+    }
+    Warning => style {
+        background: colors.warningSubtle
+        color: colors.warningText
+        border: stroke(1px, colors.warningBorder)
+    }
+    Danger => style {
+        background: colors.dangerSubtle
+        color: colors.dangerText
+        border: stroke(1px, colors.dangerBorder)
+    }
+}
+
+/// The same tinted box for a `Row`.
+export fn toneRow(tone: Tone) -> Style<Row> = match tone {
+    Neutral => style {
+        background: colors.neutralSubtle
+        color: colors.neutralText
+        border: stroke(1px, colors.neutralBorder)
+    }
+    Brand => style {
+        background: colors.brandSubtle
+        color: colors.brandText
+        border: stroke(1px, colors.brandBorder)
+    }
+    Info => style {
+        background: colors.infoSubtle
+        color: colors.infoText
+        border: stroke(1px, colors.infoBorder)
+    }
+    Success => style {
+        background: colors.successSubtle
+        color: colors.successText
+        border: stroke(1px, colors.successBorder)
+    }
+    Warning => style {
+        background: colors.warningSubtle
+        color: colors.warningText
+        border: stroke(1px, colors.warningBorder)
+    }
+    Danger => style {
+        background: colors.dangerSubtle
+        color: colors.dangerText
+        border: stroke(1px, colors.dangerBorder)
+    }
+}
+
+/// A filled box for a tone, for a count or a marker.
+export fn toneSolid(tone: Tone) -> Style<Row> = match tone {
+    Neutral => style {
+        background: colors.neutralSolid
+        color: colors.onSolid
+    }
+    Brand => style {
+        background: colors.brandSolid
+        color: colors.onSolid
+    }
+    Info => style {
+        background: colors.infoSolid
+        color: colors.onSolid
+    }
+    Success => style {
+        background: colors.successSolid
+        color: colors.onSolid
+    }
+    Warning => style {
+        background: colors.warningSolid
+        color: colors.onSolid
+    }
+    Danger => style {
+        background: colors.dangerSolid
+        color: colors.onSolid
+    }
+}
+
+/// A tone's text color on the page or a card.
+export fn toneText(tone: Tone) -> Style<Text> = match tone {
+    Neutral => style {
+        color: colors.neutralText
+    }
+    Brand => style {
+        color: colors.brandText
+    }
+    Info => style {
+        color: colors.infoText
+    }
+    Success => style {
+        color: colors.successText
+    }
+    Warning => style {
+        color: colors.warningText
+    }
+    Danger => style {
+        color: colors.dangerText
+    }
+}
