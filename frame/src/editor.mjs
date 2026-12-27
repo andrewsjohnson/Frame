@@ -9,7 +9,7 @@ import {
   resourceType,
   serverWidgets
 } from './check.mjs'
-import { allErrors, maxErrors, parse, quotedInterpolation, showType, stringEnd } from './parser.mjs'
+import { allErrors, parse, quotedInterpolation, showType, stringEnd } from './parser.mjs'
 import { serverFunctionNames } from './project.mjs'
 
 // Preserve UTF-16 offsets even in an incomplete line. Retain expressions in
@@ -426,8 +426,20 @@ function symbolTable(source, code, from, ir) {
   }
   const actionInputs = new Set()
   let match
+  // What opens a block is written after the last brace before it, or after
+  // an action's effects such as !{State}. Reading only that keeps the cost of
+  // a block to its own heading, however much text comes before. One pass
+  // finds every brace, so no block searches back for the ones before it.
+  const braces = [...before.matchAll(/[{}]/g)].map((m) => m.index)
+  let passed = 0
   for (const frame of stack.filter((x) => x.ch === '{')) {
-    const header = before.slice(0, frame.at)
+    while (passed < braces.length && braces[passed] < frame.at) passed++
+    let last = passed - 1
+    if (last >= 0 && before[braces[last]] === '}' && !before.slice(braces[last] + 1, frame.at).trim()) {
+      while (last >= 0 && before[braces[last]] === '}') last--
+      last--
+    }
+    const header = before.slice(last >= 0 ? braces[last] + 1 : 0, frame.at)
     if (/\bview\s*$/.test(header)) inView = true
     if (/\bedit\s*$/.test(header)) inEdit = true
     if (inAction && /\boptimistic\s*$/.test(header)) inEdit = optimistic = true
@@ -518,8 +530,13 @@ function symbolTable(source, code, from, ir) {
   // During an unfinished callback the parser may have no tree yet.
   // Recover the element type from the first argument of the enclosing call.
   for (const frame of stack.filter((x) => x.ch === '(')) {
-    const name = before.slice(0, frame.at).match(/\b(filter|map|sortBy|reduce)\s*$/)?.[1]
-    if (!name) continue
+    // The word straight before the parenthesis, read back from it.
+    let stop = frame.at
+    while (stop > 0 && /\s/.test(before[stop - 1])) stop--
+    let start = stop
+    while (start > 0 && /\w/.test(before[start - 1])) start--
+    const name = before.slice(start, stop)
+    if (!['filter', 'map', 'sortBy', 'reduce'].includes(name)) continue
     const chunk = before.slice(frame.at + 1)
     const first = chunk.match(/^\s*(\w+)\s*,/)
     if (!first) continue
@@ -1068,16 +1085,37 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
   if (/\b(?:component|model|fn|state|let|action|type|record|own)\s+$/.test(before) && !explicit && !all)
     return result
   const near = code.slice(0, from)
-  const inStyle = brackets(near)
-    .reverse()
-    .map((x) => near.slice(0, x.at))
-    .map(
-      (t) =>
-        t.match(/\bstyle\s+\w+\s*:\s*(\w+)\s*$/)?.[1] ||
-        t.match(/Style<(\w+)>\s*=\s*style\s*$/)?.[1] ||
-        t.match(/(\w+)\([^()]*style:\s*style\s*$/)?.[1]
-    )
-    .find(Boolean)
+  // The innermost open bracket that a style heading stands before. One pass
+  // notes, for each open bracket, where the brackets before it are, so each
+  // heading is read on its own and not with all the text before it.
+  const open = brackets(near)
+  const marks = []
+  let any = -1,
+    paren = -1,
+    beforeParen = -1,
+    closed = -1
+  for (const m of near.matchAll(/[\[\]{}()]/g)) {
+    while (marks.length < open.length && open[marks.length].at === m.index)
+      marks.push({ any, paren, beforeParen, closed })
+    if (m[0] === '(') {
+      beforeParen = any
+      paren = m.index
+    }
+    if (m[0] === ')') closed = m.index
+    any = m.index
+  }
+  let inStyle
+  for (let i = marks.length - 1; i >= 0 && !inStyle; i--) {
+    const mark = marks[i]
+    const heading = near.slice(mark.any + 1, open[i].at)
+    inStyle =
+      heading.match(/\bstyle\s+\w+\s*:\s*(\w+)\s*$/)?.[1] ||
+      heading.match(/Style<(\w+)>\s*=\s*style\s*$/)?.[1] ||
+      // Name(... style: style, with no parenthesis after the one that opens it.
+      (mark.paren > mark.closed && /style:\s*style\s*$/.test(heading)
+        ? near.slice(mark.beforeParen + 1, mark.paren).match(/(\w+)$/)?.[1]
+        : undefined)
+  }
   const cssTarget = inStyle ?? call?.def?.name
   const addProperties = (name) => {
     for (const [key, type] of Object.entries(styleProperties))
@@ -1728,7 +1766,7 @@ export function diagnostics(source, { ir, error } = {}) {
     }
     return at - shift
   }
-  for (let round = 0; round < 5 && found.length < maxErrors; round++) {
+  for (let round = 0; round < 5; round++) {
     if (!error) {
       try {
         compile(working, { wasm: false })
@@ -1767,5 +1805,5 @@ export function diagnostics(source, { ir, error } = {}) {
     repairs.sort((a, b) => a.at - b.at)
     error = null
   }
-  return found.sort((a, b) => a.at - b.at).slice(0, maxErrors)
+  return found.sort((a, b) => a.at - b.at)
 }

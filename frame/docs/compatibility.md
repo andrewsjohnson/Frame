@@ -23,7 +23,7 @@ These controls are new. A program that already declares a component with one of 
 
 ## Several problems in one check
 
-A failed check can now print more than one problem, up to twelve. Each keeps its code and its `file:line:column` heading, and the exit status is unchanged. A script that expects one heading per run should read them all. A caught compiler error is still the first problem. Its optional `additional` list holds the others. See [the editor guide](editor.md#several-problems-at-once).
+A failed check can now print more than one problem. It prints every independent one. Each keeps its code and its `file:line:column` heading, and the exit status is unchanged. A script that expects one heading per run should read them all. A caught compiler error is still the first problem. Its optional `additional` list holds the others. See [the editor guide](editor.md#several-problems-at-once).
 
 ## Quotes inside interpolation
 

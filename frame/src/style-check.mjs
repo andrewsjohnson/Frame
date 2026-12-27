@@ -257,8 +257,8 @@ export function designChecker(ir, widgets) {
         const x = e.value
         if (
           (type === 'Opacity' && (x < 0 || x > 1)) ||
-          (type === 'Scale' && (x < 0 || x > 10)) ||
-          (type === 'Columns' && (x < 1 || x > 64))
+          (type === 'Scale' && x < 0) ||
+          (type === 'Columns' && x < 1)
         )
           bad(e, 'Value outside the range for ' + prop, 'E0802')
         css = styleScalar(type, x)

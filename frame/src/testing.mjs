@@ -110,7 +110,6 @@ function tree(ir, options) {
     root,
     widgets = []
   function create(name, props, path) {
-    if (instances.size >= 512) throw Error('Too many mounted components')
     const m = mount(ir, { ...options, name, props, instancePath: path })
     instances.set(path, m)
     m.subscribe(() => {

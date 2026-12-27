@@ -456,7 +456,6 @@ export function createLivePreview(React, ir, options = {}, prior) {
     return true
   }
   function stage(name, props, path) {
-    if (active.size >= 512) throw Error('Live preview exceeds 512 components')
     const previous = saved.get(path)
     saved.delete(path)
     const m = mount(ir, {

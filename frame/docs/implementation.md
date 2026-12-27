@@ -82,7 +82,7 @@ const b = mount(ir, options)
 // Dispose each machine when its host unmounts.
 ```
 
-The checked source must opt in with [a sharing policy](language.md#freshness-and-retention). Each key contains the provider identity, source name, declared parameter and response shapes, and evaluated argument values. Use a separate cache or provider when the user or dataset changes. Never share a pool between server requests. The pool coalesces overlapping reads, validates before storing, retains at most 128 successful keys by default and evicts the oldest stored entry first. Its capacity is configurable from 1 to 4096. Expiration is checked on access. The host may supply a millisecond `now` function for tests.
+The checked source must opt in with [a sharing policy](language.md#freshness-and-retention). Each key contains the provider identity, source name, declared parameter and response shapes, and evaluated argument values. Use a separate cache or provider when the user or dataset changes. Never share a pool between server requests. The pool coalesces overlapping reads, validates before storing, retains at most 128 successful keys by default and evicts the oldest stored entry first. Its capacity can be set to 1 or more. Expiration is checked on access. The host may supply a millisecond `now` function for tests.
 
 Use `getSnapshot().resources[name]` to read `refreshing` and `refreshError`. `onResource` receives `hydrated`, `network`, `joined` and `cached` phases in addition to ordinary lifecycle events. A shared operation has one provider signal and individual consumer identities. A host can provide `focusTarget` or call `machine.focus()`. The browser listens on the window while an opted-in machine is active. Replaying a checkpoint never consults or updates a live provider cache.
 
@@ -264,7 +264,7 @@ The inspector reads `styleRows(node, source, ir, theme, mode)`. It maps the chos
 
 `serve(file, port)` in `src/dev.mjs` binds to the loopback interface. It watches the entry and imported files, survives atomic saves, and tracks missing files after an import fails. A read-only EventSource stream at `/events` carries JSON with an `ir` or `error` property. Each browser tab owns its own state. The [project compiler](modules.md) reuses unchanged parses, then links and checks the full graph. The client receives complete typed programs. On reconnect during a broken edit, it also receives the last working program when available.
 
-`createLivePreview(React, ir, options, prior)` stages an entire visible tree before replacing the previous session. It walks up to 512 component instances. The newly created host adopts those instances during mount. The caller owns disposal of the prior session once staging succeeds. Invalid edits leave the prior session running. For example, with a React root that the host already created, use the following function for each valid source edit.
+`createLivePreview(React, ir, options, prior)` stages an entire visible tree before replacing the previous session. It walks every component instance in the tree. The newly created host adopts those instances during mount. The caller owns disposal of the prior session once staging succeeds. Invalid edits leave the prior session running. For example, with a React root that the host already created, use the following function for each valid source edit.
 
 ```js
 let live
@@ -320,7 +320,7 @@ debug.dispose()
 
 Checkpoints hold immutable state and its field types, indexed by live component paths. They also capture the evaluated arguments and tagged value of each resource. Restoring a loading step pauses the read until an explicit retry or change in arguments. A completed step restores its actual response or failure. Seeking never reissues the recorded request. The event metadata holds a source position and a data diff. Frames share unchanged state. No derived geometry, DOM elements, external promises or event handlers enter the checkpoint. Restoring builds a new host from the current program and the captured data. This recomputes derived results and makes new callbacks. Stored function closures never run during replay. No-op updates and rolled-back edits add no steps. Source edits use the separate hot reload mechanism.
 
-A branch is a pointer to its latest frame. Prior frames are shared across branches. IDs remain stable when old frames expire. The global retention limit defaults to 100 and can be set from 2 to 1,000 with `options.limit`. A history slider position is an index within the selected branch, whereas `seek` takes a stable ID. The oldest remaining step may no longer be the initial state. Large state values can still use substantial memory.
+A branch is a pointer to its latest frame. Prior frames are shared across branches. IDs remain stable when old frames expire. The global retention limit defaults to 100 and can be set to 2 or more with `options.limit`. A history slider position is an index within the selected branch, whereas `seek` takes a stable ID. The oldest remaining step may no longer be the initial state. Large state values can still use substantial memory.
 
 
 ## What the development tools hide
