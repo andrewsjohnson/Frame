@@ -191,7 +191,7 @@ test('reject invalid shapes, duplicate keys, overflow and edits that cannot publ
   assert.throws(() => setup(simple, { input: [all[0], all[0]] }), { code: 'R0602' })
   assert.throws(() => setup(simple, { input: [{ ...all[0], live: 1 }] }), /Bool/)
   assert.throws(() => setup(simple, { input: records(1365) }), { code: 'R0601' })
-  assert.throws(() => setup(simple, { input: records(2049) }), /List/)
+  assert.throws(() => setup(simple, { input: records(50001) }), /List/)
   const { tree, errors } = setup(
     simple.replace('Title("Count {active}")', 'Title("Quotient {12 / active}")'),
     { input: all }

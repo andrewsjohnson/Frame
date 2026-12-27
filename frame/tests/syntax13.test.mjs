@@ -208,7 +208,9 @@ test('fixtures construct typed nested lists, records, generic variants, colors a
     'Pair([],[]) + Empty'
   ])
     assert.throws(() => value(text), FrameError)
-  assert.throws(() => value('Data([' + 'Item(1,"A",#ffffff),'.repeat(2049) + '])'), { code: 'E1310' })
+  // A list past the old limit of 2,048 is data like any other. A test file's
+  // own size limit is reached long before the list limit.
+  assert.equal(value('Data([' + 'Item(1,"A",#ffffff),'.repeat(2049) + '])').values[0].length, 2049)
   invalid(testBody('expect state.number == -2147483649'), 'E1310')
   invalid(testBody('expect state.number == 1px'), 'E1310')
   invalid(testBody('expect state.number == 1+2'), 'E1300')
