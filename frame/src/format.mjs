@@ -303,7 +303,10 @@ export function formatFrame(source, { test = false, indent = 4, lineWidth = 100 
     return output
   } catch (error) {
     if (error instanceof RangeError)
-      throw new FrameError('E0102', 'Expression nesting limit exceeded while formatting')
+      throw Object.assign(
+        new FrameError('E0102', 'Expression nesting limit exceeded while formatting'),
+        { cause: error }
+      )
     throw error
   }
 }

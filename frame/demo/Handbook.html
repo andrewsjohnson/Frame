@@ -1676,7 +1676,7 @@ component Preview(note: Note?) {
         Button(&quot;Pick&quot;, onPress: pick, enabled: note != none)
     }
 }</code></pre></div><p>In JavaScript a missing value is <code>null</code>. The host can also leave out an optional component input or record field. Frame ignores record fields that the program does not declare and still checks every declared one.</p>
-<p>Use <code>match</code> for a variant type or for text. A text match compares quoted cases in order and needs <code>else</code>, because any other String can arrive.</p>
+<p>Use <code>match</code> for a variant type or for text. A text match needs <code>else</code>, because any other String can arrive. One that produces a value reads its subject once and looks the case up, so a match with thousands of cases costs the same as one with three. One that draws views tests its cases in order.</p>
 <div class="block"><div class="codebar"><span>frame</span><button type="button" class="copy">Copy</button></div><pre tabindex="0"><code>component Status(phase: String = &quot;open&quot;, owner: String = &quot;&quot;) {
     view {
         Title(
@@ -5843,7 +5843,7 @@ export function invalidateCatalog(client, scope) {
 <p><code>node benchmarks/react/compiler-scale.mjs</code> builds programs that grow in one way at a time and times them at 2,000, 4,000, 8,000 and 16,000 of that thing. Time that doubles when the size doubles is in step. The results are in <code>benchmarks/react/measurements/compiler-scale</code>. When a case grows faster than that, the fix is the algorithm, not a limit.</p>
 <p>Two things are not size limits and still stop a program:</p>
 <ul>
-<li><strong>Depth.</strong> Each pass of the compiler and the runtime follows nested code on the JavaScript call stack, and a chain such as <code>a + b + c</code> counts as nesting. Past the depth the host allows, the compiler reports <code>Expression nesting limit exceeded</code> in place of a crash. The measured depths are in the same folder.</li>
+<li><strong>Depth.</strong> A run of operators such as <code>a + b + c</code> and a text match that produces a value are held as lists, so they can be any length. Code that is truly nested is followed on the JavaScript call stack by each pass of the compiler and the runtime: parentheses, a call inside a call, a chain of method calls, a container inside a container and an <code>else if</code> ladder. Past the depth the host allows, the compiler reports <code>Expression nesting limit exceeded</code> in place of a crash. The measured depths are in the same folder.</li>
 <li><strong>Runtime bounds.</strong> One update's work, a list, a text and a view each have a <a href="#language--long-lists">bound that keeps an update short</a>. Those belong to the running program, not to the compiler.</li>
 </ul>
 <h2 id="implementation--verification">Verification</h2>
@@ -13336,6 +13336,12 @@ function limited(text) {
   if (text === undefined || text.length > 65536) throw Error('Text exceeds 65536 characters')
   return text
 }
+const caseIndexes = new WeakMap()
+function caseIndex(node) {
+  let index = caseIndexes.get(node)
+  if (!index) caseIndexes.set(node, (index = new Map(node.arms.map((arm, i) => [arm.text, i]))))
+  return index
+}
 const scalarBuiltins = {
   ...timeBuiltins,
   contains: (text, part) => text.includes(part),
@@ -14067,6 +14073,25 @@ function engine(ir, extensions, useWasm, readHost, observer) {
         if (typeof result === 'string' && result.length > 65536)
           throw Error('Text exceeds 65536 characters')
         return result
+      }
+      case 'chain': {
+        if ((fuel -= e.links.length - 1) < 0)
+          throw Error('Work limit reached during this update. To join two lists, use lookup.')
+        let a = run(e.first)
+        for (const link of e.links) {
+          if (link.op === '??') a ??= run(link.b)
+          else if (link.op === '&&') a &&= run(link.b)
+          else if (link.op === '||') a ||= run(link.b)
+          else {
+            a = binary(link.op, a, run(link.b), link.float)
+            if (typeof a === 'string' && a.length > 65536) throw Error('Text exceeds 65536 characters')
+          }
+        }
+        return a
+      }
+      case 'cases': {
+        const arm = e.arms[caseIndex(e).get(run(e.value))]
+        return run(arm ? arm.body : e.no)
       }
       case 'call': {
         const args = e.args.map((a) => run(a.value))
@@ -15890,6 +15915,12 @@ function limited(text) {
   if (text === undefined || text.length > 65536) throw Error('Text exceeds 65536 characters')
   return text
 }
+const caseIndexes = new WeakMap()
+function caseIndex(node) {
+  let index = caseIndexes.get(node)
+  if (!index) caseIndexes.set(node, (index = new Map(node.arms.map((arm, i) => [arm.text, i]))))
+  return index
+}
 const scalarBuiltins = {
   ...timeBuiltins,
   contains: (text, part) => text.includes(part),
@@ -16165,6 +16196,24 @@ function localEngine(ir, wasm, observer) {
         if (e.op === '||') return a || evaluate(e.b, env)
         const result = scalarBinary(e.op, a, evaluate(e.b, env), undefined, e.float)
         return typeof result === 'string' ? text(result) : result
+      }
+      case 'chain': {
+        if ((fuel -= e.links.length - 1) < 0) throw Error('Work limit reached during this update.')
+        let a = evaluate(e.first, env)
+        for (const link of e.links) {
+          if (link.op === '??') a ??= evaluate(link.b, env)
+          else if (link.op === '&&') a &&= evaluate(link.b, env)
+          else if (link.op === '||') a ||= evaluate(link.b, env)
+          else {
+            a = scalarBinary(link.op, a, evaluate(link.b, env), undefined, link.float)
+            if (typeof a === 'string') text(a)
+          }
+        }
+        return a
+      }
+      case 'cases': {
+        const arm = e.arms[caseIndex(e).get(evaluate(e.value, env))]
+        return evaluate(arm ? arm.body : e.no, env)
       }
       case 'format': {
         let value = ''
@@ -17223,6 +17272,12 @@ function limited(text) {
   if (text === undefined || text.length > 65536) throw Error('Text exceeds 65536 characters')
   return text
 }
+const caseIndexes = new WeakMap()
+function caseIndex(node) {
+  let index = caseIndexes.get(node)
+  if (!index) caseIndexes.set(node, (index = new Map(node.arms.map((arm, i) => [arm.text, i]))))
+  return index
+}
 const scalarBuiltins = {
   ...timeBuiltins,
   contains: (text, part) => text.includes(part),
@@ -17498,6 +17553,24 @@ function localEngine(ir, wasm, observer) {
         if (e.op === '||') return a || evaluate(e.b, env)
         const result = scalarBinary(e.op, a, evaluate(e.b, env), undefined, e.float)
         return typeof result === 'string' ? text(result) : result
+      }
+      case 'chain': {
+        if ((fuel -= e.links.length - 1) < 0) throw Error('Work limit reached during this update.')
+        let a = evaluate(e.first, env)
+        for (const link of e.links) {
+          if (link.op === '??') a ??= evaluate(link.b, env)
+          else if (link.op === '&&') a &&= evaluate(link.b, env)
+          else if (link.op === '||') a ||= evaluate(link.b, env)
+          else {
+            a = scalarBinary(link.op, a, evaluate(link.b, env), undefined, link.float)
+            if (typeof a === 'string') text(a)
+          }
+        }
+        return a
+      }
+      case 'cases': {
+        const arm = e.arms[caseIndex(e).get(evaluate(e.value, env))]
+        return evaluate(arm ? arm.body : e.no, env)
       }
       case 'format': {
         let value = ''
@@ -18556,6 +18629,12 @@ function limited(text) {
   if (text === undefined || text.length > 65536) throw Error('Text exceeds 65536 characters')
   return text
 }
+const caseIndexes = new WeakMap()
+function caseIndex(node) {
+  let index = caseIndexes.get(node)
+  if (!index) caseIndexes.set(node, (index = new Map(node.arms.map((arm, i) => [arm.text, i]))))
+  return index
+}
 const scalarBuiltins = {
   ...timeBuiltins,
   contains: (text, part) => text.includes(part),
@@ -18831,6 +18910,24 @@ function localEngine(ir, wasm, observer) {
         if (e.op === '||') return a || evaluate(e.b, env)
         const result = scalarBinary(e.op, a, evaluate(e.b, env), undefined, e.float)
         return typeof result === 'string' ? text(result) : result
+      }
+      case 'chain': {
+        if ((fuel -= e.links.length - 1) < 0) throw Error('Work limit reached during this update.')
+        let a = evaluate(e.first, env)
+        for (const link of e.links) {
+          if (link.op === '??') a ??= evaluate(link.b, env)
+          else if (link.op === '&&') a &&= evaluate(link.b, env)
+          else if (link.op === '||') a ||= evaluate(link.b, env)
+          else {
+            a = scalarBinary(link.op, a, evaluate(link.b, env), undefined, link.float)
+            if (typeof a === 'string') text(a)
+          }
+        }
+        return a
+      }
+      case 'cases': {
+        const arm = e.arms[caseIndex(e).get(evaluate(e.value, env))]
+        return evaluate(arm ? arm.body : e.no, env)
       }
       case 'format': {
         let value = ''
@@ -20331,7 +20428,7 @@ function createLocalComponent(React, ir, plan, options, helpers) {
   }
 }
 
-const program = {"entry":"Editor","components":[{"at":103,"name":"Editor","params":[],"fields":[{"at":135,"name":"title","k":"state","value":{"k":"format","parts":["High tide"],"at":149,"type":"String"},"type":"String"},{"at":165,"name":"draft","k":"state","value":{"k":"format","parts":["Blue hour"],"at":179,"type":"String"},"type":"String"}],"actions":[{"at":196,"name":"save","params":[],"single":true,"steps":[{"k":"let","at":227,"name":"proposed","value":{"k":"call","at":248,"name":"trim","args":[{"at":242,"name":"text","value":{"k":"ref","path":["draft"],"at":242,"type":"String"}}],"target":"builtin","type":"String"},"type":"String"},{"k":"optimistic","at":263,"changes":[{"at":288,"target":{"k":"ref","at":288,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":296,"path":["proposed"],"type":"String"}}]},{"k":"await","at":323,"name":"accepted","value":{"k":"call","at":348,"name":"titles.save","args":[{"at":360,"name":"value","value":{"k":"ref","at":360,"path":["proposed"],"type":"String"}}],"target":"mutation","type":"String"},"recover":{"k":"recover","at":370,"arms":[{"name":"Conflict","names":[],"body":{"k":"format","parts":["The title changed elsewhere. Your draft is still here."],"at":409,"type":"String"},"at":392,"fail":true},{"name":"ReadOnly","names":[],"body":{"k":"format","parts":["The document is read only."],"at":495,"type":"String"},"at":478,"fail":true}],"failureType":"Refusal"},"type":"String"},{"k":"edit","at":542,"changes":[{"at":561,"target":{"k":"ref","at":561,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":569,"path":["accepted"],"type":"String"}}],"confirms":true}]}],"views":[{"k":"widget","at":614,"name":"Title","args":[{"at":620,"name":"text","value":{"k":"ref","at":620,"path":["title"],"type":"String"}}]},{"k":"widget","at":635,"name":"TextField","args":[{"at":645,"name":"label","value":{"k":"format","parts":["Draft"],"at":645,"type":"String"}},{"at":654,"name":"value","value":{"k":"bind","at":654,"ref":{"k":"ref","at":659,"path":["draft"],"type":"String"},"type":"Binding\u003cString>"}}]},{"k":"widget","at":674,"name":"Button","args":[{"at":694,"name":"label","value":{"k":"format","parts":["Save"],"at":694,"type":"String"}},{"at":714,"name":"onPress","value":{"k":"ref","at":723,"path":["save"],"type":"Action"}},{"at":741,"name":"enabled","value":{"k":"binary","at":786,"op":"&&","a":{"k":"binary","at":764,"op":"&&","a":{"k":"unary","at":750,"op":"!","a":{"k":"ref","at":751,"path":["save","pending"],"type":"Bool"},"type":"Bool"},"b":{"k":"binary","at":780,"op":"!=","a":{"k":"call","at":773,"name":"trim","args":[{"at":767,"name":"text","value":{"k":"ref","path":["draft"],"at":767,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"format","parts":[],"at":783,"type":"String"},"type":"Bool"},"type":"Bool"},"b":{"k":"binary","at":802,"op":"!=","a":{"k":"call","at":795,"name":"trim","args":[{"at":789,"name":"text","value":{"k":"ref","path":["draft"],"at":789,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"ref","at":805,"path":["title"],"type":"String"},"type":"Bool"},"type":"Bool"}}]},{"k":"if","at":829,"test":{"k":"ref","at":832,"path":["save","pending"],"type":"Bool"},"yes":[{"k":"widget","at":859,"name":"Text","args":[{"at":864,"name":"text","value":{"k":"format","parts":["Waiting for a reply…"],"at":864,"type":"String"}}]}],"no":[]},{"k":"if","at":906,"capture":"message","test":{"k":"ref","at":923,"path":["save","error"],"type":"?\u003cString>"},"yes":[{"k":"widget","at":948,"name":"ErrorText","args":[{"at":958,"name":"text","value":{"k":"ref","at":958,"path":["message"],"type":"String"}}]}],"no":[]}],"owns":[],"placement":"client"}],"functions":[],"sources":[{"at":36,"name":"titles.save","params":[{"at":62,"name":"value","type":"String","init":null}],"result":"String","mutation":true,"invalidates":[],"failureType":"Refusal"}],"records":[],"unions":[{"name":"Refusal","param":null,"at":0,"variants":[{"at":15,"name":"Conflict","types":[]},{"at":26,"name":"ReadOnly","types":[]}]}]}
+const program = {"entry":"Editor","components":[{"at":103,"name":"Editor","params":[],"fields":[{"at":135,"name":"title","k":"state","value":{"k":"format","parts":["High tide"],"at":149,"type":"String"},"type":"String"},{"at":165,"name":"draft","k":"state","value":{"k":"format","parts":["Blue hour"],"at":179,"type":"String"},"type":"String"}],"actions":[{"at":196,"name":"save","params":[],"single":true,"steps":[{"k":"let","at":227,"name":"proposed","value":{"k":"call","at":248,"name":"trim","args":[{"at":242,"name":"text","value":{"k":"ref","path":["draft"],"at":242,"type":"String"}}],"target":"builtin","type":"String"},"type":"String"},{"k":"optimistic","at":263,"changes":[{"at":288,"target":{"k":"ref","at":288,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":296,"path":["proposed"],"type":"String"}}]},{"k":"await","at":323,"name":"accepted","value":{"k":"call","at":348,"name":"titles.save","args":[{"at":360,"name":"value","value":{"k":"ref","at":360,"path":["proposed"],"type":"String"}}],"target":"mutation","type":"String"},"recover":{"k":"recover","at":370,"arms":[{"name":"Conflict","names":[],"body":{"k":"format","parts":["The title changed elsewhere. Your draft is still here."],"at":409,"type":"String"},"at":392,"fail":true},{"name":"ReadOnly","names":[],"body":{"k":"format","parts":["The document is read only."],"at":495,"type":"String"},"at":478,"fail":true}],"failureType":"Refusal"},"type":"String"},{"k":"edit","at":542,"changes":[{"at":561,"target":{"k":"ref","at":561,"path":["title"],"type":"String"},"op":"=","value":{"k":"ref","at":569,"path":["accepted"],"type":"String"}}],"confirms":true}]}],"views":[{"k":"widget","at":614,"name":"Title","args":[{"at":620,"name":"text","value":{"k":"ref","at":620,"path":["title"],"type":"String"}}]},{"k":"widget","at":635,"name":"TextField","args":[{"at":645,"name":"label","value":{"k":"format","parts":["Draft"],"at":645,"type":"String"}},{"at":654,"name":"value","value":{"k":"bind","at":654,"ref":{"k":"ref","at":659,"path":["draft"],"type":"String"},"type":"Binding\u003cString>"}}]},{"k":"widget","at":674,"name":"Button","args":[{"at":694,"name":"label","value":{"k":"format","parts":["Save"],"at":694,"type":"String"}},{"at":714,"name":"onPress","value":{"k":"ref","at":723,"path":["save"],"type":"Action"}},{"at":741,"name":"enabled","value":{"k":"chain","at":786,"first":{"k":"unary","at":750,"op":"!","a":{"k":"ref","at":751,"path":["save","pending"],"type":"Bool"},"type":"Bool"},"links":[{"at":764,"op":"&&","b":{"k":"binary","at":780,"op":"!=","a":{"k":"call","at":773,"name":"trim","args":[{"at":767,"name":"text","value":{"k":"ref","path":["draft"],"at":767,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"format","parts":[],"at":783,"type":"String"},"type":"Bool"},"type":"Bool"},{"at":786,"op":"&&","b":{"k":"binary","at":802,"op":"!=","a":{"k":"call","at":795,"name":"trim","args":[{"at":789,"name":"text","value":{"k":"ref","path":["draft"],"at":789,"type":"String"}}],"target":"builtin","type":"String"},"b":{"k":"ref","at":805,"path":["title"],"type":"String"},"type":"Bool"},"type":"Bool"}],"type":"Bool"}}]},{"k":"if","at":829,"test":{"k":"ref","at":832,"path":["save","pending"],"type":"Bool"},"yes":[{"k":"widget","at":859,"name":"Text","args":[{"at":864,"name":"text","value":{"k":"format","parts":["Waiting for a reply…"],"at":864,"type":"String"}}]}],"no":[]},{"k":"if","at":906,"capture":"message","test":{"k":"ref","at":923,"path":["save","error"],"type":"?\u003cString>"},"yes":[{"k":"widget","at":948,"name":"ErrorText","args":[{"at":958,"name":"text","value":{"k":"ref","at":958,"path":["message"],"type":"String"}}]}],"no":[]}],"owns":[],"placement":"client"}],"functions":[],"sources":[{"at":36,"name":"titles.save","params":[{"at":62,"name":"value","type":"String","init":null}],"result":"String","mutation":true,"invalidates":[],"failureType":"Refusal"}],"records":[],"unions":[{"name":"Refusal","param":null,"at":0,"variants":[{"at":15,"name":"Conflict","types":[]},{"at":26,"name":"ReadOnly","types":[]}]}]}
 
 
 

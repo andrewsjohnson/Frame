@@ -1,6 +1,6 @@
 import { collationKey } from './collation.mjs'
 import { numberText } from './number-text.mjs'
-import { scalarBinary, scalarBuiltins, loadScalarModule } from './scalar.mjs'
+import { scalarBinary, scalarBuiltins, loadScalarModule, caseIndex } from './scalar.mjs'
 import { collectionPass } from './collections.mjs'
 import { allSteps, normalize, listValue, selectArm } from './values.mjs'
 import { settleControl } from './controls.mjs'
@@ -349,6 +349,26 @@ export function engine(ir, extensions, useWasm, readHost, observer) {
         if (typeof result === 'string' && result.length > 65536)
           throw Error('Text exceeds 65536 characters')
         return result
+      }
+      case 'chain': {
+        // Each operator counts as one step of work, as it does on its own.
+        if ((fuel -= e.links.length - 1) < 0)
+          throw Error('Work limit reached during this update. To join two lists, use lookup.')
+        let a = run(e.first)
+        for (const link of e.links) {
+          if (link.op === '??') a ??= run(link.b)
+          else if (link.op === '&&') a &&= run(link.b)
+          else if (link.op === '||') a ||= run(link.b)
+          else {
+            a = binary(link.op, a, run(link.b), link.float)
+            if (typeof a === 'string' && a.length > 65536) throw Error('Text exceeds 65536 characters')
+          }
+        }
+        return a
+      }
+      case 'cases': {
+        const arm = e.arms[caseIndex(e).get(run(e.value))]
+        return run(arm ? arm.body : e.no)
       }
       case 'call': {
         const args = e.args.map((a) => run(a.value))

@@ -60,6 +60,16 @@ export function scalarSource(program) {
           b = expr(e.b)
         return a === null || b === null ? null : '(' + a + ' ' + e.op + ' ' + b + ')'
       }
+      if (e.k === 'chain' && e.links.every((link) => ['+', '-', '*'].includes(link.op))) {
+        // Each operator counts toward the cost and is an Int, as it is on its own.
+        if ((cost += e.links.length - 1) > 1200) return null
+        let a = expr(e.first)
+        for (const link of e.links) {
+          const b = a === null || link.type !== 'Int' ? null : expr(link.b)
+          a = b === null ? null : '(' + a + ' ' + link.op + ' ' + b + ')'
+        }
+        return a
+      }
       if (e.k === 'call' && e.target === 'fn' && lower(candidates.get(e.name))) {
         cost += done.get(e.name)
         const args = e.args.map((x) => expr(x.value))

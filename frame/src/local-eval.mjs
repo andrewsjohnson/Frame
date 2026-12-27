@@ -1,5 +1,5 @@
 import { FrameError } from './parser.mjs'
-import { scalarBinary, scalarBuiltins, scalarValue, loadScalarModule } from './scalar.mjs'
+import { scalarBinary, scalarBuiltins, scalarValue, loadScalarModule, caseIndex } from './scalar.mjs'
 
 // A local plan can only contain checked scalar expressions. The general
 // evaluator also implements collections, host calls and model bindings.
@@ -36,6 +36,24 @@ export function localEngine(ir, wasm, observer) {
         if (e.op === '||') return a || evaluate(e.b, env)
         const result = scalarBinary(e.op, a, evaluate(e.b, env), undefined, e.float)
         return typeof result === 'string' ? text(result) : result
+      }
+      case 'chain': {
+        if ((fuel -= e.links.length - 1) < 0) throw Error('Work limit reached during this update.')
+        let a = evaluate(e.first, env)
+        for (const link of e.links) {
+          if (link.op === '??') a ??= evaluate(link.b, env)
+          else if (link.op === '&&') a &&= evaluate(link.b, env)
+          else if (link.op === '||') a ||= evaluate(link.b, env)
+          else {
+            a = scalarBinary(link.op, a, evaluate(link.b, env), undefined, link.float)
+            if (typeof a === 'string') text(a)
+          }
+        }
+        return a
+      }
+      case 'cases': {
+        const arm = e.arms[caseIndex(e).get(evaluate(e.value, env))]
+        return evaluate(arm ? arm.body : e.no, env)
       }
       case 'format': {
         let value = ''

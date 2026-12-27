@@ -37,9 +37,15 @@ export function emitC(ir) {
       case 'unary':
         return e.op === '!' ? `(!${val(e.a)})` : `sub32(0,${val(e.a)})`
       case 'binary':
-        return Object.hasOwn(bin, e.op)
-          ? `${bin[e.op]}(${val(e.a)},${val(e.b)})`
-          : `(${val(e.a)} ${e.op} ${val(e.b)})`
+        return operator(e.op, val(e.a), val(e.b))
+      case 'chain':
+        // Each operator is written inside the one after it, and clang reads
+        // 256 levels of brackets unless told otherwise.
+        if (e.links.length > 128) unsupported(e, 'A chain of more than 128 operators')
+        return e.links.reduce((a, link) => {
+          if (!scalar(link.type)) unsupported(e, link.type)
+          return operator(link.op, a, val(link.b))
+        }, val(e.first))
       case 'choose':
         return `(${val(e.test)} ? ${val(e.yes)} : ${val(e.no)})`
       case 'call':
@@ -53,6 +59,7 @@ export function emitC(ir) {
         unsupported(e, e.k)
     }
   }
+  const operator = (op, a, b) => (Object.hasOwn(bin, op) ? `${bin[op]}(${a},${b})` : `(${a} ${op} ${b})`)
   function text(e) {
     if (e.k !== 'format') unsupported(e, 'Computed string labels')
     for (const p of e.parts) {
