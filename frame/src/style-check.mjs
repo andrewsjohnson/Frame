@@ -336,8 +336,7 @@ export function designChecker(ir, widgets) {
             cond = 'width ' + a.op + ' ' + a.width.value + 'px'
             query = true
           }
-          if (ctx.length >= 4 || ctx.includes(cond))
-            bad(a, 'Repeated or overly nested condition', 'E0803')
+          if (ctx.includes(cond)) bad(a, 'Repeated condition', 'E0803')
           visit(a.entries, [...ctx, cond], web)
           continue
         }

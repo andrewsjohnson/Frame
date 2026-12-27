@@ -257,6 +257,49 @@ export const resourceType = {
 }
 const basic = ['Int', 'Float', 'String', 'Bool', 'Color', 'Length', ...timeTypes]
 const dataTypes = new Set([...basic, 'Paths'])
+// The names a block adds to those around it. A copy of the names around it
+// would cost their number each time, and a component with thousands of
+// fields has thousands of blocks. This keeps only what the block adds and
+// asks the outer scope for the rest. It reads as a Map does, in the order a
+// copy would have: the outer names first, then the new ones.
+class Scope {
+  constructor(outer) {
+    this.outer = outer
+    this.own = new Map()
+  }
+  has(name) {
+    return this.own.has(name) || this.outer.has(name)
+  }
+  get(name) {
+    return this.own.has(name) ? this.own.get(name) : this.outer.get(name)
+  }
+  set(name, value) {
+    this.own.set(name, value)
+    return this
+  }
+  *[Symbol.iterator]() {
+    for (const entry of this.outer)
+      yield this.own.has(entry[0]) ? [entry[0], this.own.get(entry[0])] : entry
+    for (const entry of this.own) if (!this.outer.has(entry[0])) yield entry
+  }
+  entries() {
+    return this[Symbol.iterator]()
+  }
+  *keys() {
+    for (const [name] of this) yield name
+  }
+  *values() {
+    for (const [, value] of this) yield value
+  }
+  forEach(visit) {
+    for (const [name, value] of this) visit(value, name, this)
+  }
+  get size() {
+    let count = 0
+    for (const _ of this) count++
+    return count
+  }
+}
 function unique(map, decl, data = decl) {
   if (map.has(decl.name)) fail(decl, 'Duplicate declaration of ' + decl.name, 'E0201')
   map.set(decl.name, data)
@@ -553,7 +596,6 @@ function expandModels(c, models, scope, infer) {
       if (d.k) fields.push(copy)
       else actions.push(copy)
     }
-    if (fields.length + actions.length > 512) fail(own, 'Too many model members', 'E0212')
   }
   function member(path) {
     const [obj, k, ...rest] = path,
@@ -1015,7 +1057,7 @@ function validate(ir, probeAt, verifyJS, editor) {
       remaining.delete(a.name)
       if (v.types.length !== a.names.length)
         fail(a, a.name + ' expects ' + v.types.length + ' bindings', 'E0603')
-      const block = new Map(scope)
+      const block = new Scope(scope)
       a.names.forEach((name, i) =>
         unique(
           block,
@@ -1066,7 +1108,7 @@ function validate(ir, probeAt, verifyJS, editor) {
   // if let tests an optional value and names it inside the first branch.
   function condition(node, scope, phase) {
     const type = infer(node.test, scope, phase)
-    const block = new Map(scope)
+    const block = new Scope(scope)
     if (!node.capture) expect(node.test, type, 'Bool')
     else {
       if (!isOptional(type))
@@ -1131,7 +1173,7 @@ function validate(ir, probeAt, verifyJS, editor) {
             'E0310'
           )
         const args = new Map(),
-          block = new Map(scope)
+          block = new Scope(scope)
         for (const [i, p] of e.params.entries()) {
           const t = expected?.args[i]
           const known = t && !t.includes(unknown)
@@ -1220,7 +1262,6 @@ function validate(ir, probeAt, verifyJS, editor) {
         }
         let type = hint && outer(hint) === 'List' ? inner(hint) : null
         const given = !!type
-        if (e.items.length > 2048) fail(e, 'Lists support at most 2048 items', 'E0601')
         for (const x of e.items) {
           const actual = sub(x, type)
           type = (type && !given && join(type, actual)) || (type ?? actual)
@@ -2372,7 +2413,7 @@ function checkSelect(v, infer) {
       if (v.k === 'for') {
         const list = infer(v.list, scope)
         if (outer(list) !== 'List') fail(v.list, 'Expected a List, found ' + list, 'E0602')
-        const block = new Map(scope)
+        const block = new Scope(scope)
         const row = {
           source: rowSource(v.list, scope),
           loop: v,
@@ -2384,7 +2425,7 @@ function checkSelect(v, infer) {
         unique(block, { name: v.item, at: v.at }, { type: inner(list), kind: 'local', row })
         // Validate the position's name first, but keep it out of the key. Identity
         // that follows position would move child state to another record.
-        const rows = new Map(block)
+        const rows = new Scope(block)
         if (v.index) {
           unique(rows, { name: v.index, at: v.at }, { type: 'Int', kind: 'local' })
           const moved = readsName(v.key, v.index)
@@ -2615,6 +2656,22 @@ function checkSelect(v, infer) {
     for (const p of c.params) if (p.init) expect(p, infer(p.init, new Map(), 'render', p.type), p.type)
     if (c.owns.length) expandModels(c, models, scope, infer)
     for (const a of c.actions) unique(scope, a, { type: 'Action', kind: 'action', decl: a })
+    let handed = null
+    let expanded = null
+    // The names each model's actions see, grouped in one pass over the scope.
+    const ownNames = (prefix) => {
+      if (!expanded) {
+        expanded = new Map()
+        for (const entry of scope) {
+          const cut = entry[0].indexOf('$')
+          if (cut < 0) continue
+          const key = entry[0].slice(0, cut + 1)
+          if (!expanded.has(key)) expanded.set(key, new Map())
+          expanded.get(key).set(entry[0], entry[1])
+        }
+      }
+      return expanded.get(prefix) ?? new Map()
+    }
     const checkField = (d) => {
       if (d.k === 'resource') {
         if (d.shared) extended = true
@@ -2657,9 +2714,15 @@ function checkSelect(v, infer) {
         unique(scope, d, { kind: 'resource', type: d.type, resource: d })
         return
       }
+      // A state's first value sees only what is handed to the component. That
+      // set is the same for every field, so it is gathered once.
       const initEnv =
         d.k === 'state'
-          ? new Map([...scope].filter(([, b]) => ['binding', 'param'].includes(b.kind)))
+          ? new Scope(
+              (handed ??= new Map(
+                [...scope].filter(([, b]) => ['binding', 'param'].includes(b.kind))
+              ))
+            )
           : scope
       if (d.annotation) typeExists(d.annotation, d)
       const inferred = infer(d.value, initEnv, 'render', d.annotation)
@@ -2680,7 +2743,7 @@ function checkSelect(v, infer) {
       // Their parameters, let captures and replies may share a spelling
       // with a field on the component that owns them.
       const prefix = action.name.slice(0, action.name.indexOf('$') + 1)
-      const local = new Map(prefix ? [...scope].filter(([name]) => name.startsWith(prefix)) : scope)
+      const local = new Scope(prefix ? ownNames(prefix) : scope)
       const errors = collectErrors()
       // Check one part, then continue. A name that the part would have declared
       // stays known as broken, so its later uses are not reported again.
@@ -2917,14 +2980,14 @@ function checkSelect(v, infer) {
             // Each branch starts from the same point. Later steps have resumed
             // if any branch that reaches them has awaited.
             const before = phase
-            let block = new Map(local)
+            let block = new Scope(local)
             attempt(
               () => (block = condition(s, local, phase)),
               () => broken(block, s.capture)
             )
             const ends = [
               [s.yes, block],
-              [s.no, new Map(local)]
+              [s.no, new Scope(local)]
             ].map(([branch, scope]) => {
               phase = before
               return checkSteps(branch, scope) ? phase : null
@@ -3026,14 +3089,7 @@ function checkSelect(v, infer) {
       if (inStack.has(def)) fail(def, 'Recursion is unsupported in this preview at ' + def.name, 'E0211')
       if (done.has(def)) return
       inStack.add(def)
-      let size = 1
-      for (const child of def.links) {
-        const sub = map.get(child)
-        visit(sub)
-        if (map === comps) size += sub.size
-      }
-      if (size > 512) fail(def, 'Component tree exceeds 512 static instances', 'E0212')
-      def.size = size
+      for (const child of def.links) visit(map.get(child))
       inStack.delete(def)
       done.add(def)
     }
@@ -3041,7 +3097,6 @@ function checkSelect(v, infer) {
   }
   for (const def of [...types.values(), ...ir.functions, ...ir.components, ...ir.models]) {
     delete def.links
-    delete def.size
   }
   design.finish()
   if (usesRecovery || ir.sources.some((s) => s.mutation && s.failureType)) ir.version = 16

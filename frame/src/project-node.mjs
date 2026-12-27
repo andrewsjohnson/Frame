@@ -43,7 +43,6 @@ export function openProject(path, compiler = compileProject, { buffers, resolver
     }
     if (!stat) return undefined
     if (!stat.isFile()) throw Error('Expected a source file: ' + file)
-    if (implementation && stat.size > 65536) throw Error('Implementation exceeds 64 KiB')
     const source = readFileSync(target, 'utf8')
     sources.set(file, source)
     return source

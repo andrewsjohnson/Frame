@@ -1,0 +1,599 @@
+{
+  "node": "v22.24.0",
+  "rows": [
+    {
+      "kind": "source",
+      "case": "components in one file",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        122,
+        249,
+        490,
+        1035
+      ],
+      "lastDoubling": 2.1
+    },
+    {
+      "kind": "source",
+      "case": "components in one file",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        263,
+        539,
+        1066,
+        2331
+      ],
+      "lastDoubling": 2.2
+    },
+    {
+      "kind": "source",
+      "case": "components that use the one before",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        39,
+        72,
+        151,
+        305
+      ],
+      "lastDoubling": 2
+    },
+    {
+      "kind": "source",
+      "case": "components that use the one before",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        65,
+        135,
+        302,
+        611
+      ],
+      "lastDoubling": 2
+    },
+    {
+      "kind": "source",
+      "case": "functions that call the one before",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        52,
+        83,
+        148,
+        293
+      ],
+      "lastDoubling": 2
+    },
+    {
+      "kind": "source",
+      "case": "functions that call the one before",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        66,
+        116,
+        273,
+        539
+      ],
+      "lastDoubling": 2
+    },
+    {
+      "kind": "source",
+      "case": "state fields in one component",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        8,
+        14,
+        27,
+        57
+      ],
+      "lastDoubling": 2.1
+    },
+    {
+      "kind": "source",
+      "case": "state fields in one component",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        16,
+        30,
+        61,
+        152
+      ],
+      "lastDoubling": 2.5
+    },
+    {
+      "kind": "source",
+      "case": "actions in one component",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        26,
+        48,
+        104,
+        214
+      ],
+      "lastDoubling": 2.1
+    },
+    {
+      "kind": "source",
+      "case": "actions in one component",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        43,
+        90,
+        220,
+        465
+      ],
+      "lastDoubling": 2.1
+    },
+    {
+      "kind": "source",
+      "case": "controls in one view",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        25,
+        44,
+        91,
+        191
+      ],
+      "lastDoubling": 2.1
+    },
+    {
+      "kind": "source",
+      "case": "controls in one view",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        39,
+        84,
+        187,
+        424
+      ],
+      "lastDoubling": 2.3
+    },
+    {
+      "kind": "source",
+      "case": "records",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        11,
+        20,
+        45,
+        100
+      ],
+      "lastDoubling": 2.2
+    },
+    {
+      "kind": "source",
+      "case": "records",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        35,
+        71,
+        177,
+        396
+      ],
+      "lastDoubling": 2.2
+    },
+    {
+      "kind": "source",
+      "case": "fields in one record",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        4,
+        7,
+        12,
+        24
+      ],
+      "lastDoubling": 2
+    },
+    {
+      "kind": "source",
+      "case": "fields in one record",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        11,
+        22,
+        47,
+        99
+      ],
+      "lastDoubling": 2.1
+    },
+    {
+      "kind": "source",
+      "case": "derived fields, each from the last",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        14,
+        25,
+        52,
+        109
+      ],
+      "lastDoubling": 2.1
+    },
+    {
+      "kind": "source",
+      "case": "derived fields, each from the last",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        22,
+        48,
+        95,
+        218
+      ],
+      "lastDoubling": 2.3
+    },
+    {
+      "kind": "source",
+      "case": "items in a list written in source",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        4,
+        6,
+        11,
+        22
+      ],
+      "lastDoubling": 2
+    },
+    {
+      "kind": "source",
+      "case": "items in a list written in source",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        7,
+        11,
+        24,
+        51
+      ],
+      "lastDoubling": 2.1
+    },
+    {
+      "kind": "source",
+      "case": "statements in one action",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        10,
+        19,
+        38,
+        80
+      ],
+      "lastDoubling": 2.1
+    },
+    {
+      "kind": "source",
+      "case": "statements in one action",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        13,
+        22,
+        48,
+        101
+      ],
+      "lastDoubling": 2.1
+    },
+    {
+      "kind": "source",
+      "case": "interpolations in one string",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        17,
+        27,
+        55,
+        112
+      ],
+      "lastDoubling": 2
+    },
+    {
+      "kind": "source",
+      "case": "interpolations in one string",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        20,
+        43,
+        94,
+        208
+      ],
+      "lastDoubling": 2.2
+    },
+    {
+      "kind": "source",
+      "case": "styled controls",
+      "stage": "compile and emit",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        61,
+        121,
+        250,
+        509
+      ],
+      "lastDoubling": 2
+    },
+    {
+      "kind": "source",
+      "case": "styled controls",
+      "stage": "format",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        49,
+        107,
+        237,
+        484
+      ],
+      "lastDoubling": 2
+    },
+    {
+      "kind": "project",
+      "case": "files, one component each",
+      "stage": "compile",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        253,
+        373,
+        868,
+        1621
+      ],
+      "lastDoubling": 1.9
+    },
+    {
+      "kind": "string",
+      "case": "unclosed quotes",
+      "stage": "read",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        3,
+        3,
+        6,
+        15
+      ],
+      "lastDoubling": 2.5
+    },
+    {
+      "kind": "string",
+      "case": "calls nested in strings",
+      "stage": "read",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        17,
+        26,
+        54,
+        118
+      ],
+      "lastDoubling": 2.2
+    },
+    {
+      "kind": "string",
+      "case": "braces round a string",
+      "stage": "read",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        17,
+        38,
+        79,
+        161
+      ],
+      "lastDoubling": 2
+    },
+    {
+      "kind": "string",
+      "case": "ifs that each fail late",
+      "stage": "read",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        12,
+        27,
+        54,
+        120
+      ],
+      "lastDoubling": 2.2
+    },
+    {
+      "kind": "string",
+      "case": "parentheses round a string",
+      "stage": "read",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        4,
+        7,
+        11,
+        19
+      ],
+      "lastDoubling": 1.7
+    },
+    {
+      "kind": "string",
+      "case": "a pasted JSON document",
+      "stage": "read",
+      "sizes": [
+        2000,
+        4000,
+        8000,
+        16000
+      ],
+      "ms": [
+        9,
+        20,
+        50,
+        131
+      ],
+      "lastDoubling": 2.6
+    }
+  ]
+}

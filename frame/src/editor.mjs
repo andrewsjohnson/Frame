@@ -18,6 +18,8 @@ function mask(source, caret, markText = false) {
   const out = source.split('')
   // Text inside an interpolation can hold strings and interpolations itself.
   const outer = []
+  // One set of answers for the whole source, so a long line is read once.
+  const read = new Map()
   let mode = 'code',
     at = -1,
     depth = 0,
@@ -57,11 +59,11 @@ function mask(source, caret, markText = false) {
     } else if (c === '"') {
       out[i] = ' '
       // A quote straight after the brace closes a string such as "open {".
-      if (
-        mode === 'interpolation' &&
-        !source.slice(at + 1, i).trim() &&
-        !quotedInterpolation(source, at)
-      ) {
+      // Look back over spaces only, so a quote far from its brace costs
+      // no more than one beside it.
+      let before = i - 1
+      while (before > at && /\s/.test(source[before])) before--
+      if (mode === 'interpolation' && before === at && !quotedInterpolation(source, at, read)) {
         const parent = outer.pop()
         mode = parent ? 'interpolation' : 'code'
         if (parent) ({ at, depth } = parent)
@@ -203,11 +205,19 @@ function indexSource(source, code, ir) {
     tree = parse(source, { module: true })
   } catch {}
   const all = { components: [], models: [], functions: [], records: [], unions: [], sources: [] }
+  // The first declaration of each name, found by name. Looking along the
+  // list for each one would cost the square of a file's declarations.
+  const first = (list) => {
+    const names = new Map()
+    for (const d of list) if (!names.has(d.name)) names.set(d.name, d)
+    return names
+  }
   for (const [k, list] of Object.entries(all)) {
     const old = ir?.[k] ?? []
+    const earlier = first(old)
     const declarations = tree ? [...tree[k], ...old.filter((d) => d.at === -1)] : old
     for (const d of declarations) {
-      const last = old.find((x) => x.name === d.name)
+      const last = earlier.get(d.name)
       list.push({
         ...d,
         fields: d.fields?.map((f) => ({
@@ -225,6 +235,7 @@ function indexSource(source, code, ir) {
   ].filter((m) => !m[1].startsWith('server') || fileScope[m.index] === 's')
   const recoverFunctions =
     !tree && (/\bserver\s+fn\b/.test(code) || all.functions.some((d) => isServer(d) || d.serverOnly))
+  const named = new Map(Object.values(all).map((list) => [list, first(list)]))
   for (const [i, m] of declarations.entries()) {
     // An action inside a component is a handler. Only a qualified declaration
     // at file scope introduces a callable server contract.
@@ -243,10 +254,11 @@ function indexSource(source, code, ir) {
         }[kind]
       ]
     const body = code.slice(m.index + header.length, declarations[i + 1]?.index)
-    let d = list.find((x) => x.name === name)
+    let d = named.get(list).get(name)
     if (!d) {
       d = { name, actions: [], fields: [], owns: [], params: [], variants: [] }
       list.push(d)
+      named.get(list).set(name, d)
     }
     d.at = m.index
     if (!tree) {
@@ -940,7 +952,7 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
       caret +
       (prefix || explicit || code[caret - 1] === '.' ? code.slice(caret).match(/^\w*/)[0].length : 0)
   const result = { from, to, prefix, items: [], signature: null, parameter: null }
-  if (ignored || source.length > 100000) return result
+  if (ignored) return result
   const info = symbolTable(source, code, from, ir)
   info.interpolation = interpolation
   const { index, funcs, owner, kind, server, before, scope, stack, inView, inEdit, inAction, match } =

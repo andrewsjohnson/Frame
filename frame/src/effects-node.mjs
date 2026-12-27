@@ -24,7 +24,7 @@ export function checkLocalFunction(f, file, read) {
   } catch (e) {
     reject(e.message)
   }
-  if (source == null || source.length > 65536) reject('Expected a readable module up to 64 KiB.')
+  if (source == null) reject('Expected a readable module.')
   const ts = require('../vendor/typescript/lib/typescript.js')
   const sf = ts.createSourceFile(path, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS)
   const K = ts.SyntaxKind
@@ -61,10 +61,8 @@ export function checkLocalFunction(f, file, read) {
   const stmt = decl.body.statements[0]
   if (decl.body.statements.length !== 1 || !ts.isReturnStatement(stmt) || !stmt.expression)
     reject('Expected one return statement.')
-  let remaining = 128
-  function lower(n, depth = 0) {
-    if (depth > 32 || --remaining < 0) reject('This expression exceeds the checked subset limits.')
-    const sub = (x) => lower(x, depth + 1)
+  function lower(n) {
+    const sub = lower
     if (ts.isParenthesizedExpression(n)) return sub(n.expression)
     if (ts.isIdentifier(n) && params.includes(n.text)) return ['arg', params.indexOf(n.text)]
     if (ts.isStringLiteral(n)) return ['literal', n.text]

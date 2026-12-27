@@ -80,7 +80,6 @@ function pathOf(input, base = '', at = 0) {
   if (
     typeof input !== 'string' ||
     !input ||
-    input.length > 512 ||
     /^[\\/]|[\\:\0-\x1f?#]/.test(input) ||
     (base && !/^\.\.?\//.test(input))
   )
@@ -104,7 +103,6 @@ function pathOf(input, base = '', at = 0) {
   if (!parts.length || /(^|\/)\.{1,2}$/.test(input))
     problem(base || input, at, 'Missing file name', 'E0902')
   const path = parts.join('/')
-  if (path.length > 512) problem(base || input, at, 'Module path is too long', 'E0902')
   return path.endsWith('.frame') ? path : path + '.frame'
 }
 
@@ -113,7 +111,6 @@ function pathOf(input, base = '', at = 0) {
 export function isJSModule(raw) {
   if (
     typeof raw !== 'string' ||
-    raw.length > 512 ||
     raw.startsWith('std/') ||
     raw.split('/').some((p, i) => p === '..' || (p === '.' && i > 0))
   )
@@ -127,7 +124,6 @@ export function isJSModule(raw) {
 // Only top-level import clauses and export markers need new grammar.
 // Mask those ranges so the parser retains original UTF-16 offsets.
 function header(source, file, { syntaxOnly = false } = {}) {
-  if (source.length > 100000) problem(file, 0, 'Source exceeds 100,000 characters', 'E0102')
   // Unreadable text is reported when the body is parsed, with its neighbours.
   // Inside an import there is no body to parse, so it is reported here.
   const unreadable = []
@@ -642,7 +638,6 @@ function build(files, entry, options, cache, stats) {
     loading = new Set(),
     order = [],
     next = new Map()
-  let size = 0
   // Files are independent until they are linked. Report what is wrong in each.
   const errors = collectErrors()
   function attempt(run) {
@@ -659,9 +654,6 @@ function build(files, entry, options, cache, stats) {
     if (graph.has(file)) return
     const source = read(file)
     if (typeof source !== 'string') problem(parent, at, 'Module not found: ' + file, 'E0902')
-    size += source.length
-    if (graph.size >= 256 || size > 1000000)
-      problem(parent, at, 'Project exceeds 256 files or 1,000,000 characters', 'E0102')
     let part = cache?.get(file)?.part
     if (part && part.source === source) stats.reused.push(file)
     else {

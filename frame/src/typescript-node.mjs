@@ -27,21 +27,31 @@ function getSignature(ts, checker, symbol) {
     throw Error(signatures.length ? 'overloads require a wrapper' : 'expected a function')
   const sig = signatures[0]
   if (sig.typeParameters?.length || sig.thisParameter) throw Error('generic or this-bound signature')
-  function convert(t, input, depth = 0) {
-    if (depth > 8) throw Error('list nesting exceeds eight levels')
+  // A type can hold itself, as in type Tree = Tree[]. Frame has no such type.
+  const open = new Set()
+  function convert(t, input) {
+    if (open.has(t)) throw Error('a type that holds itself is unsupported')
+    open.add(t)
+    try {
+      return converted(t, input)
+    } finally {
+      open.delete(t)
+    }
+  }
+  function converted(t, input) {
     const nonNull = checker.getNonNullableType(t)
     if (nonNull !== t && t.flags & ts.TypeFlags.Union) {
       // Frame passes null for a missing value, so an input has to accept it.
       if (input && !t.types.some((x) => x.flags & ts.TypeFlags.Null))
         throw Error('an optional input must accept null')
-      return '?<' + convert(nonNull, input, depth + 1) + '>'
+      return '?<' + convert(nonNull, input) + '>'
     }
     if (t.flags & ts.TypeFlags.String) return 'String'
     if (t.flags & ts.TypeFlags.Number) return 'Int'
     if (t.flags & ts.TypeFlags.Boolean) return 'Bool'
     if (checker.isArrayType(t)) {
       if (input && t.symbol?.name !== 'ReadonlyArray') throw Error('array inputs must be readonly')
-      return 'List<' + convert(checker.getTypeArguments(t)[0], input, depth + 1) + '>'
+      return 'List<' + convert(checker.getTypeArguments(t)[0], input) + '>'
     }
     throw Error('unsupported type ' + checker.typeToString(t))
   }

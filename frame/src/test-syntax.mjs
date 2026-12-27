@@ -201,7 +201,6 @@ class TestParser extends Parser {
     const target = this.t,
       entry = this.quoted()
     if (
-      entry.length > 512 ||
       !/^\.\.?\//.test(entry) ||
       !entry.endsWith('.frame') ||
       entry.endsWith('.test.frame') ||
@@ -241,7 +240,6 @@ class TestParser extends Parser {
 }
 
 export function parseTests(text) {
-  if (text.length > 100000) throw new FrameError('E1300', 'Test file exceeds 100,000 characters')
   try {
     return new TestParser(text).suite()
   } catch (e) {
