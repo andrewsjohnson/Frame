@@ -23,7 +23,7 @@ Each case grows in one way and is timed at 2,000, 4,000, 8,000 and 16,000 of tha
 
 ## What was not in step, and the fix
 
-Removing the limits exposed five places where time grew with the square of the size or worse. Each was fixed in the same change.
+Removing the limits exposed eight places where time grew with the square of the size or worse. Each was fixed in the same change.
 
 | What grew | Before | After | Fix |
 | --- | --- | --- | --- |
@@ -33,8 +33,12 @@ Removing the limits exposed five places where time grew with the square of the s
 | 8,000 nested `if` in a string, each ending in a mistake | 47,029 ms | 61 ms | What a judged expression came to is kept by where it starts, and tokens are read only as asked for. |
 | 8,000 parentheses round a string | 3,439 ms | 15 ms | One pass matches every parenthesis. Each used to search for its own partner. |
 | A 0.9 MB JSON document pasted into a string | 63,153 ms | 131 ms | Strings read through the same place share one answer. |
+| Editor completion in a 2.7 MB file of 16,000 components | 4,056 ms | 663 ms | The editor finds a declaration by name. It used to look along the list for each one. |
+| A mistake on one line holding 32,000 strings | 1,113 ms | 47 ms | Line starts are found once. Error recovery used to search back from each token. |
 
-The first two were reachable by ordinary programs. The rest need a single line of text nested thousands deep, which the earlier limits on nesting, length and quoted parts used to cut short.
+The first two and the editor's were reachable by ordinary programs. The rest need a single line of text nested thousands deep or hundreds of kilobytes long, which the earlier limits used to cut short.
+
+One case is known and not fixed: editor completion on a single line of 256 KB that holds 32,000 unclosed braces takes 22 seconds. It is listed in issue #87.
 
 ## Depth
 

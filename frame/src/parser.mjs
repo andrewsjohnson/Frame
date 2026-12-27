@@ -1359,7 +1359,24 @@ export class Parser {
   // is noticed there, so look again at the whole line that failed. The module
   // reader blanks a leading export, which leaves seven spaces.
   skipDeclaration(start) {
-    const lineOf = (token) => this.source.lastIndexOf('\n', token.at - this.offset - 1) + 1
+    // Where each line starts, found once. Searching back from each token
+    // would cost the length of its line every time.
+    if (!this.lines) {
+      this.lines = [0]
+      for (let at = this.source.indexOf('\n'); at >= 0; at = this.source.indexOf('\n', at + 1))
+        this.lines.push(at + 1)
+    }
+    const lineOf = (token) => {
+      const place = token.at - this.offset
+      let low = 0
+      let high = this.lines.length - 1
+      while (low < high) {
+        const middle = (low + high + 1) >> 1
+        if (this.lines[middle] <= place) low = middle
+        else high = middle - 1
+      }
+      return this.lines[low]
+    }
     const failed = lineOf(this.t)
     const initial = this.source.slice(lineOf(this.ts[start]), this.ts[start].at - this.offset)
     let i = Math.max(this.i, start + 1)

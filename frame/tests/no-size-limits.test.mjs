@@ -175,3 +175,15 @@ test('a test file can be longer than 100,000 characters', () => {
   const at = text.lastIndexOf('mount App') + 'mount Ap'.length
   assert.ok(completeTests(text, at, { ir }).items.length > 0)
 })
+
+test('the editor completes in a file of thousands of declarations', () => {
+  const source = seq(3000, card).join('') + 'component App() { view { Car } }\n'
+  const ir = compile(source.replace(' Car }', ' }'))
+  const result = complete(source, source.lastIndexOf('Car') + 3, { ir })
+  assert.equal(result.items.length, 3000)
+  assert.equal(result.prefix, 'Car')
+  // A mistake on one very long line is still found and reported.
+  const long =
+    'component A() { view { Text(' + '"x" '.repeat(40000) + ') } }\ncomponent B() { view { } }'
+  assert.throws(() => compile(long), { code: 'E0100' })
+})
