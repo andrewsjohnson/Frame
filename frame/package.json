@@ -55,6 +55,7 @@
     "docs/Content.frame",
     "examples/*.frame",
     "examples/interop",
+    "kit",
     "tests/Counter.test.frame"
   ]
 }

@@ -1,0 +1,426 @@
+import { Kit, Tone, Size, toneRow, toneText } from "./Tokens"
+import { textStyle, textColor, titleStyle, TextVariant, TitleVariant, Emphasis } from "./Type"
+import { buttonStyle, ButtonVariant } from "./Button"
+
+/// How wide a page's column of content is.
+export type PageWidth = Narrow | Standard | Wide | Full
+
+/// The centered column every screen sits in. Use `Narrow` for a single
+/// choice or a short form, and `Standard` for a form beside a summary.
+export component Page(width: PageWidth = Standard, children: View) {
+    view {
+        Row(
+            justify: center,
+            align: start,
+            wrap: nowrap,
+            background: colors.page,
+            color: colors.text,
+            part: page
+        ) {
+            Column(
+                gap: space.lg,
+                padding: space.lg,
+                width: match width {
+                    Narrow => 720px
+                    Standard => 1080px
+                    Wide => 1280px
+                    Full => 4096px
+                }
+            ) {
+                slot children
+            }
+        }
+    }
+}
+
+/// The top of a page: its one level-1 heading, with an optional line above
+/// and below. `back` holds the way back, `badges` sits beside the title and
+/// `actions` holds the page's buttons.
+export component PageHeader(
+    title: String,
+    eyebrow: String? = none,
+    description: String? = none,
+    back: View?,
+    badges: View?,
+    actions: View?
+) {
+    view {
+        Column(gap: space.sm, part: pageHeader) {
+            slot back
+            Row(align: end, gap: space.md) {
+                Column(gap: space.xs) {
+                    if let over = eyebrow {
+                        Text(over, style: [textStyle(Eyebrow), textColor(Muted)])
+                    }
+                    Row(justify: start, gap: space.sm) {
+                        Title(title, level: 1, style: titleStyle(H1))
+                        slot badges
+                    }
+                    if let detail = description {
+                        Text(detail, style: [textStyle(Body), textColor(Secondary)])
+                    }
+                }
+                Row(gap: space.sm) {
+                    slot actions
+                }
+            }
+        }
+    }
+}
+
+/// How a card sits on the page.
+export type Surface = Outlined | Raised | Subtle
+
+fn cardSurface(surface: Surface) -> Style<Column> = match surface {
+    Outlined => style {
+        background: colors.surface
+        color: colors.text
+        border: stroke(1px, colors.border)
+    }
+    Raised => style {
+        background: colors.raised
+        color: colors.text
+        border: stroke(1px, colors.borderSubtle)
+        shadow: md
+    }
+    Subtle => style {
+        background: colors.sunken
+        color: colors.text
+        border: stroke(1px, colors.sunken)
+    }
+}
+
+fn cardState(selected: Bool, invalid: Bool) -> Style<Column> = if invalid {
+    style {
+        border: stroke(2px, colors.dangerSolid)
+    }
+} else if selected {
+    style {
+        border: stroke(2px, colors.primary)
+    }
+} else {
+    style {
+        radius: radius.lg
+    }
+}
+
+/// A bordered group of related content. `header` and `footer` are optional
+/// rows above and below the children. `selected` and `invalid` change the
+/// border only, so say the state in words inside the card too.
+export component Card(
+    surface: Surface = Outlined,
+    padding: Size = Md,
+    selected: Bool = false,
+    invalid: Bool = false,
+    children: View,
+    header: View?,
+    footer: View?
+) {
+    view {
+        Column(
+            style: [cardSurface(surface), cardState(selected, invalid)],
+            radius: radius.lg,
+            gap: space.md,
+            padding: match padding {
+                Sm => space.s12
+                Md => space.md
+                Lg => space.lg
+            },
+            part: card
+        ) {
+            slot header
+            slot children
+            slot footer
+        }
+    }
+}
+
+/// The title row of a card. `leading` sits before the title, `meta` after
+/// it, and `actions` at the far end.
+export component CardHeader(
+    title: String,
+    subtitle: String? = none,
+    leading: View?,
+    meta: View?,
+    actions: View?
+) {
+    view {
+        Row(gap: space.s12, wrap: nowrap, part: cardHeader) {
+            Row(justify: start, gap: space.s12, wrap: nowrap) {
+                slot leading
+                Column(gap: space.none) {
+                    Row(justify: start, gap: space.sm) {
+                        Title(title, level: 3, style: titleStyle(H4))
+                        slot meta
+                    }
+                    if let detail = subtitle {
+                        Text(detail, style: [textStyle(BodySm), textColor(Muted)])
+                    }
+                }
+            }
+            Row(gap: space.sm) {
+                slot actions
+            }
+        }
+    }
+}
+
+/// A titled group inside a page or a card. `level` is the heading level,
+/// from 2 to 4, and follows the page's outline. `meta` is a short note
+/// beside the title, such as "Optional".
+export component Section(
+    title: String,
+    level: Int = 2,
+    description: String? = none,
+    meta: String? = none,
+    children: View,
+    actions: View?
+) {
+    view {
+        Column(gap: space.s12, part: section) {
+            Row(align: end, gap: space.md) {
+                Column(gap: space.s2) {
+                    Row(justify: start, align: baseline, gap: space.sm) {
+                        if level <= 2 {
+                            Title(title, level: 2, style: titleStyle(H3))
+                        } else if level == 3 {
+                            Title(title, level: 3, style: titleStyle(H4))
+                        } else {
+                            Title(title, level: 4, style: titleStyle(H4))
+                        }
+                        if let note = meta {
+                            Text(note, style: [textStyle(Caption), textColor(Muted)])
+                        }
+                    }
+                    if let detail = description {
+                        Text(detail, style: [textStyle(BodySm), textColor(Secondary)])
+                    }
+                }
+                Row(gap: space.sm) {
+                    slot actions
+                }
+            }
+            slot children
+        }
+    }
+}
+
+/// Label and value pairs: the facts on a card, a review or a summary. Each
+/// child is one `Fact`. The columns collapse to one when the nearest
+/// container is narrow. Mark a parent `container: true` to measure it
+/// instead of the page.
+export component DescriptionList(columns: Int = 2, children: View) {
+    view {
+        Grid(
+            style: style {
+                columns: columns
+                gap: space.md
+                when container.width < 420px {
+                    columns: 1
+                }
+            },
+            part: facts
+        ) {
+            slot children
+        }
+    }
+}
+
+/// One label and its value in a `DescriptionList`. `beside: true` puts the
+/// label at the start and the value at the end of one line, for a summary.
+/// An empty value shows as a dash.
+export component Fact(label: String, value: String, beside: Bool = false) {
+    let shown = if length(trim(value)) == 0 { "—" } else { value }
+
+    view {
+        if beside {
+            Row(gap: space.md, align: baseline, part: fact) {
+                Text(label, style: [textStyle(BodySm), textColor(Muted)])
+                Text(shown, style: [textStyle(BodySm), textColor(Primary)], textAlign: end)
+            }
+        } else {
+            Column(gap: space.s2, part: fact) {
+                Text(label, style: [textStyle(Caption), textColor(Muted)])
+                Text(shown, style: [textStyle(BodySm), textColor(Primary)])
+            }
+        }
+    }
+}
+
+/// The bar that holds a view's main action. The children are the primary
+/// button. `secondary` sits before it, and `leading` and `meta` fill the
+/// start of the bar with a total, a status or the name of the next step.
+export component ActionBar(children: View, secondary: View?, leading: View?, meta: View?) {
+    view {
+        Row(
+            gap: space.md,
+            paddingX: space.md,
+            paddingY: space.s12,
+            background: colors.raised,
+            color: colors.text,
+            border: stroke(1px, colors.border),
+            radius: radius.md,
+            part: actionBar
+        ) {
+            Row(justify: start, gap: space.md) {
+                slot leading
+                slot meta
+            }
+            Row(gap: space.sm) {
+                slot secondary
+                slot children
+            }
+        }
+    }
+}
+
+/// A rule between groups.
+export component Divider(inset: Bool = false) {
+    view {
+        Column(paddingX: if inset { space.md } else { space.none }, part: divider) {
+            Column(height: 1px, background: colors.borderSubtle) {}
+        }
+    }
+}
+
+/// Where a numbered step or group stands.
+export type MarkerState = Idle | Active | Complete | Failed
+
+fn markerStyle(status: MarkerState) -> Style<Row> = match status {
+    Idle => style {
+        background: colors.neutralSubtle
+        color: colors.neutralText
+    }
+    Active => style {
+        background: colors.primary
+        color: colors.onPrimary
+    }
+    Complete => style {
+        background: colors.successSolid
+        color: colors.onSolid
+    }
+    Failed => style {
+        background: colors.dangerSolid
+        color: colors.onSolid
+    }
+}
+
+fn markerText(status: MarkerState) -> Style<Text> = match status {
+    Idle => style {
+        color: colors.neutralText
+    }
+    Active => style {
+        color: colors.onPrimary
+    }
+    Complete => style {
+        color: colors.onSolid
+    }
+    Failed => style {
+        color: colors.onSolid
+    }
+}
+
+/// The numbered circle on a group or a step. `status` changes its color
+/// only, so put a `Badge` or a `StatusIndicator` beside it when the state
+/// matters.
+export component IndexMarker(value: Int, status: MarkerState = Idle, size: Size = Md) {
+    let side = match size {
+        Sm => 20px
+        Md => 28px
+        Lg => 36px
+    }
+
+    view {
+        Row(
+            style: markerStyle(status),
+            width: side,
+            height: side,
+            radius: radius.pill,
+            justify: center,
+            part: marker
+        ) {
+            Text("{value}", style: [textStyle(Label), markerText(status)])
+        }
+    }
+}
+
+/// A person, shown as a picture or as initials taken from the name.
+export component Avatar(name: String, src: String? = none, size: Size = Md) {
+    let words = filter(split(trim(name), " "), word => length(word) > 0)
+    let initials = upper(join(map(take(words, 2), word => first(split(word, "")) ?? ""), ""))
+    let side = match size {
+        Sm => 24px
+        Md => 32px
+        Lg => 40px
+    }
+
+    view {
+        if let picture = src {
+            Image(picture, alt: name, width: side, height: side, radius: radius.pill, part: avatar)
+        } else {
+            Row(
+                style: toneRow(Brand),
+                width: side,
+                height: side,
+                radius: radius.pill,
+                justify: center,
+                part: avatar
+            ) {
+                Text(initials, style: [textStyle(Caption), toneText(Brand)], weight: semibold)
+            }
+        }
+    }
+}
+
+/// The full-width button that adds one more of something to a list:
+/// "Add item". `hint` says who or what it is for.
+export component AddRow(label: String, onPress: Action, hint: String? = none, enabled: Bool = true) {
+    let caption = if let note = hint { "{label} · {note}" } else { label }
+
+    view {
+        Button(
+            caption,
+            onPress: onPress,
+            enabled: enabled,
+            style: buttonStyle(Outline, Lg),
+            part: addRow
+        )
+    }
+}
+
+/// An amount of money with an optional unit, such as "each" or "per month".
+/// Format the amount with `currencyText`, which writes the currency and its
+/// decimals for the reader's language.
+export component Money(amount: String, unit: String? = none, strong: Bool = false) {
+    view {
+        Row(justify: start, align: baseline, gap: space.xs, wrap: nowrap, part: money) {
+            if strong {
+                Text(amount, style: [textStyle(Body), textColor(Primary)], weight: bold)
+            } else {
+                Text(amount, style: [textStyle(Body), textColor(Primary)])
+            }
+            if let per = unit {
+                Text(per, style: [textStyle(Caption), textColor(Muted)])
+            }
+        }
+    }
+}
+
+/// A keyboard hint, one box for each key: `Kbd(["Ctrl", "Enter"])`.
+export component Kbd(keys: List<String>) {
+    view {
+        Row(justify: start, gap: space.xs, wrap: nowrap, part: kbd) {
+            for name in keys key name {
+                Row(
+                    paddingX: space.s6,
+                    paddingY: space.s2,
+                    radius: radius.sm,
+                    background: colors.sunken,
+                    border: stroke(1px, colors.border)
+                ) {
+                    Text(name, style: [textStyle(Caption), textColor(Secondary)])
+                }
+            }
+        }
+    }
+}

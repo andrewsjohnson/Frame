@@ -1,0 +1,352 @@
+import { Kit, Size, Tone } from "./Tokens"
+
+/// How much a button stands out. Use one `Solid` button for the main action
+/// of a view.
+export type ButtonVariant = Solid | Soft | Outline | Ghost | Destructive
+
+/// The look of a button at a size. Apply it to the built-in `Button`:
+/// `Button("Save", onPress: save, style: buttonStyle(Solid, Md))`
+export fn buttonStyle(variant: ButtonVariant, size: Size) -> Style<Button> = match variant {
+    Solid => style {
+        background: colors.primary
+        color: colors.onPrimary
+        border: stroke(1px, colors.primary)
+        fontSize: match size {
+            Sm => 14px
+            Md => 14px
+            Lg => 16px
+        }
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.md
+        paddingX: match size {
+            Sm => space.s12
+            Md => space.md
+            Lg => space.s20
+        }
+        paddingY: match size {
+            Sm => space.s6
+            Md => space.sm
+            Lg => space.s12
+        }
+        transition: 120ms easeOut
+        when hover {
+            opacity: 0.88
+        }
+        when pressed {
+            scale: 0.98
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+        when reducedMotion {
+            transition: none
+        }
+    }
+    Soft => style {
+        background: colors.neutralSubtle
+        color: colors.text
+        border: stroke(1px, colors.neutralSubtle)
+        fontSize: match size {
+            Sm => 14px
+            Md => 14px
+            Lg => 16px
+        }
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.md
+        paddingX: match size {
+            Sm => space.s12
+            Md => space.md
+            Lg => space.s20
+        }
+        paddingY: match size {
+            Sm => space.s6
+            Md => space.sm
+            Lg => space.s12
+        }
+        transition: 120ms easeOut
+        when hover {
+            opacity: 0.88
+        }
+        when pressed {
+            scale: 0.98
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+        when reducedMotion {
+            transition: none
+        }
+    }
+    Outline => style {
+        background: colors.surface
+        color: colors.text
+        border: stroke(1px, colors.borderStrong)
+        fontSize: match size {
+            Sm => 14px
+            Md => 14px
+            Lg => 16px
+        }
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.md
+        paddingX: match size {
+            Sm => space.s12
+            Md => space.md
+            Lg => space.s20
+        }
+        paddingY: match size {
+            Sm => space.s6
+            Md => space.sm
+            Lg => space.s12
+        }
+        transition: 120ms easeOut
+        when hover {
+            opacity: 0.88
+        }
+        when pressed {
+            scale: 0.98
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+        when reducedMotion {
+            transition: none
+        }
+    }
+    Ghost => style {
+        background: colors.surface
+        color: colors.text
+        border: stroke(1px, colors.surface)
+        fontSize: match size {
+            Sm => 14px
+            Md => 14px
+            Lg => 16px
+        }
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.md
+        paddingX: match size {
+            Sm => space.s12
+            Md => space.md
+            Lg => space.s20
+        }
+        paddingY: match size {
+            Sm => space.s6
+            Md => space.sm
+            Lg => space.s12
+        }
+        transition: 120ms easeOut
+        when hover {
+            opacity: 0.88
+        }
+        when pressed {
+            scale: 0.98
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+        when reducedMotion {
+            transition: none
+        }
+    }
+    Destructive => style {
+        background: colors.dangerSolid
+        color: colors.onSolid
+        border: stroke(1px, colors.dangerSolid)
+        fontSize: match size {
+            Sm => 14px
+            Md => 14px
+            Lg => 16px
+        }
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.md
+        paddingX: match size {
+            Sm => space.s12
+            Md => space.md
+            Lg => space.s20
+        }
+        paddingY: match size {
+            Sm => space.s6
+            Md => space.sm
+            Lg => space.s12
+        }
+        transition: 120ms easeOut
+        when hover {
+            opacity: 0.88
+        }
+        when pressed {
+            scale: 0.98
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+        when reducedMotion {
+            transition: none
+        }
+    }
+}
+
+/// A button that reads as part of the text around it, such as Change, Edit
+/// or Undo.
+export style inlineButton: Button {
+    fontSize: 14px
+    weight: semibold
+    lineHeight: 20px
+    padding: 0px
+    background: colors.surface
+    color: colors.link
+    border: stroke(0px, colors.surface)
+    radius: radius.sm
+    when hover {
+        opacity: 0.8
+    }
+    when disabled {
+        opacity: 0.5
+    }
+    when focusVisible {
+        outline: ring.focus
+    }
+}
+
+/// A button inside a box of the same tone, such as Dismiss in a `Callout`.
+/// It takes the box's own background, so it reads as part of the message.
+export fn toneButton(tone: Tone) -> Style<Button> = match tone {
+    Neutral => style {
+        background: colors.neutralSubtle
+        color: colors.neutralText
+        border: stroke(1px, colors.neutralBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+    Brand => style {
+        background: colors.brandSubtle
+        color: colors.brandText
+        border: stroke(1px, colors.brandBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+    Info => style {
+        background: colors.infoSubtle
+        color: colors.infoText
+        border: stroke(1px, colors.infoBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+    Success => style {
+        background: colors.successSubtle
+        color: colors.successText
+        border: stroke(1px, colors.successBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+    Warning => style {
+        background: colors.warningSubtle
+        color: colors.warningText
+        border: stroke(1px, colors.warningBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+    Danger => style {
+        background: colors.dangerSubtle
+        color: colors.dangerText
+        border: stroke(1px, colors.dangerBorder)
+        fontSize: 14px
+        weight: semibold
+        lineHeight: 20px
+        radius: radius.sm
+        paddingX: space.sm
+        paddingY: space.s2
+        when hover {
+            opacity: 0.8
+        }
+        when disabled {
+            opacity: 0.5
+        }
+        when focusVisible {
+            outline: ring.focus
+        }
+    }
+}

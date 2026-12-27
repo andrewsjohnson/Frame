@@ -1,0 +1,69 @@
+/// Small components that hold one Kit piece each, for the tests in
+/// `tests/KitParts.test.frame`. Not part of the Kit.
+import { Tone } from "./Tokens"
+import { Callout, CountBadge, StatusIndicator, Skeleton, Shape } from "./Feedback"
+import { Avatar, DescriptionList, Fact, Section, Money, Kbd, Card, CardHeader, Surface } from "./Layout"
+
+component Counts(count: Int = 5, max: Int = 99) {
+    view {
+        CountBadge(count, max: max)
+    }
+}
+
+component People(name: String = "Ada Lovelace") {
+    view {
+        Avatar(name)
+    }
+}
+
+component Facts(value: String = "") {
+    view {
+        DescriptionList {
+            Fact("Notes", value)
+            Fact("Name", "Northside", beside: true)
+        }
+    }
+}
+
+component Levels(level: Int = 2, note: String? = none) {
+    view {
+        Section("Details", level: level, meta: note) {
+            Text("Body")
+        }
+    }
+}
+
+component Prices(unit: String? = none) {
+    view {
+        Money(currencyText(189.0, "USD"), unit: unit)
+        Kbd(["Ctrl", "Enter"])
+    }
+}
+
+component Messages(heading: String? = none) {
+    state open = true
+
+    action close() {
+        edit {
+            open = false
+        }
+    }
+
+    view {
+        if open {
+            Callout(Danger, title: heading) {
+                Text("Try again")
+                actions {
+                    Button("Dismiss", onPress: close)
+                }
+            }
+        }
+        StatusIndicator("Blocked", Danger, description: "Try again later")
+        Card(Raised) {
+            header {
+                CardHeader("Summary", subtitle: "3 lines")
+            }
+            Skeleton(Circle, size: 24px)
+        }
+    }
+}

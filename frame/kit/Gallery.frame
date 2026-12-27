@@ -1,0 +1,287 @@
+import { Kit, Tone, Size, toneText } from "./Tokens"
+import { textStyle, textColor, titleStyle, TextVariant, TitleVariant, Emphasis } from "./Type"
+import { buttonStyle, inlineButton, toneButton, ButtonVariant } from "./Button"
+import {
+    Callout,
+    Banner,
+    Badge,
+    CountBadge,
+    StatusIndicator,
+    ChangeNote,
+    EmptyState,
+    Skeleton,
+    Shape
+} from "./Feedback"
+import {
+    Page,
+    PageHeader,
+    PageWidth,
+    Card,
+    CardHeader,
+    Surface,
+    Section,
+    DescriptionList,
+    Fact,
+    ActionBar,
+    Divider,
+    IndexMarker,
+    MarkerState,
+    Avatar,
+    AddRow,
+    Money,
+    Kbd
+} from "./Layout"
+
+style pair: Grid {
+    columns: 2
+    gap: space.md
+    when container.width < 640px {
+        columns: 1
+    }
+}
+
+/// Every Kit component on one page. Run it with `frame dev kit/Gallery.frame`.
+component Gallery() {
+    state warned = true
+    state picked = false
+    state added = 1
+    state amount = 60
+
+    action dismiss() {
+        edit {
+            warned = false
+        }
+    }
+
+    action addItem() {
+        edit {
+            added += 1
+        }
+    }
+
+    action change() {
+        edit {
+            amount = 60
+        }
+    }
+
+    action undo() {
+        edit {
+            amount = 30
+        }
+    }
+
+    action clear() {
+        edit {
+            added = 0
+        }
+    }
+
+    view {
+        Page(Standard) {
+            PageHeader(
+                "Kit gallery",
+                eyebrow: "Frame Kit",
+                description: "Tokens, feedback and layout, built from Frame's own controls."
+            ) {
+                badges {
+                    Badge("Slice 1", Brand)
+                }
+                actions {
+                    Button("Secondary", onPress: clear, style: buttonStyle(Outline, Md))
+                    Button("Primary", onPress: addItem, style: buttonStyle(Solid, Md))
+                }
+            }
+            Banner(
+                "A banner says where you are",
+                description: "Use one at the top of a page or a step.",
+                tone: Info
+            ) {
+                actions {
+                    Button("Learn more", onPress: addItem, style: toneButton(Info))
+                }
+            }
+            Section("Type", meta: "One scale for the whole app") {
+                Card {
+                    Title("Display", level: 3, style: titleStyle(Display))
+                    Title("Heading one", level: 3, style: titleStyle(H1))
+                    Title("Heading two", level: 3, style: titleStyle(H2))
+                    Title("Heading three", level: 3, style: titleStyle(H3))
+                    Title("Heading four", level: 3, style: titleStyle(H4))
+                    Text(
+                        "Body text for a sentence or two of explanation.",
+                        style: [textStyle(Body), textColor(Primary)]
+                    )
+                    Text(
+                        "Small body text for a dense row.",
+                        style: [textStyle(BodySm), textColor(Secondary)]
+                    )
+                    Text(
+                        "Caption for a note under a value.",
+                        style: [textStyle(Caption), textColor(Muted)]
+                    )
+                    Text("EYEBROW", style: [textStyle(Eyebrow), textColor(Muted)])
+                }
+            }
+            Section("Buttons", description: "The built-in Button with a Kit style.") {
+                Row(justify: start, gap: space.sm) {
+                    Button("Solid", onPress: addItem, style: buttonStyle(Solid, Md))
+                    Button("Soft", onPress: addItem, style: buttonStyle(Soft, Md))
+                    Button("Outline", onPress: addItem, style: buttonStyle(Outline, Md))
+                    Button("Ghost", onPress: addItem, style: buttonStyle(Ghost, Md))
+                    Button("Delete", onPress: clear, style: buttonStyle(Destructive, Md))
+                    Button("Change", onPress: change, style: inlineButton)
+                }
+                Row(justify: start, gap: space.sm) {
+                    Button("Small", onPress: addItem, style: buttonStyle(Solid, Sm))
+                    Button("Medium", onPress: addItem, style: buttonStyle(Solid, Md))
+                    Button("Large", onPress: addItem, style: buttonStyle(Solid, Lg))
+                    Button(
+                        "Turned off",
+                        onPress: addItem,
+                        enabled: false,
+                        style: buttonStyle(Solid, Md)
+                    )
+                }
+            }
+            Section("Feedback") {
+                if warned {
+                    Callout(Warning, title: "Check before you continue") {
+                        Text(
+                            "A warning says what may go wrong and lets the person go on.",
+                            style: [textStyle(BodySm), toneText(Warning)]
+                        )
+                        actions {
+                            Button("Dismiss", onPress: dismiss, style: toneButton(Warning))
+                        }
+                    }
+                }
+                Callout(Danger, title: "Something went wrong") {
+                    Text(
+                        "An error says what happened and what to do next.",
+                        style: [textStyle(BodySm), toneText(Danger)]
+                    )
+                }
+                Callout(Success, compact: true) {
+                    Text("Saved.", style: [textStyle(BodySm), toneText(Success)])
+                }
+                Row(justify: start, gap: space.sm) {
+                    Badge("Neutral")
+                    Badge("Brand", Brand)
+                    Badge("Info", Info)
+                    Badge("Success", Success)
+                    Badge("Warning", Warning)
+                    Badge("Danger", Danger)
+                    CountBadge(3)
+                    CountBadge(120, tone: Danger)
+                }
+                Row(justify: start, align: start, gap: space.lg) {
+                    StatusIndicator("Ready", Success)
+                    StatusIndicator("Needs attention", Warning, description: "2 things left")
+                    StatusIndicator("Blocked", Danger)
+                }
+                if amount != 30 {
+                    ChangeNote("Value changed from 30 to {amount}.", previous: "Was: 30") {
+                        undo {
+                            Button("Undo", onPress: undo, style: inlineButton)
+                        }
+                    }
+                }
+                ChangeNote("Changed from the original", tone: Warning, block: true) {
+                    undo {
+                        Button("Use original", onPress: undo, style: toneButton(Warning))
+                    }
+                }
+            }
+            Section("Cards and facts") {
+                Grid(style: pair) {
+                    Card(selected: picked) {
+                        header {
+                            CardHeader("Group 1", subtitle: "{added} items") {
+                                leading {
+                                    IndexMarker(1, Active)
+                                }
+                                meta {
+                                    Badge("Draft")
+                                }
+                                actions {
+                                    Toggle("Selected", bind picked)
+                                }
+                            }
+                        }
+                        DescriptionList {
+                            Fact("Name", "Northside")
+                            Fact("Status", "Active")
+                            Fact("Owner", "J. Reed")
+                            Fact("Notes", "")
+                        }
+                        footer {
+                            AddRow("Add item", onPress: addItem, hint: "to this group")
+                        }
+                    }
+                    Card(Raised) {
+                        header {
+                            CardHeader("Summary")
+                        }
+                        Fact("Plan", "Standard", beside: true)
+                        Fact("Items", "4", beside: true)
+                        Divider()
+                        Row {
+                            Text("Total", style: [textStyle(Label), textColor(Primary)])
+                            Money(currencyText(756.0, "USD"), strong: true)
+                        }
+                        Money(currencyText(189.0, "USD"), unit: "each")
+                    }
+                }
+                Row(justify: start, gap: space.md) {
+                    IndexMarker(1, Complete)
+                    IndexMarker(2, Active)
+                    IndexMarker(3)
+                    IndexMarker(4, Failed)
+                    Avatar("Jane Rowe")
+                    Avatar("john d", size: Lg)
+                    Avatar("Susan", size: Sm)
+                    Kbd(["Ctrl", "Enter"])
+                }
+            }
+            Section("Empty and loading") {
+                Grid(style: pair) {
+                    EmptyState(
+                        "No items match",
+                        description: "Remove a filter to see more.",
+                        carded: true
+                    ) {
+                        suggestions {
+                            Badge("Status: Active")
+                        }
+                        actions {
+                            Button("Reset filters", onPress: clear, style: buttonStyle(Outline, Sm))
+                        }
+                    }
+                    Card(Subtle) {
+                        Row(justify: start, gap: space.s12, wrap: nowrap) {
+                            Skeleton(Circle, size: 40px)
+                            Column(gap: space.sm) {
+                                Skeleton(width: 160px)
+                                Skeleton(width: 100px)
+                            }
+                        }
+                        Skeleton(Block, size: 64px)
+                    }
+                }
+            }
+            ActionBar {
+                leading {
+                    Money(currencyText(756.0, "USD"), strong: true)
+                }
+                meta {
+                    Text("Next: Review", style: [textStyle(Caption), textColor(Muted)])
+                }
+                secondary {
+                    Button("Save for later", onPress: clear, style: buttonStyle(Outline, Md))
+                }
+                Button("Continue", onPress: addItem, style: buttonStyle(Solid, Md))
+            }
+        }
+    }
+}
