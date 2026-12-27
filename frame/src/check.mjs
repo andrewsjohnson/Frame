@@ -1103,6 +1103,10 @@ function validate(ir, probeAt, verifyJS, editor) {
         no = rowSource(e.no, scope)
       if (yes && no?.join('.') === yes.join('.')) return yes
     }
+    if (e.k === 'cases') {
+      const paths = [...e.arms.map((a) => a.body), e.no].map((x) => rowSource(x, scope))
+      if (paths[0] && paths.every((x) => x?.join('.') === paths[0].join('.'))) return paths[0]
+    }
     return null
   }
   // if let tests an optional value and names it inside the first branch.
@@ -1119,6 +1123,177 @@ function validate(ir, probeAt, verifyJS, editor) {
   }
   const isNone = (e, scope) =>
     e.k === 'ref' && e.path.length === 1 && e.path[0] === 'none' && !scope.has('none')
+  const arithmeticOps = ['+', '-', '*', '/']
+  // What an operator's own hint says about the value on its left.
+  const leftHint = (op, hint) =>
+    op === '??' ? hint && optional(hint) : arithmeticOps.includes(op) && hint === 'Float' ? hint : undefined
+  // One operator. A chain hands in the type of everything before the operator
+  // as known, since it has already worked that out.
+  function operator(e, scope, phase, hint, known) {
+    const sub = (x, t) => infer(x, scope, phase, t)
+    const op = e.op,
+      arithmetic = arithmeticOps.includes(op)
+    if (op === '??') {
+      const a = known ?? sub(e.a, hint && optional(hint))
+      if (!isOptional(a))
+        fail(
+          e.a,
+          '?? needs a value that can be missing, found ' + a,
+          'E0301',
+          'Remove the fallback.'
+        )
+      const b = sub(e.b, isOptional(hint) ? hint : present(a))
+      expect(e.b, b, a)
+      e.type = b
+      return
+    }
+    const equality = op === '==' || op === '!='
+    let a, b
+    if (isNone(e.a, scope)) {
+      b = sub(e.b)
+      a = sub(e.a, b)
+    } else {
+      a = known ?? sub(e.a, leftHint(op, hint))
+      b = sub(e.b, a)
+    }
+    if (equality && a !== b && join(a, b)) a = b = join(a, b)
+    if (!equality && isOptional(a))
+      fail(e.a, 'Expected a present value, found ' + a, 'E0301', missingHint)
+    const temporal = timeTypes.includes(a) && !types.has(a)
+    // A Duration is scaled by an Int, and two of them divide to a count.
+    const span = (t) => t === 'Duration' && !types.has('Duration')
+    if ((op === '*' || op === '/') && (span(a) || span(b))) {
+      if (span(a) && span(b) && op === '/') {
+        e.type = 'Int'
+        e.float = 'count'
+      } else if ((span(a) && b === 'Int') || (op === '*' && a === 'Int' && span(b))) {
+        e.type = 'Duration'
+        e.float = 'span'
+      } else
+        fail(
+          e,
+          op === '*' ? 'A Duration multiplies by an Int' : 'A Duration divides by an Int or a Duration',
+          'E0301'
+        )
+      return
+    }
+    // Adding a Duration to a date or a time is a function, which says so.
+    if (temporal && !span(a) && span(b) && ['+', '-'].includes(op))
+      fail(e, 'Arithmetic does not apply to ' + a, 'E0301', timeMaths[a])
+    if (a === 'Int' && b === 'Float' && e.a.k === 'literal') a = e.a.type = 'Float'
+    if ((a === 'Int' && b === 'Float') || (a === 'Float' && b === 'Int')) mixedNumbers(e.b, a, b)
+    expect(e.b, b, a)
+    if (['==', '!='].includes(op)) {
+      if (!(
+        basic.includes(present(a)) ||
+        types.has(outer(present(a))) ||
+        outer(present(a)) === 'List' ||
+        variables(owner?.param).includes(present(a))
+      ))
+        fail(e, 'Cannot compare ' + a)
+      e.type = 'Bool'
+    } else if (op === '||' || op === '&&') {
+      expect(e.a, a, 'Bool')
+      e.type = 'Bool'
+    } else if (a === 'Duration' && temporal && ['+', '-'].includes(op)) {
+      // Whole milliseconds, kept within what a number holds exactly.
+      e.type = 'Duration'
+      e.float = 'span'
+    } else if (temporal) {
+      if (!['<', '>', '<=', '>='].includes(op))
+        fail(
+          e,
+          'Arithmetic does not apply to ' + a,
+          'E0301',
+          timeMaths[a]
+        )
+      e.type = 'Bool'
+    } else if (op === '+' && a === 'String') e.type = 'String'
+    else if (a === 'Length' && ['+', '-'].includes(op)) e.type = 'Length'
+    else if (a === 'Float') {
+      if (op === '%' || op === '..')
+        fail(
+          e,
+          (op === '%' ? 'Remainder' : 'A range') + ' needs Int values',
+          'E0301',
+          'Use round(x) first.'
+        )
+      e.type = arithmetic ? 'Float' : 'Bool'
+      if (arithmetic) e.float = true
+    } else {
+      expect(e.a, a, 'Int')
+      e.type = op === '..' ? 'Range' : ['<', '>', '<=', '>='].includes(op) ? 'Bool' : 'Int'
+    }
+  }
+  // A run of operators. The hint travels from the last operator back to the
+  // first, then the types are worked out from the first to the last. Neither
+  // walk calls itself, so a chain can be any length. This and the text match
+  // below are kept out of infer, whose every local is paid for at each level
+  // of nested code.
+  function chainType(e, scope, phase, hint) {
+    const { links } = e
+    const hints = Array(links.length)
+    let h = hint
+    for (let i = links.length - 1; i >= 0; i--) {
+      hints[i] = h
+      h = leftHint(links[i].op, h)
+      if (i && isOptional(h) && links[i - 1].op !== '??') h = present(h)
+    }
+    let left = e.first,
+      known
+    for (let i = 0; i < links.length; i++) {
+      const link = links[i]
+      const step = { k: 'binary', at: link.at, op: link.op, a: left, b: link.b }
+      operator(step, scope, phase, hints[i], known)
+      link.type = known = step.type
+      if (step.float !== undefined) link.float = step.float
+      // Stands for everything so far, where a message points at it.
+      left = { k: 'chain', at: link.at, type: known }
+    }
+    e.type = known
+  }
+  // A text match for a value. The subject is checked once, the way its first
+  // test used to be. The cases then follow the rules of an if value with else
+  // if arms, without one arm holding the next.
+  function casesType(e, scope, phase, hint) {
+    const sub = (x, t) => infer(x, scope, phase, t)
+    const { arms } = e
+    const test = {
+      k: 'binary',
+      at: e.at,
+      op: '==',
+      a: e.value,
+      b: { k: 'format', at: e.at, parts: [arms[0].text] }
+    }
+    expect(test, sub(test), 'Bool')
+    const found = Array(arms.length)
+    let h = hint
+    for (let i = 0; i < arms.length; i++) {
+      if (isNone(arms[i].body, scope) && !h) continue
+      found[i] = sub(arms[i].body, h)
+      h ??= found[i]
+    }
+    let no = sub(e.no, h),
+      after = e.no
+    for (let i = arms.length - 1; i >= 0; i--) {
+      const arm = arms[i]
+      let yes = found[i] ?? sub(arm.body, no)
+      // Match arithmetic, where a whole literal adapts to a Float.
+      if (yes === 'Int' && no === 'Float' && arm.body.k === 'literal') yes = arm.body.type = 'Float'
+      const type = join(yes, no)
+      if (!type)
+        fail(
+          after,
+          'Both branches of an if value need one type. Expected ' + yes + ', found ' + no,
+          'E0301'
+        )
+      if (isAction(yes) || yes.startsWith('Binding<'))
+        fail(arm, 'Choose between data or views, not callbacks or bindings', 'E0605')
+      no = type
+      after = arm
+    }
+    e.type = no
+  }
   function infer(e, scope, phase = 'render', hint) {
     if (isNone(e, scope) && !constructors.has('none') && !fns.has('none')) {
       if (!hint || hint.includes(unknown) || isAction(hint) || hint.startsWith('Binding<'))
@@ -1133,8 +1308,9 @@ function validate(ir, probeAt, verifyJS, editor) {
     }
     if (
       isOptional(hint) &&
-      !['choose', 'match', 'call'].includes(e.k) &&
-      !(e.k === 'binary' && e.op === '??')
+      !['choose', 'cases', 'match', 'call'].includes(e.k) &&
+      !(e.k === 'binary' && e.op === '??') &&
+      !(e.k === 'chain' && e.links.at(-1).op === '??')
     )
       hint = present(hint)
     const sub = (x, t) => infer(x, scope, phase, t)
@@ -1253,6 +1429,9 @@ function validate(ir, probeAt, verifyJS, editor) {
           fail(e, 'Choose between data or views, not callbacks or bindings', 'E0605')
         break
       }
+      case 'cases':
+        casesType(e, scope, phase, hint)
+        break
       case 'list': {
         if (hint && outer(hint) === 'Style') {
           for (const item of e.items) expect(item, sub(item, hint), hint)
@@ -1476,102 +1655,12 @@ function validate(ir, probeAt, verifyJS, editor) {
         expect(e.a, operand, e.type)
         break
       }
-      case 'binary': {
-        const op = e.op,
-          arithmetic = ['+', '-', '*', '/'].includes(op)
-        if (op === '??') {
-          const a = sub(e.a, hint && optional(hint))
-          if (!isOptional(a))
-            fail(
-              e.a,
-              '?? needs a value that can be missing, found ' + a,
-              'E0301',
-              'Remove the fallback.'
-            )
-          const b = sub(e.b, isOptional(hint) ? hint : present(a))
-          expect(e.b, b, a)
-          e.type = b
-          break
-        }
-        const equality = op === '==' || op === '!='
-        let a, b
-        if (isNone(e.a, scope)) {
-          b = sub(e.b)
-          a = sub(e.a, b)
-        } else {
-          a = sub(e.a, arithmetic && hint === 'Float' ? hint : undefined)
-          b = sub(e.b, a)
-        }
-        if (equality && a !== b && join(a, b)) a = b = join(a, b)
-        if (!equality && isOptional(a))
-          fail(e.a, 'Expected a present value, found ' + a, 'E0301', missingHint)
-        const temporal = timeTypes.includes(a) && !types.has(a)
-        // A Duration is scaled by an Int, and two of them divide to a count.
-        const span = (t) => t === 'Duration' && !types.has('Duration')
-        if ((op === '*' || op === '/') && (span(a) || span(b))) {
-          if (span(a) && span(b) && op === '/') {
-            e.type = 'Int'
-            e.float = 'count'
-          } else if ((span(a) && b === 'Int') || (op === '*' && a === 'Int' && span(b))) {
-            e.type = 'Duration'
-            e.float = 'span'
-          } else
-            fail(
-              e,
-              op === '*' ? 'A Duration multiplies by an Int' : 'A Duration divides by an Int or a Duration',
-              'E0301'
-            )
-          break
-        }
-        // Adding a Duration to a date or a time is a function, which says so.
-        if (temporal && !span(a) && span(b) && ['+', '-'].includes(op))
-          fail(e, 'Arithmetic does not apply to ' + a, 'E0301', timeMaths[a])
-        if (a === 'Int' && b === 'Float' && e.a.k === 'literal') a = e.a.type = 'Float'
-        if ((a === 'Int' && b === 'Float') || (a === 'Float' && b === 'Int')) mixedNumbers(e.b, a, b)
-        expect(e.b, b, a)
-        if (['==', '!='].includes(op)) {
-          if (!(
-            basic.includes(present(a)) ||
-            types.has(outer(present(a))) ||
-            outer(present(a)) === 'List' ||
-            variables(owner?.param).includes(present(a))
-          ))
-            fail(e, 'Cannot compare ' + a)
-          e.type = 'Bool'
-        } else if (op === '||' || op === '&&') {
-          expect(e.a, a, 'Bool')
-          e.type = 'Bool'
-        } else if (a === 'Duration' && temporal && ['+', '-'].includes(op)) {
-          // Whole milliseconds, kept within what a number holds exactly.
-          e.type = 'Duration'
-          e.float = 'span'
-        } else if (temporal) {
-          if (!['<', '>', '<=', '>='].includes(op))
-            fail(
-              e,
-              'Arithmetic does not apply to ' + a,
-              'E0301',
-              timeMaths[a]
-            )
-          e.type = 'Bool'
-        } else if (op === '+' && a === 'String') e.type = 'String'
-        else if (a === 'Length' && ['+', '-'].includes(op)) e.type = 'Length'
-        else if (a === 'Float') {
-          if (op === '%' || op === '..')
-            fail(
-              e,
-              (op === '%' ? 'Remainder' : 'A range') + ' needs Int values',
-              'E0301',
-              'Use round(x) first.'
-            )
-          e.type = arithmetic ? 'Float' : 'Bool'
-          if (arithmetic) e.float = true
-        } else {
-          expect(e.a, a, 'Int')
-          e.type = op === '..' ? 'Range' : ['<', '>', '<=', '>='].includes(op) ? 'Bool' : 'Int'
-        }
+      case 'binary':
+        operator(e, scope, phase, hint)
         break
-      }
+      case 'chain':
+        chainType(e, scope, phase, hint)
+        break
       case 'call': {
         if (sources.get(e.name)?.mutation)
           fail(
@@ -1874,6 +1963,8 @@ function validate(ir, probeAt, verifyJS, editor) {
       if (!node) return
       if (node.k === 'lambda') return node.params.length
       if (node.k === 'choose') return size(node.yes) ?? size(node.no)
+      if (node.k === 'cases')
+        return [...node.arms.map((a) => a.body), node.no].map(size).find((n) => n != null)
       if (node.k === 'match') return node.arms.map((a) => size(a.body)).find((n) => n != null)
       if (node.k === 'call') {
         const local = scope.get(node.name)
@@ -3111,11 +3202,14 @@ function checkSelect(v, infer) {
   checkPlacement(ir)
   return withNumbers(withClocks(withCollations(ir)))
 }
+// The host's own stack overflow is kept as the cause, to show which pass it was.
+const nestingError = (cause) =>
+  Object.assign(new FrameError('E0102', 'Expression nesting limit exceeded'), { cause })
 export function compile(source, options = {}) {
   try {
     return compileParsed(parse(source), options)
   } catch (e) {
-    if (e instanceof RangeError) throw new FrameError('E0102', 'Expression nesting limit exceeded')
+    if (e instanceof RangeError) throw nestingError(e)
     throw e
   }
 }
@@ -3124,7 +3218,7 @@ export function compileParsed(ast, { wasm = true, probeAt, verifyJS, editor } = 
     const ir = validate(ast, probeAt, verifyJS, probeAt == null ? editor : undefined)
     return wasm ? linkScalars(ir) : ir
   } catch (e) {
-    if (e instanceof RangeError) throw new FrameError('E0102', 'Expression nesting limit exceeded')
+    if (e instanceof RangeError) throw nestingError(e)
     throw e
   }
 }

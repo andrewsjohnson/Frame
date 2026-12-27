@@ -110,8 +110,10 @@ for (const [name, make] of Object.entries(strings))
       scan(make(n));
     } catch {}
   });
-// How deep code can nest before the host's call stack gives out. Each pass
-// follows nested code on that stack, and a chain counts as nesting.
+// How far code can chain and nest. A run of operators and a text match for a
+// value are held as lists, so they have no ceiling: the search stops at
+// 262,144 and reports that. Code that is truly nested is followed on the
+// host's call stack by each pass, and stops where that stack gives out.
 const wrap = (expression) =>
   `component A(n: Int, s: String, on: Bool) { view { Text("{${expression}}") } }`;
 const view = (body) =>
@@ -120,19 +122,28 @@ const nests = {
   "terms in a + b + c": (k) => wrap(Array(k).fill("n").join(" + ")),
   "terms in a && b && c": (k) =>
     view(`if ${Array(k).fill("on").join(" && ")} { Text("y") }`),
+  "terms in s + s + s": (k) => view(`Text(${Array(k).fill("s").join(" + ")})`),
   "calls in s.trim().trim()": (k) => view(`Text(s${".trim()".repeat(k)})`),
   "calls in f(f(f(n)))": (k) =>
     "fn f(n: Int) -> Int = n + 1\n" +
     wrap("f(".repeat(k) + "n" + ")".repeat(k)),
   parentheses: (k) => wrap("(".repeat(k) + "n" + ")".repeat(k)),
+  "parentheses round a sum": (k) =>
+    wrap("(".repeat(k) + "n" + " + 1)".repeat(k)),
   "arms in if, else if": (k) =>
     view(
       'if n == 0 { Text("0") }' +
         seq(k, (i) => ` else if n == ${i + 1} { Text("${i}") }`).join("") +
         ' else { Text("x") }',
     ),
-  "arms in a match on text": (k) =>
+  "arms in a match on text, for a value": (k) =>
     wrap(`match s { ${seq(k, (i) => `"${i}" => ${i}`).join(" ")} else => 0 }`),
+  "arms in a match on text, in a view": (k) =>
+    view(
+      `match s { ${seq(k, (i) => `"${i}" => Text("${i}")`).join(" ")} else => Text("x") }`,
+    ),
+  "arms in an if value": (k) =>
+    wrap(seq(k, (i) => `if n == ${i} { ${i} } else `).join("") + "{ 0 }"),
   "containers inside containers": (k) =>
     view("Column { ".repeat(k) + 'Text("x")' + " }".repeat(k)),
 };
@@ -147,7 +158,7 @@ const deepest = (make) => {
     }
   };
   let low = 16;
-  let high = 65536;
+  let high = 262144;
   if (works(high)) return high;
   while (high - low > Math.max(8, low >> 5)) {
     const middle = (low + high) >> 1;

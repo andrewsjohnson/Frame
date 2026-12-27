@@ -3,15 +3,19 @@
   "depth": [
     {
       "nesting": "terms in a + b + c",
-      "compiles": 895
+      "compiles": 262144
     },
     {
       "nesting": "terms in a && b && c",
-      "compiles": 927
+      "compiles": 262144
+    },
+    {
+      "nesting": "terms in s + s + s",
+      "compiles": 262144
     },
     {
       "nesting": "calls in s.trim().trim()",
-      "compiles": 639
+      "compiles": 767
     },
     {
       "nesting": "calls in f(f(f(n)))",
@@ -19,15 +23,27 @@
     },
     {
       "nesting": "parentheses",
-      "compiles": 2447
+      "compiles": 2031
+    },
+    {
+      "nesting": "parentheses round a sum",
+      "compiles": 767
     },
     {
       "nesting": "arms in if, else if",
       "compiles": 2063
     },
     {
-      "nesting": "arms in a match on text",
-      "compiles": 2511
+      "nesting": "arms in a match on text, for a value",
+      "compiles": 262144
+    },
+    {
+      "nesting": "arms in a match on text, in a view",
+      "compiles": 2063
+    },
+    {
+      "nesting": "arms in an if value",
+      "compiles": 959
     },
     {
       "nesting": "containers inside containers",

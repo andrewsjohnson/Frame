@@ -61,6 +61,14 @@ function limited(text) {
   if (text === undefined || text.length > 65536) throw Error('Text exceeds 65536 characters')
   return text
 }
+// A text match keeps its cases in source order. The first read of one builds
+// its lookup, so finding a case does not test the cases before it.
+const caseIndexes = new WeakMap()
+export function caseIndex(node) {
+  let index = caseIndexes.get(node)
+  if (!index) caseIndexes.set(node, (index = new Map(node.arms.map((arm, i) => [arm.text, i]))))
+  return index
+}
 export const scalarBuiltins = {
   ...timeBuiltins,
   contains: (text, part) => text.includes(part),

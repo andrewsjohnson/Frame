@@ -412,6 +412,12 @@ const precedence = new Map([
   ['/', 7],
   ['%', 7]
 ])
+// One operator is a binary node. A run of them is a chain, whose links apply
+// in order to everything before them.
+const joined = (first, links) =>
+  links.length === 1
+    ? { k: 'binary', at: links[0].at, op: links[0].op, a: first, b: links[0].b }
+    : { k: 'chain', at: links.at(-1).at, first, links }
 // Turn an early return, or a last branch that awaits, into a guard on one line
 // of steps. Local renderers can only run that shape. Other branches keep their
 // own steps, and an action follows the ones that it takes.
@@ -587,8 +593,9 @@ export class Parser {
     if (this.t.v === '{' && this.ts[this.i + 1]?.k === 'string') return this.textCases(value, view)
     return { k: 'match', at, value, arms: this.cases(view) }
   }
-  // Matching text is an ordered chain of equality tests. Lower it here, so the
-  // checker and every backend treat it like the equivalent if and else.
+  // Matching text for a value is a table: the subject is read once and its
+  // case is looked up. In a view it is lowered to the equivalent if and else,
+  // which every renderer already draws.
   textCases(value, view) {
     this.need('{')
     const seen = new Set()
@@ -619,12 +626,20 @@ export class Parser {
         'E0604',
         'Any other String can arrive here. Add else => with a fallback.'
       )
+    if (!view)
+      return {
+        k: 'cases',
+        at: arms[0].at,
+        value,
+        arms: arms
+          .slice(0, -1)
+          .map(({ at, pattern, body }) => ({ at, text: pattern.parts.join(''), body })),
+        no: arms.at(-1).body
+      }
     return arms.reduceRight((no, { at, pattern, body }) => {
       if (!pattern) return body
       const test = { k: 'binary', at, op: '==', a: structuredClone(value), b: pattern }
-      return view
-        ? { k: 'if', at, capture: null, test, yes: body, no: Array.isArray(no) ? no : [no] }
-        : { k: 'choose', at, test, yes: body, no }
+      return { k: 'if', at, capture: null, test, yes: body, no: Array.isArray(no) ? no : [no] }
     }, null)
   }
   // An if in expression position always produces a value, so it needs both
@@ -957,6 +972,12 @@ export class Parser {
             : { k: 'project', at, base: a, field: name }
       } else a = { k: 'invoke', name: 'callback', at: a.at, callee: a, args: this.args() }
     }
+    return precedence.get(this.t.v) >= min ? this.operators(a, min) : a
+  }
+  // The operators after a value. This is apart from exprNow so that code which
+  // only nests, such as parentheses, pays for none of it at each level.
+  operators(a, min) {
+    let run = null
     while (precedence.get(this.t.v) >= min) {
       const { v: op, at } = this.ts[this.i++]
       if (
@@ -984,9 +1005,15 @@ export class Parser {
           'Finish the expression or remove the operator.'
         )
       const b = this.expr(precedence.get(op) + 1)
-      a = { k: 'binary', at, op, a, b }
+      // Operators of one strength apply from the left. Two or more in a row
+      // are kept side by side, so a long sum is a list and not a tower.
+      if (run && precedence.get(op) === precedence.get(run.at(-1).op)) run.push({ at, op, b })
+      else {
+        if (run) a = joined(a, run)
+        run = [{ at, op, b }]
+      }
     }
-    return a
+    return run ? joined(a, run) : a
   }
   views() {
     this.need('{')

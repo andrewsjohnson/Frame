@@ -2306,6 +2306,12 @@ function limited(text) {
   if (text === undefined || text.length > 65536) throw Error('Text exceeds 65536 characters')
   return text
 }
+const caseIndexes = new WeakMap()
+function caseIndex(node) {
+  let index = caseIndexes.get(node)
+  if (!index) caseIndexes.set(node, (index = new Map(node.arms.map((arm, i) => [arm.text, i]))))
+  return index
+}
 const scalarBuiltins = {
   ...timeBuiltins,
   contains: (text, part) => text.includes(part),
@@ -3037,6 +3043,25 @@ function engine(ir, extensions, useWasm, readHost, observer) {
         if (typeof result === 'string' && result.length > 65536)
           throw Error('Text exceeds 65536 characters')
         return result
+      }
+      case 'chain': {
+        if ((fuel -= e.links.length - 1) < 0)
+          throw Error('Work limit reached during this update. To join two lists, use lookup.')
+        let a = run(e.first)
+        for (const link of e.links) {
+          if (link.op === '??') a ??= run(link.b)
+          else if (link.op === '&&') a &&= run(link.b)
+          else if (link.op === '||') a ||= run(link.b)
+          else {
+            a = binary(link.op, a, run(link.b), link.float)
+            if (typeof a === 'string' && a.length > 65536) throw Error('Text exceeds 65536 characters')
+          }
+        }
+        return a
+      }
+      case 'cases': {
+        const arm = e.arms[caseIndex(e).get(run(e.value))]
+        return run(arm ? arm.body : e.no)
       }
       case 'call': {
         const args = e.args.map((a) => run(a.value))
