@@ -513,7 +513,7 @@ export function serveLSP(version) {
           .toString('ascii')
           .match(/^Content-Length:\s*(\d+)\s*$/im)?.[1]
       )
-      if (!Number.isSafeInteger(length) || length > 8 * 1024 * 1024) return exit(1)
+      if (!Number.isSafeInteger(length)) return exit(1)
       const next = end + 4 + length
       if (pending.length < next) return
       const body = pending.subarray(end + 4, next)

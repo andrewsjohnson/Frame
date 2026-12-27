@@ -183,6 +183,17 @@ A child input of type `Binding<T>` receives a descriptor with `value` and a fiel
 
 The checker records the original writable source and the stable key field on editable loops. At render time, the runtime checks the complete source for duplicate keys, including filtered rows. On each write it looks up the key again, validates the result, and commits to the owner only after rebuilding the view. The history label `tasks[3].title` identifies the task with ID 3. The debugger records only the changed field in that event’s description, while retaining the usual immutable checkpoint.
 
+## The compiler has no size limits
+
+The compiler does not refuse a program for its size. There is no limit on the length of a source file or a test file, the number of files, the size of a project, the length of a module path, the items in a list written in source, the members of a model, the instances in a component tree, the depth of style conditions, the size of a checked host function, or the text inside a string. A larger program takes longer to compile, in step with its size.
+
+`node benchmarks/react/compiler-scale.mjs` builds programs that grow in one way at a time and times them at 2,000, 4,000, 8,000 and 16,000 of that thing. Time that doubles when the size doubles is in step. The results are in `benchmarks/react/measurements/compiler-scale`. When a case grows faster than that, the fix is the algorithm, not a limit.
+
+Two things are not size limits and still stop a program:
+
+- **Depth.** Each pass of the compiler and the runtime follows nested code on the JavaScript call stack, and a chain such as `a + b + c` counts as nesting. Past the depth the host allows, the compiler reports `Expression nesting limit exceeded` in place of a crash. The measured depths are in the same folder.
+- **Runtime bounds.** One update's work, a list, a text and a view each have a [bound that keeps an update short](language.md#long-lists). Those belong to the running program, not to the compiler.
+
 ## Verification
 
 The release was exercised with Node 24, GCC 14 on Linux and React 19.2.3. Run `node bin/frame.mjs test` for the Node and Frame regression suites. The C backend uses C11 and was tested on Linux. Other OS toolchains have not been verified.

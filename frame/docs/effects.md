@@ -64,7 +64,7 @@ A JavaScript step follows the ordinary action snapshot rules. Capture pre-event 
 
 ## What the verifier checks
 
-The Node compiler parses one local `.mjs` module up to 64 KiB, using the SDK's TypeScript parser without executing the file. The file must contain exactly one named exported synchronous function with simple parameters matching the declared arity. All declared arguments and the result must be `String`, `Int` or `Bool`.
+The Node compiler parses one local `.mjs` module of any size, using the SDK's TypeScript parser without executing the file. The file must contain exactly one named exported synchronous function with simple parameters matching the declared arity. All declared arguments and the result must be `String`, `Int` or `Bool`.
 
 The body must be a single return expression with parameters, string, boolean or safe integer literals, parentheses, conditional expressions and the operators `+`, `-`, `*`, `===`, `!==`, `<`, `>`, `<=` and `>=`. The checker visits both branches. It rejects imports, top-level work, global names, property access, calls, writes, defaults and unsupported syntax. It limits expressions to 128 nodes and nesting depth 32.
 

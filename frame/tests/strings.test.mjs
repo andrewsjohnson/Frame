@@ -82,18 +82,56 @@ test('errors inside quoted interpolations point at the code', () => {
   assert.match(error('view { Text("abc) }'), /^E0100 Unclosed string/)
 })
 
-test('deep and unbalanced text is scanned in bounded time', () => {
-  const started = performance.now()
-  for (const s of [
-    '{a"'.repeat(3000),
-    '{'.repeat(60000),
-    '{if{'.repeat(15000),
-    '{a("'.repeat(600) + 'x' + '")}'.repeat(600)
-  ])
+test('deep and unbalanced text is read in time that grows with its length', () => {
+  const nest = (open, middle, close) => (n) => open.repeat(n) + middle + close.repeat(n)
+  const hostile = {
+    'unclosed quotes': (n) => '{a"'.repeat(n),
+    'only opening braces': (n) => '{'.repeat(n),
+    'opening if braces': (n) => '{if{'.repeat(n),
+    'calls nested in strings': nest('{a("', 'x', '")}'),
+    'braces round a string': nest('{', '"x"', '}'),
+    'braces after a name': nest('{x', '"s"', '}'),
+    'parentheses round a string': (n) => '{' + '('.repeat(n) + '"s"' + ')'.repeat(n) + '}',
+    'ifs that each fail late': nest('{if a ', '{ "s" }', ' else }'),
+    'ifs that each lack an else': nest('{if a ', '{ "s" }', ' }'),
+    'strings to keep separate': nest('{" + ', 'x', ' + "}'),
+    'many small interpolations': (n) => '{a("x")}'.repeat(n),
+    // Every quote escaped, as in a document pasted into a string.
+    'a pasted document': (n) =>
+      JSON.stringify(Array.from({ length: n / 4 }, (_, id) => ({ id, more: { x: ['a'] } })))
+        .replaceAll('\\', '\\\\')
+        .replaceAll('"', '\\"')
+  }
+  // Each of these took seconds or minutes at this size before text was read
+  // once per place. A generous bound still catches a return of that growth.
+  for (const [name, make] of Object.entries(hostile)) {
+    const started = performance.now()
     try {
-      scan('"' + s + '"')
+      scan('"' + make(20000) + '"')
     } catch {}
-  assert.ok(performance.now() - started < 5000)
+    const took = performance.now() - started
+    assert.ok(took < 4000, name + ' took ' + Math.round(took) + ' ms')
+  }
+})
+
+test('text inside text has no limit on its length, its quoted parts or its depth', () => {
+  // More than 64 quoted parts in one interpolation.
+  const arms = Array.from({ length: 200 }, (_, i) => `"${i}" => "v${i}"`).join(' ')
+  assert.equal(text(`"{match name { ${arms} else => "other" }}"`, { name: '137' }), 'v137')
+  // An interpolation longer than 2,048 characters.
+  const long = 'y'.repeat(5000)
+  assert.equal(text(`"{if on { "${long}" } else { "n" }}"`, { on: true }), long)
+  // Strings nested twenty deep.
+  let nested = '"x"'
+  for (let i = 0; i < 20; i++) nested = `"${i}{if on { ${nested} } else { "n" }}"`
+  assert.equal(text(nested, { on: true }), Array.from({ length: 20 }, (_, i) => 19 - i).join('') + 'x')
+})
+
+test('text the scan reads as one string is parsed as that string', () => {
+  // The scan and the parser used to work out the parts of a string apart,
+  // and could disagree. They now share one answer for each place.
+  assert.equal(text('"{"" == "{"}{"}" + ""}{"'), 'false}{')
+  assert.equal(text('"{name + "{{("" == "}")}"}{"'), 'Ada{false{')
 })
 
 test('match selects on text with a required else', () => {

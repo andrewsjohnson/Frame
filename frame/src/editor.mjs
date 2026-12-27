@@ -940,7 +940,7 @@ export function complete(source, offset, { ir, explicit = false, all = false } =
       caret +
       (prefix || explicit || code[caret - 1] === '.' ? code.slice(caret).match(/^\w*/)[0].length : 0)
   const result = { from, to, prefix, items: [], signature: null, parameter: null }
-  if (ignored || source.length > 100000) return result
+  if (ignored) return result
   const info = symbolTable(source, code, from, ir)
   info.interpolation = interpolation
   const { index, funcs, owner, kind, server, before, scope, stack, inView, inEdit, inAction, match } =
