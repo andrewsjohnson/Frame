@@ -2370,8 +2370,9 @@ function scalarValue(t, v) {
 
 
 
+const maxList = 50000
 function listValue(xs) {
-  if (xs.length > 2048) throw Error('List exceeds 2048 items')
+  if (xs.length > maxList) throw Error('List exceeds ' + maxList + ' items')
   return Object.freeze(xs)
 }
 
@@ -2387,7 +2388,7 @@ function normalize(program, t, v, prior) {
     arg = t.slice(base.length + 1, -1)
   if (base === 'Binding' && typeof v?.write === 'function')
     return Object.freeze({ value: normalize(program, arg, v.value), write: v.write, current: v.current })
-  if (base === 'List' && Array.isArray(v) && v.length <= 2048) {
+  if (base === 'List' && Array.isArray(v) && v.length <= maxList) {
     let unchanged = prior !== undefined
     const items = Array.from(v, (x, i) => {
       const item = normalize(program, arg, x, prior?.[i])
@@ -2435,6 +2436,8 @@ function normalize(program, t, v, prior) {
     }
     return out === prior ? prior : Object.freeze(out)
   }
+  if (base === 'List' && Array.isArray(v))
+    throw TypeError('Expected a ' + t + ' of at most ' + maxList + ' items, found ' + v.length)
   throw TypeError('Expected a ' + t + ' value')
 }
 

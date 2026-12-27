@@ -267,6 +267,19 @@ component Orders(orders: List<Order>, products: List<Product>) {
 
 Each update can evaluate up to 200,000 expressions. Beyond that, Frame stops with `Work limit reached`. Nested list functions are the usual cause.
 
+#### Long lists
+
+A list holds at most 50,000 items. Within that, the work limit decides what one update can do, because each item a callback visits counts toward it. An update that would pass the limit is refused and the state stays as it was.
+
+| In one update | Fits up to about |
+| --- | --- |
+| Show one page with `pageOf` | 50,000 items |
+| `sortBy` a field | 50,000 items |
+| `filter` on a number, then `sortBy` | 50,000 items |
+| `filter` with `contains(lower(…), lower(…))` | 39,000 items |
+
+A longer callback visits more expressions for each item and fits fewer. Past these sizes, have the server filter, sort and page, and hand the program one page. One view still holds at most 4,096 controls, so show a long list a [page at a time](#pages). The measurements are in `benchmarks/react/measurements/limits`.
+
 To change some fields of a record, copy it with `with`, as in `task.with(done: true)`. It works well inside `map`.
 
 A project function with the same name takes precedence. The names `contains`, `lower` and `trim` are reserved.
@@ -382,7 +395,7 @@ Functions accept multiple type parameters. A sum type can take one. Arguments ca
 
 Use `match` for data or views. Each case must appear exactly once, and bindings must match the constructor's arity. All expression cases must produce the same type. A view case may use a single control or a braced block of controls. Payload patterns are flat. A new branch can change which fields a derived calculation depends on.
 
-`reverse(xs)` and `rotate(xs)` return a reversed list and a list with its first item moved to the end, respectively. `append(xs, x)` adds one item. `remove(xs, x)` removes every equal item. `count(xs)` gives the length. These operations leave the original list unchanged. Lists are limited to 2,048 elements. Duplicate keys in one list cause R0602 and prevent the edit from committing.
+`reverse(xs)` and `rotate(xs)` return a reversed list and a list with its first item moved to the end, respectively. `append(xs, x)` adds one item. `remove(xs, x)` removes every equal item. `count(xs)` gives the length. These operations leave the original list unchanged. A list holds at most 50,000 items. What a program does with a long list is bounded by the [work done in one update](#long-lists). Duplicate keys in one list cause R0602 and prevent the edit from committing.
 
 ### Numbers for a reader
 

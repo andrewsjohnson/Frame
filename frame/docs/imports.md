@@ -28,7 +28,7 @@ The CLI and language server use the included TypeScript 5.9.3 compiler with Node
 | string | String | Up to 65,536 UTF-16 units |
 | boolean | Bool | Boolean values only |
 | number | Int | Signed 32-bit integers only, checked at runtime |
-| readonly T[] or ReadonlyArray<T> | List<T> | Readonly list arguments, up to 2,048 elements |
+| readonly T[] or ReadonlyArray<T> | List<T> | Readonly list arguments, up to 50,000 elements |
 | T[] result | List<T> | Results are normalized and frozen |
 | Promise<T> result | T at an action step | Resolved data must have a supported result type |
 
